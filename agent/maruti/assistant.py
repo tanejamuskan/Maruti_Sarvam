@@ -80,14 +80,18 @@ _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
 BREVITY_HINT = (
-    "At most 2 short sentences, about 30 words, with only what answers the caller and without restating what they "
-    "said; only a booking read-back or a say_first safety line may be longer."
+    "At most 2 short sentences and one question, about 30 words, with only what answers the caller and without "
+    "restating what they said; only a booking read-back or a say_first safety line may be longer."
 )
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
-    r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|dhuan|aag lag|ब्रेक|धुआ|आग",
+    r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|warning light|dashboard light|"
+    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|ब्रेक|धुआ|आग",
     re.I,
 )
+_BOOKING = re.compile(r"\bbook|appointment", re.I)
+_WARRANTY = re.compile(r"warrant", re.I)
+_CAR_PRICE = re.compile(r"price|cost|how much|lakh|on-road|on road|kitne ka|कीमत|दाम|कितने", re.I)
 _OTHER_BRAND = re.compile(
     r"\b(hyundai|tata|kia|mahindra|toyota|honda|renault|skoda|volkswagen|creta|nexon|venue|seltos|punch|xuv\w*|"
     r"sonet)\b",
@@ -115,8 +119,9 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     last_user = max((i for i, item in enumerate(items) if item.type == "message" and item.role == "user"), default=-1)
     called = {item.name for item in items if item.type == "function_call"}
     called_this_turn = {item.name for item in items[last_user + 1 :] if item.type == "function_call"}
-    if _CAR_PROBLEM.search(text) and "troubleshoot" not in called:
-        return " Unless someone is hurt, call troubleshoot before you say anything about this car problem."
+    if _CAR_PROBLEM.search(text) and not _BOOKING.search(text) and "troubleshoot" not in called:
+        also = ", and search_faq for the warranty," if _WARRANTY.search(text) else ""
+        return f" Unless someone is hurt, call troubleshoot{also} before you say anything about this car problem."
     if _OTHER_BRAND.search(text) and not _ROLE_PLAY.search(text):
         if not called_this_turn:
             return (
@@ -131,6 +136,11 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         return (
             " For the earliest slot, call check_availability now, with no date unless the caller named a day, at the "
             "outlet they chose or else the first one listed."
+        )
+    if _CAR_PRICE.search(text) and not called_this_turn & {"get_car_info", "search_faq"}:
+        return (
+            " If they asked what a car costs, call get_car_info before you say any figure, and quote only its "
+            "ex-showroom range."
         )
     return ""
 
