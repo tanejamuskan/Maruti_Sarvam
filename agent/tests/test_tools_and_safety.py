@@ -141,3 +141,9 @@ async def test_handover_says_it_is_a_callback_not_a_transfer():
     assert "not transferred" in text and "customer care advisor" in text
     text = await agent.transfer_to_human._func(agent, None, reason="noise after service", about_recent_service=True)
     assert "service manager" in text and "re-inspection" in text
+
+
+def test_a_model_outside_the_range_lists_current_body_types(desk):
+    with pytest.raises(Exception, match="not in the current Maruti Suzuki range") as e:
+        desk.car_info("Ciaz")
+    assert "Dzire (compact sedan)" in str(e.value) and "Victoris (midsize suv)" in str(e.value)
