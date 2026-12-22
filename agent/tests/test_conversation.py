@@ -3,6 +3,7 @@ argument parsing and error handling are exercised end to end without API keys.""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import timedelta
 from typing import Any
@@ -160,3 +161,20 @@ async def test_troubleshoot_and_faq(desk):
         result.expect.next_event().is_function_call(name="search_faq")
         out = json.loads(result.expect.next_event().is_function_call_output().event().item.output)
         assert out["results"][0]["id"] == "service-free"
+
+
+async def test_end_call_shuts_down_session(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        closed = []
+        session.on("close", lambda ev: closed.append(ev))
+        llm.steps = [[("end_call", {})]]
+        result = await session.run(user_input="No, that's all. Thank you, bye!")
+        result.expect.next_event().is_function_call(name="end_call")
+        result.expect.next_event().is_function_call_output()
+        for _ in range(50):
+            if closed:
+                break
+            await asyncio.sleep(0.05)
+        assert closed

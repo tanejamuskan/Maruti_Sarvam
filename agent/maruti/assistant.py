@@ -259,6 +259,14 @@ class MarutiAssistant(Agent):
         return _json(result)
 
     @function_tool()
+    async def end_call(self, context: RunContext) -> str:
+        """End the call. Only call this after you have said goodbye and the caller has nothing else."""
+        await context.wait_for_playout()
+        await publish_ui_event({"type": "call_ended", "data": {}})
+        context.session.shutdown(drain=True)
+        return "Call ended."
+
+    @function_tool()
     async def transfer_to_human(self, context: RunContext, reason: str) -> str:
         """Hand the conversation to a human advisor when the customer asks, is upset, or the request is out of scope.
 
