@@ -130,6 +130,7 @@ async def test_test_drive_conversation(desk):
                         "date": date,
                         "slot": slot,
                         "home_test_drive": True,
+                        "home_address": "B-12 Saket, near Select Citywalk",
                     },
                 )
             ],

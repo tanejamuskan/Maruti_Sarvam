@@ -102,9 +102,9 @@ async def entrypoint(ctx: JobContext) -> None:
         metadata = json.loads(ctx.job.metadata or "{}")
     except json.JSONDecodeError:
         metadata = {}
-    language = metadata.get("language", "en-IN")
-    if language not in TTS_LANGUAGES:
-        language = "en-IN"
+    # The caller's language is detected from their speech; a language is only pinned if the client asks for one.
+    greeting_language = metadata.get("language", "auto")
+    language = greeting_language if greeting_language in TTS_LANGUAGES else "hi-IN"
 
     session = AgentSession(
         stt=build_stt(),
@@ -166,7 +166,7 @@ async def entrypoint(ctx: JobContext) -> None:
     await session.start(agent=assistant, room=ctx.room, room_options=room_options)
 
     guard.start()
-    await session.say(greeting_for(language, ASSISTANT_NAME), allow_interruptions=True)
+    await session.say(greeting_for(greeting_language, ASSISTANT_NAME), allow_interruptions=True)
 
 
 if __name__ == "__main__":

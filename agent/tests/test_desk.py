@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -212,3 +212,53 @@ def test_sales_callback(desk):
     assert desk.get_booking(b.booking_id).status == "confirmed"
     with pytest.raises(ValidationError):
         desk.request_callback(name="Neha", phone="98200 12345", location="Kerala")
+
+
+def test_earliest_availability_and_time_of_day(desk):
+    res = desk.availability("DEL-N1", None, "test_drive", "evening")
+    assert 1 <= len(res["earliest"]) <= 2
+    for day in res["earliest"]:
+        assert day["slots"] and all(int(s[:2]) >= 16 for s in day["slots"]) and len(day["slots"]) <= 3
+    service = desk.availability("DEL-W1", "earliest", "service")
+    assert all(date.fromisoformat(d["date"]).weekday() != 6 for d in service["earliest"])
+    d = next_weekday()
+    morning = desk.availability("DEL-W1", d, "service", "morning")["available_slots"]
+    assert all(int(s[:2]) < 12 for s in morning)
+
+
+def test_home_test_drive_needs_address_and_reg_number_is_optional(desk):
+    d = next_weekday()
+    slot = desk.availability("NOI-A1", d, "test_drive")["available_slots"][0]
+    with pytest.raises(ValidationError, match="address"):
+        desk.book_test_drive(
+            name="Ravi",
+            phone="9876543210",
+            model_name="Swift",
+            outlet_id="NOI-A1",
+            date=d,
+            slot=slot,
+            home_test_drive=True,
+        )
+    b = desk.book_test_drive(
+        name="Ravi",
+        phone="9876543210",
+        model_name="Swift",
+        outlet_id="NOI-A1",
+        date=d,
+        slot=slot,
+        home_test_drive=True,
+        home_address="Sector 62, near Fortis",
+    )
+    assert b.details["home_address"] == "Sector 62, near Fortis"
+    s_slot = desk.availability("NOI-W1", d, "service")["available_slots"][0]
+    sv = desk.book_service(
+        name="Ravi",
+        phone="9876543210",
+        model_name="Swift",
+        registration_number=None,
+        service_type="Periodic maintenance",
+        outlet_id="NOI-W1",
+        date=d,
+        slot=s_slot,
+    )
+    assert sv.details["registration_number"] == "To be noted at the workshop"

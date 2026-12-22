@@ -118,17 +118,21 @@ class MarutiAssistant(Agent):
         self,
         context: RunContext,
         outlet_id: str,
-        date: str,
         purpose: Literal["test_drive", "service"],
+        date: str | None = None,
+        time_of_day: Literal["morning", "afternoon", "evening"] | None = None,
     ) -> str:
-        """Check open time slots at an outlet on a date.
+        """Check open time slots at an outlet. Never suggest a slot this tool did not return.
 
         Args:
             outlet_id: Outlet ID returned by find_outlets, e.g. "DEL-N1".
-            date: Date as YYYY-MM-DD.
             purpose: "test_drive" or "service".
+            date: Date as YYYY-MM-DD. Leave empty when the caller wants the earliest available slot or has no date
+                in mind; the tool then returns the 2 earliest days with free slots.
+            time_of_day: The caller's preference, if they gave one: "morning" (before 12), "afternoon" (12 to 4) or
+                "evening" (after 4).
         """
-        return _json(await self._call(self.desk.availability, outlet_id, date, purpose))
+        return _json(await self._call(self.desk.availability, outlet_id, date, purpose, time_of_day))
 
     @function_tool()
     async def book_test_drive(
@@ -141,6 +145,7 @@ class MarutiAssistant(Agent):
         date: str,
         slot: str,
         home_test_drive: bool = False,
+        home_address: str | None = None,
         fuel_preference: str | None = None,
         reminder_channel: Literal["SMS", "WhatsApp", "both"] = "SMS",
     ) -> str:
@@ -154,6 +159,7 @@ class MarutiAssistant(Agent):
             date: Date as YYYY-MM-DD.
             slot: Time slot from check_availability, e.g. "11:00".
             home_test_drive: True if the customer wants the car brought to their home or office.
+            home_address: Required for a home test drive: address with a landmark, in English.
             fuel_preference: Optional fuel type, e.g. "Petrol", "CNG", "Strong Hybrid".
             reminder_channel: How the customer wants confirmation and reminders: "SMS", "WhatsApp" or "both".
         """
@@ -166,6 +172,7 @@ class MarutiAssistant(Agent):
             date=date,
             slot=slot,
             home_test_drive=home_test_drive,
+            home_address=home_address,
             fuel_preference=fuel_preference,
             reminder_channel=reminder_channel,
         )
@@ -179,7 +186,7 @@ class MarutiAssistant(Agent):
         name: str,
         phone: str,
         model_name: str,
-        registration_number: str,
+        registration_number: str | None,
         service_type: str,
         outlet_id: str,
         date: str,
@@ -194,7 +201,8 @@ class MarutiAssistant(Agent):
             name: Customer's name.
             phone: Customer's 10-digit mobile number.
             model_name: Car model in English.
-            registration_number: Vehicle registration number, e.g. "DL3CAB1234".
+            registration_number: Vehicle registration number, e.g. "DL3CAB1234". Null if the caller doesn't know it;
+                the workshop notes it at drop-off.
             service_type: One of: First free service, Second free service, Third free service, Periodic maintenance service, Running repair, AC service, Wheel alignment and balancing, Body and paint repair, Insurance claim repair.
             outlet_id: Workshop ID from find_outlets.
             date: Date as YYYY-MM-DD (not a Sunday).

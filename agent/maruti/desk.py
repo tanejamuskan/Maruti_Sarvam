@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any, Literal
 
 from . import knowledge as kb
@@ -16,6 +17,8 @@ from .validation import (
 )
 
 OutletPurpose = Literal["buy", "test_drive", "service"]
+TimeOfDay = Literal["morning", "afternoon", "evening"]
+TIME_OF_DAY_HOURS = {"morning": (0, 12), "afternoon": (12, 16), "evening": (16, 24)}
 
 ROADSIDE_ASSISTANCE = "1800 102 1800"
 REMINDER_CHANNELS = {"sms": "SMS", "whatsapp": "WhatsApp", "both": "SMS and WhatsApp"}
@@ -33,6 +36,13 @@ def coverage_summary() -> str:
     parts = [f"{' and '.join(c)} ({r})" for r, c in by_state.items()]
     parts.append("Delhi")
     return "; ".join(parts)
+
+
+def _filter_slots(slots: list[str], time_of_day: str | None) -> list[str]:
+    if not time_of_day or time_of_day not in TIME_OF_DAY_HOURS:
+        return slots
+    lo, hi = TIME_OF_DAY_HOURS[time_of_day]
+    return [s for s in slots if lo <= _hour(s) < hi]
 
 
 def _hour(slot: str) -> int:
@@ -115,18 +125,53 @@ class SupportDesk:
             raise ValidationError(f"'{outlet_id}' is not a valid {expected} ID. Call find_outlets first.")
         return o
 
-    def availability(self, outlet_id: str, date: str, purpose: BookingKind) -> dict[str, Any]:
+    def availability(
+        self,
+        outlet_id: str,
+        date: str | None,
+        purpose: BookingKind,
+        time_of_day: TimeOfDay | None = None,
+    ) -> dict[str, Any]:
         o = self._outlet(outlet_id, purpose)
-        d = parse_date(date, allow_sunday=purpose == "test_drive")
-        slots = self.store.available_slots(purpose, o["id"], d)
+        allow_sunday = purpose != "service"
+        if not date or date.strip().lower() in ("earliest", "any", "anytime", "asap", "soonest"):
+            options = []
+            start_day = today_ist()
+            for offset in range(15):
+                d = start_day + timedelta(days=offset)
+                if d.weekday() == 6 and not allow_sunday:
+                    continue
+                slots = _filter_slots(self.store.available_slots(purpose, o["id"], d), time_of_day)
+                if slots:
+                    options.append({"date": d.isoformat(), "weekday": d.strftime("%A"), "slots": slots[:3]})
+                if len(options) == 2:
+                    break
+            if not options:
+                return {
+                    "outlet": o["name"],
+                    "earliest": [],
+                    "message": "Nothing free in the next 2 weeks. Offer a callback.",
+                }
+            return {"outlet": o["name"], "earliest": options}
+
+        d = parse_date(date, allow_sunday=allow_sunday)
+        all_slots = self.store.available_slots(purpose, o["id"], d)
+        slots = _filter_slots(all_slots, time_of_day)
         result: dict[str, Any] = {
             "outlet": o["name"],
             "date": d.isoformat(),
             "weekday": d.strftime("%A"),
             "available_slots": slots,
         }
-        if not slots:
-            result["message"] = "Fully booked on this date. Suggest another date."
+        if not slots and all_slots:
+            result["message"] = (
+                f"No {time_of_day} slots on this date. Other times that day: {', '.join(all_slots[:3])}."
+            )
+        elif not slots:
+            nxt = self.availability(o["id"], None, purpose, time_of_day)["earliest"]
+            result["message"] = "Fully booked on this date."
+            if nxt:
+                result["next_available"] = nxt[0]
         return result
 
     def _reserve(self, kind: BookingKind, outlet: dict[str, Any], date: str, slot: str) -> tuple[str, str]:
@@ -157,9 +202,12 @@ class SupportDesk:
         date: str,
         slot: str,
         home_test_drive: bool = False,
+        home_address: str | None = None,
         fuel_preference: str | None = None,
         reminder_channel: str | None = None,
     ) -> Booking:
+        if home_test_drive and not (home_address or "").strip():
+            raise ValidationError("A home test drive needs the customer's address and landmark. Ask for it.")
         m = kb.find_model(model_name)
         if not m:
             raise ValidationError(f"No Maruti Suzuki model matches '{model_name}'.")
@@ -183,6 +231,7 @@ class SupportDesk:
             slot=s,
             details={
                 "home_test_drive": home_test_drive,
+                "home_address": (home_address or "").strip() if home_test_drive else "",
                 "fuel_preference": fuel_preference,
                 "reminder_channel": _reminder(reminder_channel),
             },
@@ -195,7 +244,7 @@ class SupportDesk:
         name: str,
         phone: str,
         model_name: str,
-        registration_number: str,
+        registration_number: str | None,
         service_type: str,
         outlet_id: str,
         date: str,
@@ -221,7 +270,9 @@ class SupportDesk:
             date=d,
             slot=s,
             details={
-                "registration_number": normalize_registration(registration_number),
+                "registration_number": normalize_registration(registration_number)
+                if registration_number
+                else "To be noted at the workshop",
                 "service_type": _match_service_type(service_type),
                 "pickup_drop": pickup_drop,
                 "issue_description": issue_description or "",

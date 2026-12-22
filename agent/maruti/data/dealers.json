@@ -6,7 +6,7 @@
       "city": "Delhi",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Karol Bagh",
+      "name": "Maruti Suzuki Arena, Karol Bagh",
       "address": "Pusa Road, Karol Bagh, New Delhi"
     },
     {
@@ -14,7 +14,7 @@
       "city": "Delhi",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Saket",
+      "name": "Nexa, Saket",
       "address": "Press Enclave Marg, Saket, New Delhi"
     },
     {
@@ -22,7 +22,7 @@
       "city": "Delhi",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Okhla",
+      "name": "Maruti Suzuki Service, Okhla",
       "address": "Okhla Industrial Area Phase 2, New Delhi"
     },
     {
@@ -30,7 +30,7 @@
       "city": "Delhi",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Rohini",
+      "name": "Maruti Suzuki Service, Rohini",
       "address": "Sector 7, Rohini, New Delhi"
     },
     {
@@ -38,7 +38,7 @@
       "city": "Gurugram",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Sohna Road",
+      "name": "Maruti Suzuki Arena, Sohna Road",
       "address": "Sohna Road, Sector 49, Gurugram"
     },
     {
@@ -46,7 +46,7 @@
       "city": "Gurugram",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Golf Course Road",
+      "name": "Nexa, Golf Course Road",
       "address": "Golf Course Road, Sector 54, Gurugram"
     },
     {
@@ -54,7 +54,7 @@
       "city": "Gurugram",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Udyog Vihar",
+      "name": "Maruti Suzuki Service, Udyog Vihar",
       "address": "Udyog Vihar Phase 4, Gurugram"
     },
     {
@@ -62,7 +62,7 @@
       "city": "Noida",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Sector 18",
+      "name": "Maruti Suzuki Arena, Sector 18",
       "address": "Sector 18, Noida"
     },
     {
@@ -70,7 +70,7 @@
       "city": "Noida",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Sector 63",
+      "name": "Nexa, Sector 63",
       "address": "Sector 63, Noida"
     },
     {
@@ -78,7 +78,7 @@
       "city": "Noida",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Sector 4",
+      "name": "Maruti Suzuki Service, Sector 4",
       "address": "Sector 4, Noida"
     },
     {
@@ -86,7 +86,7 @@
       "city": "Mumbai",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Andheri",
+      "name": "Maruti Suzuki Arena, Andheri",
       "address": "Andheri Kurla Road, Andheri East, Mumbai"
     },
     {
@@ -94,7 +94,7 @@
       "city": "Mumbai",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Worli",
+      "name": "Nexa, Worli",
       "address": "Dr Annie Besant Road, Worli, Mumbai"
     },
     {
@@ -102,7 +102,7 @@
       "city": "Mumbai",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Thane",
+      "name": "Maruti Suzuki Service, Thane",
       "address": "Wagle Estate, Thane West"
     },
     {
@@ -110,7 +110,7 @@
       "city": "Mumbai",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Goregaon",
+      "name": "Maruti Suzuki Service, Goregaon",
       "address": "Goregaon East, Mumbai"
     },
     {
@@ -118,7 +118,7 @@
       "city": "Pune",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Wakad",
+      "name": "Maruti Suzuki Arena, Wakad",
       "address": "Wakad, Pune"
     },
     {
@@ -126,7 +126,7 @@
       "city": "Pune",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Baner",
+      "name": "Nexa, Baner",
       "address": "Baner Road, Pune"
     },
     {
@@ -134,7 +134,7 @@
       "city": "Pune",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Hadapsar",
+      "name": "Maruti Suzuki Service, Hadapsar",
       "address": "Hadapsar Industrial Estate, Pune"
     },
     {
@@ -142,7 +142,7 @@
       "city": "Bengaluru",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Jayanagar",
+      "name": "Maruti Suzuki Arena, Jayanagar",
       "address": "9th Block, Jayanagar, Bengaluru"
     },
     {
@@ -150,7 +150,7 @@
       "city": "Bengaluru",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Whitefield",
+      "name": "Nexa, Whitefield",
       "address": "ITPL Main Road, Whitefield, Bengaluru"
     },
     {
@@ -158,7 +158,7 @@
       "city": "Bengaluru",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Peenya",
+      "name": "Maruti Suzuki Service, Peenya",
       "address": "Peenya Industrial Area, Bengaluru"
     },
     {
@@ -166,7 +166,7 @@
       "city": "Bengaluru",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, HSR Layout",
+      "name": "Maruti Suzuki Service, HSR Layout",
       "address": "Sector 6, HSR Layout, Bengaluru"
     },
     {
@@ -174,7 +174,7 @@
       "city": "Chennai",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Anna Nagar",
+      "name": "Maruti Suzuki Arena, Anna Nagar",
       "address": "2nd Avenue, Anna Nagar, Chennai"
     },
     {
@@ -182,7 +182,7 @@
       "city": "Chennai",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, OMR",
+      "name": "Nexa, OMR",
       "address": "Old Mahabalipuram Road, Thoraipakkam, Chennai"
     },
     {
@@ -190,7 +190,7 @@
       "city": "Chennai",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Guindy",
+      "name": "Maruti Suzuki Service, Guindy",
       "address": "Guindy Industrial Estate, Chennai"
     },
     {
@@ -198,7 +198,7 @@
       "city": "Hyderabad",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Kukatpally",
+      "name": "Maruti Suzuki Arena, Kukatpally",
       "address": "KPHB Colony, Kukatpally, Hyderabad"
     },
     {
@@ -206,7 +206,7 @@
       "city": "Hyderabad",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Gachibowli",
+      "name": "Nexa, Gachibowli",
       "address": "Gachibowli, Hyderabad"
     },
     {
@@ -214,7 +214,7 @@
       "city": "Hyderabad",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Uppal",
+      "name": "Maruti Suzuki Service, Uppal",
       "address": "Uppal Industrial Area, Hyderabad"
     },
     {
@@ -222,7 +222,7 @@
       "city": "Kolkata",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Salt Lake",
+      "name": "Maruti Suzuki Arena, Salt Lake",
       "address": "Sector V, Salt Lake, Kolkata"
     },
     {
@@ -230,7 +230,7 @@
       "city": "Kolkata",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Park Street",
+      "name": "Nexa, Park Street",
       "address": "Park Street, Kolkata"
     },
     {
@@ -238,7 +238,7 @@
       "city": "Kolkata",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Garia",
+      "name": "Maruti Suzuki Service, Garia",
       "address": "Garia Main Road, Kolkata"
     },
     {
@@ -246,7 +246,7 @@
       "city": "Ahmedabad",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, SG Highway",
+      "name": "Maruti Suzuki Arena, SG Highway",
       "address": "SG Highway, Ahmedabad"
     },
     {
@@ -254,7 +254,7 @@
       "city": "Ahmedabad",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Prahlad Nagar",
+      "name": "Nexa, Prahlad Nagar",
       "address": "Prahlad Nagar, Ahmedabad"
     },
     {
@@ -262,7 +262,7 @@
       "city": "Ahmedabad",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Naroda",
+      "name": "Maruti Suzuki Service, Naroda",
       "address": "Naroda GIDC, Ahmedabad"
     },
     {
@@ -270,7 +270,7 @@
       "city": "Jaipur",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Malviya Nagar",
+      "name": "Maruti Suzuki Arena, Malviya Nagar",
       "address": "Malviya Nagar, Jaipur"
     },
     {
@@ -278,7 +278,7 @@
       "city": "Jaipur",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Tonk Road",
+      "name": "Nexa, Tonk Road",
       "address": "Tonk Road, Jaipur"
     },
     {
@@ -286,7 +286,7 @@
       "city": "Jaipur",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Sitapura",
+      "name": "Maruti Suzuki Service, Sitapura",
       "address": "Sitapura Industrial Area, Jaipur"
     },
     {
@@ -294,7 +294,7 @@
       "city": "Lucknow",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Arena Demo Motors, Gomti Nagar",
+      "name": "Maruti Suzuki Arena, Gomti Nagar",
       "address": "Vibhuti Khand, Gomti Nagar, Lucknow"
     },
     {
@@ -302,7 +302,7 @@
       "city": "Lucknow",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa Demo Lounge, Hazratganj",
+      "name": "Nexa, Hazratganj",
       "address": "Hazratganj, Lucknow"
     },
     {
@@ -310,7 +310,7 @@
       "city": "Lucknow",
       "type": "workshop",
       "channel": "Service",
-      "name": "Demo Service Hub, Aliganj",
+      "name": "Maruti Suzuki Service, Aliganj",
       "address": "Aliganj, Lucknow"
     }
   ],
