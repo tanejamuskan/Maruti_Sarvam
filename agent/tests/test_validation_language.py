@@ -181,6 +181,21 @@ def test_language_hint_rides_on_a_copy_of_the_last_caller_message():
     assert "English only" in with_language_hint(switched).items[-1].text_content
 
 
+def test_after_a_tool_result_the_reminder_rides_on_a_copy_of_that_result():
+    from livekit.agents.llm import ChatContext, FunctionCall, FunctionCallOutput
+
+    from maruti.assistant import with_language_hint
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content="Earliest possible test drive for the Swift in Gurgaon please.")
+    ctx.items.append(FunctionCall(call_id="1", name="find_outlets", arguments="{}"))
+    ctx.items.append(FunctionCallOutput(call_id="1", name="find_outlets", output='{"outlets": []}', is_error=False))
+    hinted = with_language_hint(ctx)
+    assert "check_availability" in hinted.items[-1].output and "30 words" in hinted.items[-1].output
+    assert "English only" in hinted.items[0].text_content and "check_availability" not in hinted.items[0].text_content
+    assert ctx.items[-1].output == '{"outlets": []}'
+
+
 def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue_facts():
     from livekit.agents.llm import ChatContext, FunctionCall
 
@@ -211,6 +226,18 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     price = "Tell me the exact on-road price of the Brezza ZXi in Delhi."
     assert "get_car_info" in tool_hint(ctx_with(price), price)
     assert tool_hint(ctx_with(price, calls=("get_car_info",)), price) == ""
+    faq = "How many free services do I get on a new car?"
+    assert "search_faq" in tool_hint(ctx_with(faq), faq)
+    assert tool_hint(ctx_with(faq, calls=("search_faq",)), faq) == ""
+    asked = ChatContext.empty()
+    asked.add_message(role="user", content="Book a Swift test drive tomorrow at 12 PM. I'm Asha, 9876543210.")
+    asked.add_message(role="assistant", content="Tomorrow at 12 PM is free at the showroom. Shall I book it?")
+    asked.add_message(role="user", content="Yes, book it.")
+    assert "book_test_drive" in tool_hint(asked, "Yes, book it.")
+    no_number = ChatContext.empty()
+    no_number.add_message(role="assistant", content="I have 10 AM at the showroom. Shall I book it?")
+    no_number.add_message(role="user", content="Yes that works.")
+    assert tool_hint(no_number, "Yes that works.") == ""
     earliest = "Earliest possible test drive for the Swift in Gurgaon please."
     assert tool_hint(ctx_with(earliest), earliest) == ""
     assert "no date" in tool_hint(ctx_with(earliest, calls=("find_outlets",)), earliest)

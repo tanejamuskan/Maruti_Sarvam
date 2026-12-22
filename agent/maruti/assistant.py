@@ -99,6 +99,23 @@ _OTHER_BRAND = re.compile(
 )
 _ROLE_PLAY = re.compile(r"pretend|role ?play|act as|game", re.I)
 _EARLIEST = re.compile(r"earliest|as soon as possible|\basap\b|first available|jaldi|sabse pehle|जल्दी|सबसे पहले", re.I)
+_FAQ_TOPIC = re.compile(
+    r"free service|warrant|insurance|financ|loan|\bemi\b|document|roadside|true value|exchange|subscri|charg(?:e|ing)|"
+    r"how often",
+    re.I,
+)
+_QUESTION = re.compile(r"\?|^\s*(?:how|what|when|which|is|are|do|does|can|will|kitn|kab|kya|kaun)\b", re.I)
+_YES = re.compile(
+    r"^\s*(?:yes|yeah|yep|sure|ok|okay|haan|han|ji|theek hai|thik hai|sahi hai|go ahead|please do|book it|confirm|"
+    r"do it|cancel it|हाँ|हां|जी)",
+    re.I,
+)
+_TEN_DIGITS = re.compile(r"(?:\d[\s-]?){10}")
+_ASKED_TO_BOOK = re.compile(
+    r"shall i (?:book|go ahead|confirm|cancel|reschedule)|should i (?:book|cancel)|do you want me to (?:book|cancel)|"
+    r"book it for you",
+    re.I,
+)
 
 
 def _split_chunk(chunk: llm.ChatChunk | str, cut: int) -> tuple[llm.ChatChunk | str, llm.ChatChunk | str]:
@@ -119,6 +136,18 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     last_user = max((i for i, item in enumerate(items) if item.type == "message" and item.role == "user"), default=-1)
     called = {item.name for item in items if item.type == "function_call"}
     called_this_turn = {item.name for item in items[last_user + 1 :] if item.type == "function_call"}
+    before = next(
+        (i.text_content or "" for i in reversed(items[:last_user]) if i.type == "message" and i.role == "assistant"), ""
+    )
+    gave_number = any(
+        _TEN_DIGITS.search(i.text_content or "") for i in items if i.type == "message" and i.role == "user"
+    )
+    if _YES.search(text) and _ASKED_TO_BOOK.search(before) and gave_number and not called_this_turn:
+        return (
+            " The caller said yes: call the tool for it now (book_test_drive, book_service, reschedule_booking, "
+            "cancel_booking or request_sales_callback) with the details already agreed, without reading them back "
+            "again."
+        )
     if _CAR_PROBLEM.search(text) and not _BOOKING.search(text) and "troubleshoot" not in called:
         also = ", and search_faq for the warranty," if _WARRANTY.search(text) else ""
         return f" Unless someone is hurt, call troubleshoot{also} before you say anything about this car problem."
@@ -138,6 +167,8 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             " For the earliest slot, call check_availability now, with no date unless the caller named a day, at the "
             "outlet they chose or else the first one listed."
         )
+    if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
+        return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."
     if _CAR_PRICE.search(text) and not called_this_turn & {"get_car_info", "search_faq"}:
         return (
             " If they asked what a car costs, call get_car_info before you say any figure, and quote only its "
@@ -151,7 +182,9 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     keep the reply short, and which tool a car problem or another brand needs.
 
     The reminder rides on a copy of the last caller message, so it shapes this reply without entering the stored
-    conversation. Short replies ("ok", a name, a number) keep the language of the message before them.
+    conversation. Short replies ("ok", a name, a number) keep the language of the message before them. After a
+    tool result, the length and tool reminders ride on a copy of that result instead, since the model reads
+    anything before it as already handled.
     """
     users = [i for i in chat_ctx.items if i.type == "message" and i.role == "user"]
     if not users:
@@ -161,8 +194,13 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     ctx = chat_ctx.copy()
     last = users[-1]
     extra = tool_hint(chat_ctx, last.text_content or "")
+    after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
-    ctx.items[idx] = last.model_copy(update={"content": [*last.content, f"[{hint} {BREVITY_HINT}{extra}]"]})
+    reminder = f"[{hint}]" if after_tool else f"[{hint} {BREVITY_HINT}{extra}]"
+    ctx.items[idx] = last.model_copy(update={"content": [*last.content, reminder]})
+    if after_tool:
+        out = ctx.items[-1]
+        ctx.items[-1] = out.model_copy(update={"output": f"{out.output}\n[{BREVITY_HINT}{extra}]"})
     return ctx
 
 
