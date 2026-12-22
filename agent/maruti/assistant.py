@@ -79,10 +79,15 @@ def clean_tool_arguments(tool: Any, arguments: str) -> str:
 _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
+BREVITY_HINT = (
+    "At most 2 short sentences, about 30 words, with only what answers the caller; only a booking read-back or a "
+    "say_first safety line may be longer."
+)
 
 
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
-    """Remind the LLM which language and script to answer in, judged from the caller's latest clear message.
+    """Remind the LLM which language and script to answer in, judged from the caller's latest clear message, and
+    to keep the reply short.
 
     The reminder rides on a copy of the last caller message, so it shapes this reply without entering the stored
     conversation. Short replies ("ok", a name, a number) keep the language of the message before them.
@@ -95,7 +100,7 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     ctx = chat_ctx.copy()
     last = users[-1]
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
-    ctx.items[idx] = last.model_copy(update={"content": [*last.content, f"[{hint}]"]})
+    ctx.items[idx] = last.model_copy(update={"content": [*last.content, f"[{hint} {BREVITY_HINT}]"]})
     return ctx
 
 

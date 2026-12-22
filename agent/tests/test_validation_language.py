@@ -164,7 +164,7 @@ def test_language_hint_rides_on_a_copy_of_the_last_caller_message():
     ctx.add_message(role="assistant", content="ठीक है।")
     ctx.add_message(role="user", content="Haan")
     hinted = with_language_hint(ctx)
-    assert "Devanagari" in hinted.items[-1].text_content
+    assert "Devanagari" in hinted.items[-1].text_content and "30 words" in hinted.items[-1].text_content
     assert ctx.items[-1].text_content == "Haan"
     english = ChatContext.empty()
     english.add_message(role="user", content="I want to book a test drive")
