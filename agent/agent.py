@@ -9,10 +9,12 @@ from dotenv import load_dotenv
 from livekit.agents import (
     AgentServer,
     AgentSession,
+    CloseEvent,
     ConversationItemAddedEvent,
     JobContext,
     JobProcess,
     UserInputTranscribedEvent,
+    UserStateChangedEvent,
     cli,
     room_io,
 )
@@ -20,6 +22,7 @@ from livekit.agents.inference import TurnDetector
 from livekit.plugins import openai, sarvam, silero
 
 from maruti.assistant import MarutiAssistant, publish_ui_event
+from maruti.call_guard import CallGuard
 from maruti.knowledge import stt_keyterms
 from maruti.language import TTS_LANGUAGES
 from maruti.prompts import greeting_for
@@ -33,15 +36,26 @@ AGENT_NAME = os.getenv("AGENT_NAME", "maruti-assistant")
 ASSISTANT_NAME = os.getenv("ASSISTANT_NAME", "Riya")
 
 
+MAX_REPLY_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "400"))
+MAX_CALL_SECONDS = float(os.getenv("MAX_CALL_SECONDS", "600"))
+
+
 def build_llm():
     provider = os.getenv("LLM_PROVIDER", "sarvam").lower()
     if provider == "sarvam":
-        return sarvam.LLM(model=os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"), temperature=0.3)
+        return sarvam.LLM(
+            model=os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"), temperature=0.3, max_tokens=MAX_REPLY_TOKENS
+        )
     if provider == "openai":
         kwargs = {}
         if os.getenv("OPENAI_BASE_URL"):
             kwargs["base_url"] = os.environ["OPENAI_BASE_URL"]
-        return openai.LLM(model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"), temperature=0.3, **kwargs)
+        return openai.LLM(
+            model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+            temperature=0.3,
+            max_completion_tokens=MAX_REPLY_TOKENS,
+            **kwargs,
+        )
     raise ValueError(f"Unknown LLM_PROVIDER '{provider}' (use 'sarvam' or 'openai')")
 
 
@@ -99,7 +113,9 @@ async def entrypoint(ctx: JobContext) -> None:
             "preemptive_generation": {"enabled": True},
         },
         max_tool_steps=5,
+        user_away_timeout=12.0,
     )
+    guard = CallGuard(session, max_seconds=MAX_CALL_SECONDS)
 
     assistant = MarutiAssistant(assistant_name=ASSISTANT_NAME, initial_language=language)
     background_tasks: set[asyncio.Task[None]] = set()
@@ -108,6 +124,14 @@ async def entrypoint(ctx: JobContext) -> None:
     def _on_transcript(ev: UserInputTranscribedEvent) -> None:
         if ev.is_final and ev.language:
             assistant.stt_language = str(ev.language)
+
+    @session.on("user_state_changed")
+    def _on_user_state(ev: UserStateChangedEvent) -> None:
+        guard.on_user_state(ev.new_state)
+
+    @session.on("close")
+    def _on_close(_ev: CloseEvent) -> None:
+        guard.close()
 
     @session.on("conversation_item_added")
     def _on_item(ev: ConversationItemAddedEvent) -> None:
@@ -137,6 +161,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     await session.start(agent=assistant, room=ctx.room, room_options=room_options)
 
+    guard.start()
     await session.say(greeting_for(language, ASSISTANT_NAME), allow_interruptions=True)
 
 

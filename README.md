@@ -151,6 +151,18 @@ use: streaming everywhere (STT partials, LLM tokens, TTS over WebSocket), preemp
 the likely-final transcript), LLM reasoning off, and a fast STT profile. For a phone deployment the same agent can
 take SIP calls through LiveKit telephony.
 
+## Keeping costs under control
+
+A public demo link attracts chit-chat and people testing the bot, so model usage is capped in layers:
+
+| Layer | What it does |
+|---|---|
+| Instructions | Small talk gets a few warm words, then a question back to cars. Off-topic requests (jokes, cricket, homework, coding and so on) get one friendly line and are not answered. After 3 redirects in a row, Riya says goodbye and ends the call. |
+| Reply cap | Each LLM reply is limited to `LLM_MAX_TOKENS` (default 400) and reasoning is off. |
+| Call length | Calls end after `MAX_CALL_SECONDS` (default 600). Riya warns 1 minute before, then recaps and says goodbye. |
+| Silence | After 12 seconds of silence Riya asks if the caller is still there. On the second silence she ends the call. |
+| Web app | Access tokens expire after 15 minutes and are rate-limited per IP address. |
+
 ## Production roadmap
 
 - Integrate the real DMS/CRM for slot inventory and bookings; send SMS/WhatsApp confirmations.
