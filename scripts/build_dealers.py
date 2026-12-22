@@ -51,6 +51,7 @@ RENAMED = {
     "COCHIN": "Kochi",
     "BARODA": "Vadodara",
     "ALLAHABAD": "Prayagraj",
+    "SAHIBZADAAJITSINGHNAGAR": "Mohali",
 }
 
 # Names callers use for a city that are not its current name.
@@ -61,6 +62,9 @@ SPOKEN_ALIASES = {
     "madras": "Chennai",
     "calcutta": "Kolkata",
     "gurgaon": "Gurugram",
+    "sas nagar": "Mohali",
+    "vasco": "Vasco Da Gama",
+    "sahibzada ajit singh nagar": "Mohali",
     "poona": "Pune",
     "baroda": "Vadodara",
     "cochin": "Kochi",
@@ -291,12 +295,16 @@ def phone(r: dict) -> str | None:
     return None
 
 
-def address(r: dict, city: str, pin: str, raw_city: str) -> str:
+def raw_address(r: dict) -> str:
     alt = r.get("altDealerAddress") or {}
     lines = [alt.get(f"addressLine{i}") for i in (1, 2, 3)]
     if not any(lines):
         lines = [smart_title(r.get(f"addr{i}") or "") for i in (1, 2, 3)]
-    text = ", ".join(line.strip(" ,") for line in lines if line and line.strip(" ,") and line.strip() != "None")
+    return ", ".join(line.strip(" ,") for line in lines if line and line.strip(" ,") and line.strip() != "None")
+
+
+def address(r: dict, city: str, pin: str, raw_city: str) -> str:
+    text = raw_address(r)
     text = re.sub(r"\s+", " ", re.sub(r"\s*,[\s,]*", ", ", text)).strip(" ,")
     names = {city.lower(), raw_city.lower()} | {k for k, v in SPOKEN_ALIASES.items() if v == city}
     if not any(n and n in text.lower() for n in names):
@@ -365,6 +373,7 @@ def outlet(r: dict, kind: str) -> dict | None:
         "lat": p[0],
         "lng": p[1],
         "_areas": [a for a in dict.fromkeys(areas) if a and a != area],
+        "_town_in_address": re.sub(r"[^a-z]", "", city.lower()) in re.sub(r"[^a-z]", "", raw_address(r).lower()),
     }
 
 
@@ -461,6 +470,43 @@ def geonames_places(path: Path, pins: dict, busy_cities: list[tuple[float, float
             if len(label) >= 3:
                 rows.append([label, round(p[0], 4), round(p[1], 4), pin[4], pin[2], pin[3]])
     return rows
+
+
+# Landmarks and business districts callers name that no source lists, placed by hand (approximate centres).
+EXTRA_PLACES = [
+    ("Majestic", 12.9767, 77.5713),
+    ("Kempegowda Bus Station", 12.9767, 77.5713),
+    ("Cubbon Park", 12.9763, 77.5929),
+    ("ITPL", 12.9866, 77.7366),
+    ("International Tech Park", 12.9866, 77.7366),
+    ("Manyata Tech Park", 13.0450, 77.6200),
+    ("Cyber City", 28.4950, 77.0890),
+    ("Cyber Hub", 28.4955, 77.0886),
+    ("DLF Phase 1", 28.4730, 77.0980),
+    ("DLF Phase 2", 28.4890, 77.0880),
+    ("DLF Phase 3", 28.4930, 77.0950),
+    ("DLF Phase 4", 28.4660, 77.0830),
+    ("DLF Phase 5", 28.4450, 77.0990),
+    ("Gurgaon Sector 29", 28.4683, 77.0650),
+    ("Noida Sector 18", 28.5700, 77.3260),
+    ("Sector 17 Chandigarh", 30.7410, 76.7820),
+    ("Noida Extension", 28.5900, 77.4320),
+    ("Financial District", 17.4150, 78.3430),
+    ("Satellite", 23.0280, 72.5180),
+    ("Maninagar", 22.9960, 72.6030),
+    # "The airport" means the main airport, not an old airfield nearer the centre.
+    ("Bengaluru Airport", 13.1986, 77.7066),
+    ("Delhi Airport", 28.5562, 77.1000),
+    ("Hyderabad Airport", 17.2403, 78.4294),
+    ("Mumbai Airport", 19.0896, 72.8656),
+    ("Kolkata Airport", 22.6547, 88.4467),
+    ("Pune Airport", 18.5821, 73.9197),
+    ("Ahmedabad Airport", 23.0734, 72.6266),
+    ("Kochi Airport", 10.1520, 76.4019),
+    ("Jaipur Airport", 26.8242, 75.8122),
+    ("Lucknow Airport", 26.7606, 80.8893),
+    ("Chandigarh Airport", 30.6735, 76.7885),
+]
 
 
 def build_places(
@@ -616,12 +662,52 @@ def build_places(
             localities.append(row)
             added += 1
         print(f"localities from GeoNames: {added}")
+    for name, lat, lng in EXTRA_PLACES:
+        pin = min(pins, key=lambda c: km((lat, lng), (pins[c][0], pins[c][1])))
+        localities.append([name, lat, lng, pin, pins[pin][2], pins[pin][3]])
     districts = {f"{d}|{s}": [p[0], p[1]] for (d, s), p in sorted(district_point.items())}
     print(
         f"places: {len(pins)} PIN codes ({fixed} placed by outlets), {len(localities)} localities, "
         f"{len(districts)} districts"
     )
     return pins, localities, districts
+
+
+def post_office_points(csv_path: Path) -> dict[str, list[tuple[str, tuple[float, float]]]]:
+    """Post-office names (letters only) and where they are, from the India Post directory."""
+    points = defaultdict(list)
+    with open(csv_path, encoding="utf-8", errors="replace") as f:
+        for r in csv.DictReader(f):
+            try:
+                lat, lng = float(r["latitude"]), float(r["longitude"])
+            except (TypeError, ValueError):
+                continue
+            if not (6 < lat < 37.5 and 68 < lng < 97.6):
+                lat, lng = lng, lat
+            if 6 < lat < 37.5 and 68 < lng < 97.6:
+                key = re.sub(r"[^a-z]", "", office_name(r["officename"]).lower())
+                points[key].append((state_name(r["statename"]), (lat, lng)))
+    return points
+
+
+def spaced_city_names(cities: list[dict], localities: list[list]) -> dict[tuple[str, str], str]:
+    """The locator writes many town names as one word ("Firozpurjhirka", "Hanumanjunction"); post offices and
+    GeoNames spell them with spaces. Use that spelling for a place of the same letters within 25 km."""
+    joined = {(re.sub(r"[^a-z]", "", c["name"].lower()), c["state"]): c for c in cities if " " not in c["name"]}
+    found: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    one_word: set[tuple[str, str]] = set()
+    for name, lat, lng, _pin, _district, state in localities:
+        if re.search(r"[^A-Za-z .-]", name):
+            continue
+        c = joined.get((re.sub(r"[^a-z]", "", name.lower()), state))
+        if not c or km((lat, lng), (c["lat"], c["lng"])) > 25:
+            continue
+        if re.fullmatch(r"[A-Z][a-z]*(?:[ .-]+[A-Z][a-z]*)+", name.strip()):
+            found[(c["name"], state)][name.strip()] += 1
+        elif not re.search(r"[ .-]", name.strip()):
+            one_word.add((c["name"], state))
+    # Only where nobody nearby writes it as one word: Gandhinagar stays, Firozpurjhirka becomes Firozpur Jhirka.
+    return {key: names.most_common(1)[0][0] for key, names in found.items() if key not in one_word}
 
 
 def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
@@ -650,23 +736,72 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
         if not any(km((o["lat"], o["lng"]), (t["lat"], t["lng"])) < 0.3 for t in twins):
             twins.append(o)
     rows = [o for group in kept.values() for o in group]
+
+    # The locator's city list often gives a town another town's coordinates (Raipur in Chhattisgarh sits at Raipur
+    # in West Bengal), and a few outlets carry a town name that isn't theirs. So a city's centre is the middle of
+    # its own outlets, and post-office names (India Post) decide which town names are real where they are used.
+    offices = post_office_points(pincode_csv)
+
+    def named_near(name: str, state: str, p: tuple[float, float], limit_km: float) -> bool:
+        names = (
+            {name} | {k for k, v in SPOKEN_ALIASES.items() if v == name} | {k for k, v in RENAMED.items() if v == name}
+        )
+        return any(
+            st == state and km(p, q) <= limit_km
+            for n in names
+            for st, q in offices.get(re.sub(r"[^a-z]", "", n.lower()), [])
+        )
+
+    def centres(rows: list[dict]) -> dict[tuple[str, str], tuple[float, float]]:
+        groups = defaultdict(list)
+        for o in rows:
+            groups[(o["city"], o["state"])].append((o["lat"], o["lng"]))
+        out = {}
+        for key, pts in groups.items():
+            mid = median_point(pts)
+            out[key] = median_point([p for p in pts if km(p, mid) <= 50] or pts)
+        return out
+
+    listed = {(city_name(c.get("cityDesc") or ""), state_name(c.get("stateDesc") or "")) for c in master}
+    listed_names = Counter(name for name, _ in listed)
+    centre = centres(rows)
+    sizes = Counter((o["city"], o["state"]) for o in rows)
+    named = {(o["city"], o["state"]) for o in rows if o["_town_in_address"]}
+    # A town the locator lists only in another state, and that the outlet's address doesn't name, isn't the
+    # outlet's town (a Thane workshop filed under Mohali).
+    stray = {k for k in centre if k not in listed and listed_names[k[0]] and sizes[k] <= 3 and k not in named}
+    moved = 0
+    for o in rows:
+        key = (o["city"], o["state"])
+        if key not in stray:
+            continue
+        nearest = min(
+            ((km(centre[k], (o["lat"], o["lng"])), k) for k in centre if k[1] == key[1] and k not in stray),
+            default=None,
+        )
+        if nearest and nearest[0] <= 30:
+            o["city"] = nearest[1][0]
+            moved += 1
+    print(f"outlets moved from another state's town name to the nearest city: {moved}")
     rows.sort(key=lambda o: (o["state"], o["city"], o["type"], o["channel"], o["name"]))
-    cities: dict[tuple[str, str], dict] = {}
+
+    cities: dict[tuple[str, str], dict] = {
+        key: {"name": key[0], "state": key[1], "lat": p[0], "lng": p[1]} for key, p in centres(rows).items()
+    }
+    unplaced = 0
     for c in master:
         name, state = city_name(c.get("cityDesc") or ""), state_name(c.get("stateDesc") or "")
-        if not name:
+        if not name or (name, state) in cities:
             continue
-        entry = cities.setdefault((name, state), {"name": name, "state": state, "lat": None, "lng": None})
         p = coords(c)
-        if p and entry["lat"] is None:
-            entry["lat"], entry["lng"] = p
-    by_city = defaultdict(list)
-    for o in rows:
-        by_city[(o["city"], o["state"])].append((o["lat"], o["lng"]))
-    for key, pts in by_city.items():
-        entry = cities.setdefault(key, {"name": key[0], "state": key[1], "lat": None, "lng": None})
-        if entry["lat"] is None:
-            entry["lat"], entry["lng"] = median_point(pts)
+        if not (p and named_near(name, state, p, 30)):
+            same = [q for st, q in offices.get(re.sub(r"[^a-z]", "", name.lower()), []) if st == state]
+            p = median_point(same) if same and all(km(q, median_point(same)) <= 30 for q in same) else None
+        if p:
+            cities[(name, state)] = {"name": name, "state": state, "lat": p[0], "lng": p[1]}
+        else:
+            unplaced += 1
+    print(f"listed towns without outlets that couldn't be placed: {unplaced}")
     city_list = sorted((c for c in cities.values() if c["lat"] is not None), key=lambda c: (c["state"], c["name"]))
     for c in city_list:
         c["showrooms"] = sum(
@@ -679,8 +814,21 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
 
     busy = [(c["lat"], c["lng"]) for c in city_list if c["showrooms"] >= 5]
     pins, localities, districts = build_places(pincode_csv, rows, geonames, busy)
+    spaced = spaced_city_names(city_list, localities)
+    for c in city_list:
+        c["name"] = spaced.get((c["name"], c["state"]), c["name"])
     for o in rows:
-        del o["_areas"]
+        o["city"] = spaced.get((o["city"], o["state"]), o["city"])
+    for row in localities:
+        row[4] = spaced.get((row[4], row[5]), row[4])
+    respelled = {old: new for (old, _), new in spaced.items()}
+    known = {c["name"] for c in city_list}
+    aliases = {k: respelled.get(v, v) for k, v in aliases.items()}
+    aliases.update({k: v for k, v in SPOKEN_ALIASES.items() if v in known and k not in {n.lower() for n in known}})
+    aliases.update({old.lower(): new for old, new in respelled.items()})
+    print(f"city names spaced out: {len(spaced)}")
+    for o in rows:
+        del o["_areas"], o["_town_in_address"]
     names = Counter((o["name"], o["type"]) for o in rows)
     for o in rows:
         if names[(o["name"], o["type"])] > 1:

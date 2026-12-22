@@ -228,13 +228,20 @@ _AREA_ALIASES = {
     "ecr": "east coast road",
     "bkc": "bandra kurla complex",
 }
+# Abbreviations callers use inside area names.
+_EXPANSIONS = {"mg": "mahatma gandhi", "sg": "sarkhej gandhinagar", "cg": "chimanlal girdharlal"}
 # Words that end many locality names and are also the names of small towns ("T Nagar", "Model Town").
 _PLACE_SUFFIXES = {"nagar", "road", "colony", "town", "city", "layout", "extension", "puram", "pur", "gaon", "bagh"}
-# Union territories whose metro areas spill into neighbouring states.
+# Union territories whose metro areas spill into neighbouring states, both ways (Gurugram callers mean Delhi's
+# airport).
 _NEIGHBOURS = {
     "Delhi": {"Haryana", "Uttar Pradesh"},
     "Chandigarh": {"Punjab", "Haryana"},
     "Puducherry": {"Tamil Nadu"},
+    "Haryana": {"Delhi", "Chandigarh"},
+    "Uttar Pradesh": {"Delhi"},
+    "Punjab": {"Chandigarh"},
+    "Tamil Nadu": {"Puducherry"},
 }
 
 
@@ -242,7 +249,8 @@ def build_places_db(path: Path | None = None) -> Path:
     """Copy places.json.gz into a read-only SQLite file. Every agent process then shares it through the OS page
     cache instead of holding its own copy of 240,000 localities. Rebuilt when places.json.gz changes."""
     source = DATA_DIR / "places.json.gz"
-    signature = hashlib.sha1(source.read_bytes()).hexdigest()
+    # The version changes whenever _key() does, since the file stores keys made by it.
+    signature = f"2-{hashlib.sha1(source.read_bytes()).hexdigest()}"
     path = path or DATA_DIR / "places.db"
     if path.exists():
         try:
@@ -294,6 +302,14 @@ def _localities(key: str) -> list[tuple[str, float, float, str, str]]:
     )
 
 
+def _localities_containing(key: str) -> list[tuple[str, float, float, str, str]]:
+    """Localities whose name contains this one as whole words ("Gurgaon South City 1" for "south city")."""
+    pattern = re.sub(r"[^a-z0-9 ]", "", key)
+    query = "SELECT key, name, lat, lng, district, state FROM localities WHERE key LIKE ?"
+    word = re.compile(rf"\b{re.escape(pattern)}\b")
+    return [r[1:] for r in _places_db().execute(query, (f"%{pattern}%",)) if word.search(r[0])]
+
+
 def _is_locality(key: str) -> bool:
     return _places_db().execute("SELECT 1 FROM localities WHERE key = ? LIMIT 1", (key,)).fetchone() is not None
 
@@ -311,10 +327,17 @@ def km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 6371 * 2 * math.asin(math.sqrt(h))
 
 
+_ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
+
+
 def _key(text: str) -> str:
     s = (text or "").lower().replace("&", " and ")
     s = re.sub(r"[.,;:!?()\[\]{}'\"/\\|_-]+", " ", s)
+    s = re.sub(r"(?<=[a-z])(?=\d)", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
+    # "Sec62", "Sec 62" and "Sector 62" are the same place, as are "Phase II" and "Phase 2".
+    s = re.sub(r"\bsec\b", "sector", s)
+    s = re.sub(r"\b(phase|sector|block|stage|city|part) (iii|ii|iv|i|v)\b", lambda m: f"{m[1]} {_ROMAN[m[2]]}", s)
     # "s g highway" and "sg highway", "m g road" and "mg road" are the same place.
     return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", s)
 
@@ -390,6 +413,9 @@ def _city_index() -> dict[str, list[dict[str, Any]]]:
         index.setdefault(_key(c["name"]), []).append(c)
     for alias, name in _dealers()["city_aliases"].items():
         index.setdefault(_key(alias), []).extend(c for c in _dealers()["cities"] if c["name"] == name)
+    # The locator writes many towns as one word ("Tarntaran"); callers say them as two.
+    for key, entries in list(index.items()):
+        index.setdefault(key.replace(" ", ""), entries)
     for entries in index.values():
         entries.sort(key=lambda c: -c["showrooms"])
     return index
@@ -443,9 +469,10 @@ def _match_city(text: str) -> list[dict[str, Any]]:
     if not key:
         return []
     index = _city_index()
-    if key in index:
-        return index[key]
-    if len(key) >= 5:
+    if key in index or key.replace(" ", "") in index:
+        return index.get(key) or index[key.replace(" ", "")]
+    # A neighbourhood's exact name ("Kharadi") beats a town that merely looks like it ("Khardi").
+    if len(key) >= 5 and not _is_locality(key):
         close = difflib.get_close_matches(key, list(index), n=1, cutoff=0.88 if len(key) >= 7 else 0.92)
         if close:
             return index[close[0]]
@@ -470,7 +497,7 @@ def _match_state(text: str) -> str | None:
 
 def _match_area(text: str, city: dict[str, Any] | None, state: str | None) -> list[Place]:
     """Localities with this name: within 40 km of the city (nearest first) when one is given, and one per town."""
-    key = _LANDMARK_WORDS.sub("", re.sub(r"^(near|opp|opposite|behind|beside|in|at)\s+", "", _key(text)))
+    key = _LANDMARK_WORDS.sub("", re.sub(r"^(?:(?:near|opp|opposite|behind|beside|in|at|the)\s+)+", "", _key(text)))
     key = _AREA_ALIASES.get(key, key)
     if len(key) < 2:
         return []
@@ -483,16 +510,43 @@ def _match_area(text: str, city: dict[str, Any] | None, state: str | None) -> li
             rows = sorted((r for r in rows if km((r[1], r[2]), around) <= 40), key=lambda r: km((r[1], r[2]), around))
         return rows
 
-    rows = keep(_localities(key) + (_localities(_DIRECTIONS.sub("", key)) if _DIRECTIONS.search(key) else []))
-    if not rows and len(key) >= 5:
+    keys = [key, _DIRECTIONS.sub("", key), " ".join(_EXPANSIONS.get(w, w) for w in key.split())]
+    if city:
+        # Many localities carry their city's name: "Gurgaon Sector 17", "Sector 18 Chandigarh".
+        names = {_key(city["name"])} | {_key(a) for a, n in _dealers()["city_aliases"].items() if n == city["name"]}
+        keys += [k for n in names if n not in key for k in (f"{n} {key}", f"{key} {n}")]
+    rows = keep([r for k in dict.fromkeys(keys) for r in _localities(k)])
+    if not rows and (city or state) and len(key) >= 5:
+        # "Airport" means Kempegowda International Airport rather than Old Airport Road.
+        rows = sorted(keep(_localities_containing(key)), key=lambda r: not _key(r[0]).endswith(key))
+    # Numbers must match exactly: Sector 70 is not Sector 7.
+    if not rows and len(key) >= 5 and not re.search(r"\d", key):
         close = difflib.get_close_matches(key, _locality_keys(key[:2]), n=5, cutoff=0.84 if len(key) >= 7 else 0.9)
         rows = keep([r for name in close for r in _localities(name)])
     places: list[Place] = []
     for name, lat, lng, district, st in rows:
         if any(km((lat, lng), p.point) < 15 for p in places):
             continue
-        places.append(Place(f"{name}, {city['name'] if city else district}", lat, lng, "area", district, st))
+        town = city["name"] if city else _nearest_city((lat, lng), st) or district
+        places.append(Place(f"{name}, {town}", lat, lng, "area", town, st))
     return places
+
+
+def _nearest_city(p: tuple[float, float], state: str) -> str | None:
+    """The town a caller would name for a locality: the one with the most outlets of its own within 25 km
+    (Whitefield is in Bengaluru, not in the village next to it)."""
+    own = _outlets_per_city()
+    near = [
+        (own[(c["name"], state)], -d, c["name"])
+        for c in _dealers()["cities"]
+        if c["state"] == state and own[(c["name"], state)] and (d := km(p, (c["lat"], c["lng"]))) <= 25
+    ]
+    return max(near)[2] if near else None
+
+
+@lru_cache(maxsize=1)
+def _outlets_per_city() -> Counter:
+    return Counter((o["city"], o["state"]) for o in _dealers()["outlets"])
 
 
 def _showrooms_near(p: tuple[float, float], radius_km: float = 15) -> int:

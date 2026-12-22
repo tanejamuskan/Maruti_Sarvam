@@ -49,6 +49,10 @@ def _distance(d: float) -> float:
     return round(d, 1) if d < 10 else float(round(d))
 
 
+def _how_far(d: float) -> str:
+    return "under a kilometre away" if d < 1 else f"about {_distance(d):g} km away"
+
+
 def _open_window(o: dict[str, Any]) -> tuple[int, int]:
     """Opening and closing hour: a showroom's own hours from the locator, else the usual hours for its type."""
     m = re.fullmatch(r"(\d+)(?::\d+)? (AM|PM) to (\d+)(?::\d+)? (AM|PM)", o.get("hours") or "")
@@ -189,9 +193,8 @@ class SupportDesk:
                 "away. Say how far it is, then offer it or a callback."
             )
         mixed = len({o["channel"] for o, _ in picks}) > 1 and label == "showroom"
-        return (
-            f"{first['name']} is the closest to {place.name}, about {_distance(d):g} km away. Suggest it and move on"
-            + ("; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else ".")
+        return f"{first['name']} is the closest to {place.name}, {_how_far(d)}. Suggest it and move on" + (
+            "; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else "."
         )
 
     def outlets(
