@@ -44,11 +44,13 @@ so every place in India gets an answer: the nearest outlets, nearest first, with
 | Caller gives | Riya does |
 |---|---|
 | A PIN code ("411045") | `find_outlets(location="411045")`: the nearest outlets, with distances. **[eval: test-drive-pincode]** |
-| A city and an area or landmark ("Kharadi, Pune", "near Phoenix Mills, Lower Parel") | `find_outlets(location=city, near=area)`: names the closest with its distance and moves on. **[eval]** |
-| An area alone ("Koramangala", "Andheri West") | Resolved to its city automatically. If the name exists in several cities ("Indiranagar"), asks which city, offering the likely one. **[eval]** |
-| Only a city ("Pune", "Bangalore", "Bombay") | Aliases and Hindi names resolve. A big city has many outlets, so Riya names one or two and asks for the area or PIN code. |
-| A state ("Maharashtra", "UP") or region ("Delhi NCR") | Asks which city or area, naming its main towns. **[eval]** |
+| A city and an area or landmark ("Kharadi, Pune", "near Phoenix Mills, Lower Parel") | `find_outlets(location=city, near=area)`: names the closest with its distance and moves on. An outlet in the area itself comes first and is "in Koramangala", not a distance from the area's middle. **[eval]** |
+| An area alone ("Koramangala", "Andheri West") | Resolved to its city automatically. If the name exists in several cities ("Indiranagar"), asks which city, offering the likely one; a big city with outlets nearby wins outright (Andheri is Mumbai). **[eval]** |
+| Only a city ("Pune", "Bangalore", "Bombay") | Aliases and Hindi names resolve. A big city has many outlets, so Riya names at most two, calls none of them closest, and asks for the area or PIN code; the tool gives the city's Arena and Nexa counts. |
+| Two towns ("I live in Noida but work in Gurgaon") | `find_outlets(location=one, near=other)`: one outlet in each, and Riya asks which suits. **[eval: edge-loc-two-places]** |
+| A state ("Maharashtra", "UP") or region ("Delhi NCR") | Asks which city or area, naming two or three main towns. **[eval]** |
 | An area Riya can't place | Lists outlets near the city centre and asks for the PIN code. |
+| An outlet whose exact spot is unknown | Ranked behind measured ones and described as "somewhere in Jaipur", never with a distance. |
 | A place far from any outlet ("Leh") | Says how far the nearest outlet is, then offers it or a callback. |
 | "India" | Asks which city or area. **[eval]** |
 
