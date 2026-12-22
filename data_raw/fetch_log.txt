@@ -1,0 +1,45 @@
+cities: 3111
+city keys: ['cityCode', 'cityDesc', 'forCode', 'latitude', 'longitude', 'pinCode', 'regionCode', 'regionDesc', 'stateCode', 'stateDesc', 'zoneCode', 'zoneDesc']
+city sample: [{"zoneCode": "E", "zoneDesc": "EAST", "regionCode": "E3", "regionDesc": "EAST 3", "stateCode": "AR", "stateDesc": "ARUNACHAL PRADESH", "cityCode": "AD1", "cityDesc": "AALO", "latitude": "28.1627836", "longitude": "94.8054142", "pinCode": "791001", "forCode": "CMA"}, {"zoneCode": "C", "zoneDesc": "CENTRAL", "regionCode": "C3", "regionDesc": "CENTRAL 3", "stateCode": "RJ", "stateDesc": "RAJASTHAN", "cityCode": "AS7", "cityDesc": "AANDHI", "latitude": "27.0554679", "longitude": "76.1593927", "pinCode": "303001", "forCode": "SJK"}]
+probe city: DELHI (28.6139298, 77.2088282)
+probe NRM/S: 82 rows, dealerType=['S'] channel=['NRM']
+  keys NRM/S: ['accessoryPaymentGatewayAvailable', 'addr1', 'addr2', 'addr3', 'altDealerAddress', 'altEmail', 'altPhoneNumber', 'bodyshopFlag', 'bow', 'businessHoursFrom', 'businessHoursTo', 'category', 'ceoMail', 'channel', 'cityCd', 'cityDesc', 'consgCd', 'contactPhone', 'dealerDisplayName', 'dealerPhoneNumber2', 'dealerPhoneNumber3', 'dealerType', 'dealerUniqueCd', 'distance', 'email', 'evBatteryHandling', 'evWorkshop', 'forCd', 'hyperLocalOutletName', 'ipcPaymentFlag', 'isActive', 'isEBookingAllowed', 'isNonFunctional', 'latitude', 'locCd', 'location', 'longitude', 'mapCd', 'massNexaAllowYN', 'mosArenaRoc', 'mosBusinessHoursFrom', 'mosBusinessHoursTo', 'mosCategory', 'mosNexaRoc', 'msilActDate', 'msilTerminatedDate', 'mulCd', 'mulSprCd', 'mulSrvCd', 'name', 'outletCd', 'outletType', 'parentGrp', 'phone', 'pin', 'principleMapCode', 'region', 'regionCd', 'salLiveDate', 'salesStockYardYN', 'smartEmiAvailable', 'smartFinanceAvailable', 'sow', 'sparesStockYardYN', 'srvLiveDate', 'stateCd', 'stateDesc', 'subscriptionServiceAvailable', 'superMail', 'type', 'websiteLink', 'wsActiveYn', 'zone']
+  sample NRM/S: {"channel": "NRM", "cityCd": "053", "cityDesc": "DELHI", "consgCd": "0806083", "addr1": "F- 14, COMPETENT HOUSE", "addr2": "MIDDLE CIRCLE", "addr3": "CONNAUGHT PLACE", "category": "DDL", "ceoMail": "kamalkkumar@competent-maruti.com", "mapCd": "10061", "name": "COMPETENT AUTOMOBILES CO. LTD.", "type": "S", "phone": "8860100961", "superMail": "competnt.ndl.sal4@marutidealers.com", "email": "C - 0", "isActive": true, "latitude": "28.6312", "longitude": "77.2213", "locCd": "CNP", "location": "CONNAUGHT PLACE", "forCd": "08", "mulCd": "0806", "mulSprCd": null, "mulSrvCd": "0806", "outletCd": "00", "parentGrp": "COMPT", "pin": "110001", "region": "CENTRAL 1", "regionCd": "C1", "salesStockYardYN": "Y", "sparesStockYardYN": "N", "stateDesc": "Delhi", "stateCd": "DL", "zone": "C", "outletType": "O", "mosCategory": null, "mosNexaRoc": null, "mosArenaRoc": null, "dealerUniqueCd": "0806-08-0000", "principleMapCode": 1, "distance": 2273.678280966349, "msilTerminatedDate": null, "salLiveDate": "2006-07-06 00:00:00", "msilActDate": "1983-12-07 00:00:00", "srvLiveDate": null, "dealerPhoneNumber2": "8860100961", "mosBusinessHoursFrom": null, "mosBusinessHoursTo": null, "dealerType": "S", "isEBookingAllowed": false, "isNonFunctional": false, "smartFinanceAvailable": true, "subscriptionServiceAvailable": false, "altEmail": null, "altPhoneNumber": null, "altDealerAddress": {"addressLine1": "F- 14, Competent House", "addressLine2": "Middle Circle", "addressLine3": "Connaught Place", "pinCode": "1
+probe NRM/W: 0 rows, dealerType=[] channel=[]
+probe NRM/T: 0 rows, dealerType=[] channel=[]
+probe NRM/WS: 0 rows, dealerType=[] channel=[]
+probe NRM/SW: 0 rows, dealerType=[] channel=[]
+probe NRM/S at 300 km: 360 rows
+probe EXC/S: 53 rows, dealerType=['S'] channel=['EXC']
+  keys EXC/S: ['accessoryPaymentGatewayAvailable', 'addr1', 'addr2', 'addr3', 'altDealerAddress', 'altEmail', 'altPhoneNumber', 'bodyshopFlag', 'bow', 'businessHoursFrom', 'businessHoursTo', 'category', 'ceoMail', 'channel', 'cityCd', 'cityDesc', 'consgCd', 'contactPhone', 'dealerDisplayName', 'dealerPhoneNumber2', 'dealerPhoneNumber3', 'dealerType', 'dealerUniqueCd', 'distance', 'email', 'evBatteryHandling', 'evWorkshop', 'forCd', 'hyperLocalOutletName', 'ipcPaymentFlag', 'isActive', 'isEBookingAllowed', 'isNonFunctional', 'latitude', 'locCd', 'location', 'longitude', 'mapCd', 'massNexaAllowYN', 'mosArenaRoc', 'mosBusinessHoursFrom', 'mosBusinessHoursTo', 'mosCategory', 'mosNexaRoc', 'msilActDate', 'msilTerminatedDate', 'mulCd', 'mulSprCd', 'mulSrvCd', 'name', 'outletCd', 'outletType', 'parentGrp', 'phone', 'pin', 'principleMapCode', 'region', 'regionCd', 'salLiveDate', 'salesStockYardYN', 'smartEmiAvailable', 'smartFinanceAvailable', 'sow', 'sparesStockYardYN', 'srvLiveDate', 'stateCd', 'stateDesc', 'subscriptionServiceAvailable', 'superMail', 'type', 'websiteLink', 'wsActiveYn', 'zone']
+  sample EXC/S: {"channel": "EXC", "cityCd": "053", "cityDesc": "DELHI", "consgCd": "08NZ", "addr1": "11/3,LAXMAN HOUSE,", "addr2": "ASAF ALI ROAD,NEAR DELITE CINEMA,", "addr3": "DARYAGANJ,NEW DELHI", "category": "DDL", "ceoMail": "rahul.sawhney@trsawhneymotors.com", "mapCd": "15382", "name": "T.R. SAWHNEY AUTOMOBILES PVT. LTD", "type": "S", "phone": "8130937489", "superMail": "rahul.sawhney@trsawhneymotors.com", "email": null, "isActive": true, "latitude": "28.64162", "longitude": "77.234157", "locCd": "VGB", "location": "DARYAGANJ-S(NEXA)", "forCd": "08", "mulCd": "08NZ", "mulSprCd": "08NZ", "mulSrvCd": "08NZ", "outletCd": "0A", "parentGrp": "TRSAP", "pin": "110002", "region": "CENTRAL 1", "regionCd": "C1", "salesStockYardYN": "Y", "sparesStockYardYN": "Y", "stateDesc": "Delhi", "stateCd": "DL", "zone": "C", "outletType": "O", "mosCategory": null, "mosNexaRoc": null, "mosArenaRoc": null, "dealerUniqueCd": "08NZ-08-000A", "principleMapCode": 1, "distance": 3983.6603426532115, "msilTerminatedDate": null, "salLiveDate": "2021-09-03 21:49:41", "msilActDate": "2021-09-03 00:00:00", "srvLiveDate": null, "dealerPhoneNumber2": null, "mosBusinessHoursFrom": null, "mosBusinessHoursTo": null, "dealerType": "S", "isEBookingAllowed": false, "isNonFunctional": false, "smartFinanceAvailable": true, "subscriptionServiceAvailable": false, "altEmail": null, "altPhoneNumber": null, "altDealerAddress": {"addressLine1": "11/3,Laxman House,", "addressLine2": "Asaf Ali Road,Near Delite Cinema,", "addressLine3": 
+probe EXC/W: 0 rows, dealerType=[] channel=[]
+probe EXC/T: 0 rows, dealerType=[] channel=[]
+probe EXC/WS: 0 rows, dealerType=[] channel=[]
+probe EXC/SW: 0 rows, dealerType=[] channel=[]
+probe EXC/S at 300 km: 157 rows
+query points: 2711 combos: [('NRM', 'S'), ('EXC', 'S')]
+  250 queries, 987 unique outlets, 58s
+  500 queries, 1609 unique outlets, 84s
+  750 queries, 1864 unique outlets, 107s
+  1000 queries, 2108 unique outlets, 130s
+  1250 queries, 2249 unique outlets, 154s
+  1500 queries, 2355 unique outlets, 177s
+  1750 queries, 2472 unique outlets, 201s
+  2000 queries, 2547 unique outlets, 228s
+  2250 queries, 2606 unique outlets, 250s
+  2500 queries, 2639 unique outlets, 273s
+  2750 queries, 2667 unique outlets, 296s
+  3000 queries, 2705 unique outlets, 319s
+  3250 queries, 2731 unique outlets, 343s
+  3500 queries, 2762 unique outlets, 368s
+  3750 queries, 2773 unique outlets, 392s
+  4000 queries, 2782 unique outlets, 415s
+  4250 queries, 2794 unique outlets, 438s
+  4500 queries, 2800 unique outlets, 461s
+  4750 queries, 2809 unique outlets, 487s
+  5000 queries, 2814 unique outlets, 510s
+  5250 queries, 2815 unique outlets, 533s
+queries: 5422 unique outlets: 2824 responses with 100+ rows: 0
+by channel/type: {'EXC/S': 709, 'NRM/S': 2115}
+done in 552s
