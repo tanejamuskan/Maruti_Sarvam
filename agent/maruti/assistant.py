@@ -143,6 +143,18 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     gave_number = any(
         _TEN_DIGITS.search(i.text_content or "") for i in items if i.type == "message" and i.role == "user"
     )
+    prev_user = max(
+        (i for i, item in enumerate(items[:last_user]) if item.type == "message" and item.role == "user"), default=-1
+    )
+    just_said_first = any(
+        i.type == "function_call_output" and i.name == "troubleshoot" and '"say_first"' in i.output
+        for i in items[prev_user + 1 : last_user]
+    )
+    if just_said_first and not called_this_turn:
+        return (
+            " Don't repeat the safety line you just gave: in one or two short sentences, give the next step that "
+            "fits what they said."
+        )
     if _YES.search(text) and _ASKED_TO_BOOK.search(before) and gave_number and not called_this_turn:
         return (
             " The caller said yes: call the tool for it now (book_test_drive, book_service, reschedule_booking, "

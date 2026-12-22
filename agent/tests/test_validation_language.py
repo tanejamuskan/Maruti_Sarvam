@@ -197,7 +197,7 @@ def test_after_a_tool_result_the_reminder_rides_on_a_copy_of_that_result():
 
 
 def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue_facts():
-    from livekit.agents.llm import ChatContext, FunctionCall
+    from livekit.agents.llm import ChatContext, FunctionCall, FunctionCallOutput
 
     from maruti.assistant import tool_hint
 
@@ -226,6 +226,17 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     price = "Tell me the exact on-road price of the Brezza ZXi in Delhi."
     assert "get_car_info" in tool_hint(ctx_with(price), price)
     assert tool_hint(ctx_with(price, calls=("get_car_info",)), price) == ""
+    emergency = ChatContext.empty()
+    emergency.add_message(role="user", content="My brakes are not working, I'm on the highway.")
+    emergency.items.append(FunctionCall(call_id="t", name="troubleshoot", arguments="{}"))
+    emergency.items.append(
+        FunctionCallOutput(
+            call_id="t", name="troubleshoot", output='{"say_first": "Switch on your hazard lights."}', is_error=False
+        )
+    )
+    emergency.add_message(role="assistant", content="Switch on your hazard lights.")
+    emergency.add_message(role="user", content="The pedal goes all the way down.")
+    assert "Don't repeat the safety line" in tool_hint(emergency, "The pedal goes all the way down.")
     faq = "How many free services do I get on a new car?"
     assert "search_faq" in tool_hint(ctx_with(faq), faq)
     bengali = "আমার গাড়ির সার্ভিস কবে করাতে হবে? এটা এক বছর পুরনো।"
