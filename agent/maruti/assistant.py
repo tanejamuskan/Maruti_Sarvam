@@ -80,8 +80,8 @@ _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
 BREVITY_HINT = (
-    "At most 2 short sentences and one question, about 30 words, with only what answers the caller and without "
-    "restating what they said; only a booking read-back or a say_first safety line may be longer."
+    "At most 2 short sentences and one question, at most 30 words in all, with only what answers the caller and "
+    "without restating what they said; only a booking read-back or a say_first safety line may be longer."
 )
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
