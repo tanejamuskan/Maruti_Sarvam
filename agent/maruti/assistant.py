@@ -96,6 +96,18 @@ _OTHER_BRAND = re.compile(
 _ROLE_PLAY = re.compile(r"pretend|role ?play|act as|game", re.I)
 
 
+def _split_chunk(chunk: llm.ChatChunk | str, cut: int) -> tuple[llm.ChatChunk | str, llm.ChatChunk | str]:
+    """Split a streamed chunk's text at cut, keeping any tool calls on the first part."""
+    if isinstance(chunk, str):
+        return chunk[:cut], chunk[cut:]
+    content = chunk.delta.content or ""
+    head = chunk.model_copy(update={"delta": chunk.delta.model_copy(update={"content": content[:cut]})})
+    rest = chunk.model_copy(
+        update={"delta": chunk.delta.model_copy(update={"content": content[cut:], "tool_calls": []})}
+    )
+    return head, rest
+
+
 def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     """Point the LLM at the tool this caller message needs, for the requests it tends to answer from memory."""
     items = chat_ctx.items
@@ -194,12 +206,19 @@ class MarutiAssistant(Agent):
             text = chunk if isinstance(chunk, str) else (chunk.delta.content if chunk.delta else None)
             if in_first and text:
                 first += text
-                if _SENTENCE_END.search(first) or len(first.split()) > 25:
+                end = _SENTENCE_END.search(first)
+                if end or len(first.split()) > 25:
                     in_first = False
-                    if not looks_up and (after_lookup or not _GUESS.search(first)):
+                    sentence = first[: end.end()] if end else first
+                    if not looks_up and (after_lookup or not _GUESS.search(sentence)):
+                        tail = len(first) - len(sentence)
+                        rest = []
+                        if 0 < tail <= len(text):
+                            held[-1], after = _split_chunk(held[-1], len(text) - tail)
+                            rest = [after]
                         for c in held:
                             yield c
-                        held = []
+                        held = rest
         for chunk in held:
             if looks_up and isinstance(chunk, str):
                 continue
