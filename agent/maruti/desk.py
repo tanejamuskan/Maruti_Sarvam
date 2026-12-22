@@ -63,8 +63,8 @@ def _how_far(d: float, o: dict[str, Any] | None = None, place: kb.Place | None =
 def _in_area(o: dict[str, Any], place: kb.Place) -> bool:
     """An outlet in the very area searched (the Baner showroom for Baner): a distance from the area's middle means
     nothing to the caller."""
-    area = re.sub(r"[^a-z]", "", place.name.split(",")[0].lower())
-    return len(area) >= 4 and area in re.sub(r"[^a-z]", "", o["area"].lower())
+    area = re.sub(r"[^a-z0-9]", "", place.name.split(",")[0].lower())
+    return len(area) >= 4 and area in re.sub(r"[^a-z0-9]", "", o["area"].lower())
 
 
 def _spoken_phone(phone: str) -> str:
@@ -278,6 +278,11 @@ class SupportDesk:
             )
         place = found.place
         picks = self._pick(place, outlet_type, channel)
+        if place.kind == "area":
+            # The caller's own area: an outlet in it comes first, wherever the area's middle happens to be.
+            own = [x for x in kb.nearest_outlets(place, outlet_type, channel, 10) if _in_area(x[0], place)]
+            if own and not _in_area(picks[0][0], place):
+                picks = [own[0]] + [x for x in picks if x[0] is not own[0][0]][: len(picks) - 1]
         in_city: Counter[str] = Counter()
         if place.kind == "city":
             in_city = Counter(

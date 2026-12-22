@@ -228,7 +228,8 @@ class MarutiAssistant(Agent):
             model_name: The model, so only showrooms that sell it (and, for service, the right workshops) are
                 returned; or "Arena" or "Nexa".
             near: The caller's area, landmark or PIN code inside the city, e.g. "Andheri", "Phoenix Mall",
-                "411045". Omit it when they gave only the city.
+                "411045". Omit it when they gave only the city. When the caller names two towns (lives in Noida,
+                works in Gurgaon), pass one as location and the other as near: one outlet in each comes back.
         """
         result = await self._call(self.desk.outlets, location, purpose, model_name, near)
         await publish_ui_event({"type": "outlets", "data": {**result, "purpose": purpose}})

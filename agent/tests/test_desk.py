@@ -315,6 +315,12 @@ def test_closest_outlets_by_pincode_and_area(desk):
     assert "home_test_drive" in by_area
 
 
+def test_an_outlet_in_the_callers_area_comes_first(desk):
+    res = desk.outlets("Andheri, Maharashtra", "test_drive", "Brezza", near="Andheri")
+    assert "Andheri" in res["outlets"][0]["name"] and res["outlets"][0]["distance"] == "in Andheri"
+    assert "Andheri" in res["suggestion"].split(" is the closest")[0]
+
+
 def test_an_outlet_in_the_area_searched_is_in_it_not_a_distance_from_its_middle(desk):
     res = desk.outlets("Pune", "test_drive", near="Baner")
     first = res["outlets"][0]
