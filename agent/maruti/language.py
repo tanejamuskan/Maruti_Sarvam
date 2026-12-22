@@ -52,13 +52,23 @@ _ROMAN_HINDI = {
 }  # fmt: skip
 _ENGLISH_MARKERS = {
     "the", "is", "are", "i", "my", "want", "to", "of", "please", "can", "what", "how", "when", "need", "and",
-    "you", "it", "for", "this", "that", "with", "book", "would", "like", "have", "do", "does",
+    "you", "it", "for", "this", "that", "with", "book", "would", "like", "have", "do", "does", "yes", "not",
+    "don't", "sorry", "wrong", "number", "hello", "thanks", "thank", "okay", "bye", "your", "our", "we", "there",
+    "which", "where", "why", "who", "from", "at", "on", "in", "an", "be", "will", "just", "get", "all", "about",
+    "me", "am", "was", "any", "should", "could", "tell", "give", "help", "car", "its", "it's", "i'm", "i'd",
+}  # fmt: skip
+# Tamil, Telugu, Kannada, Malayalam and Marathi as callers type them in Latin letters ("Tanglish").
+_ROMAN_OTHER = {
+    "enakku", "venum", "venam", "pakkathula", "pakkam", "irukku", "irukka", "sollunga", "enna", "eppadi", "naan",
+    "unga", "ungalukku", "romba", "nanna", "naaku", "kavali", "kavalenu", "cheyyali", "nanage", "beku", "beda",
+    "enikku", "vendi", "mala", "pahije", "ahe", "kasa", "kuthe",
 }  # fmt: skip
 
 
 def caller_language(text: str) -> str | None:
-    """Language of one caller message: "hi" (Hindi or Hinglish in Latin letters), "en", an Indic script name such
-    as "deva" or "taml", or None when the message is too short to tell (a name, a number, "ok")."""
+    """Language of one caller message: "en", "hi" (Hindi or Hinglish in Latin letters), "latin-indic" (another
+    Indian language in Latin letters), an Indic script name such as "deva" or "taml", or None when the message is
+    too short to tell (a name, a number, "ok")."""
     counts: dict[str, int] = {}
     for ch in text:
         s = _script_of(ch)
@@ -67,24 +77,35 @@ def caller_language(text: str) -> str | None:
     indic = {k: v for k, v in counts.items() if k != "latn"}
     if indic:
         return max(indic, key=lambda k: indic[k])
-    words = [w.lower() for w in re.findall(r"[A-Za-z]+", text)]
-    if len({w for w in words if w in _ROMAN_HINDI}) >= 2:
+    words = [w.lower() for w in re.findall(r"[A-Za-z]+(?:'[a-z]+)?", text)]
+    hindi = len({w for w in words if w in _ROMAN_HINDI})
+    english = len({w for w in words if w in _ENGLISH_MARKERS})
+    if any(w in _ROMAN_OTHER for w in words):
+        return "latin-indic"
+    if hindi >= 2 and hindi >= english:
         return "hi"
-    if len({w for w in words if w in _ENGLISH_MARKERS}) >= 2:
+    if english >= 2:
         return "en"
     return None
 
 
-def reply_language_hint(language: str | None) -> str | None:
-    """Per-turn reminder for the LLM, so it replies in the script Bulbul speaks best."""
+def reply_language_hint(language: str | None) -> str:
+    """Per-turn reminder for the LLM, so it replies in the caller's language and the script Bulbul speaks best.
+    With no clear caller message yet, the call is in English, like the greeting."""
     car_words = "keep English car words such as Swift, test drive, showroom and CNG in Latin letters"
+    neutral = "For the caller, use forms that don't assume a gender (चाहेंगे, not चाहेंगी or चाहती हैं)"
     if language == "hi":
-        return f"Reply in Hindi written in Devanagari script; {car_words}. Don't mention the language."
+        return f"Reply in Hindi written in Devanagari script; {car_words}. {neutral}. Don't mention the language."
     if language == "deva":
         return f"Reply in the caller's language in Devanagari script; {car_words}. Don't mention the language."
     if language in _LANG_NAMES:
         return f"Reply in {_LANG_NAMES[language]}, in its own script. Don't mention the language."
-    return None
+    if language == "latin-indic":
+        return "Reply in the caller's Indian language, in its own script, not in Hindi. Don't mention the language."
+    return (
+        "Reply in English only: no Hindi or other Indian-language words, no Devanagari, and no जी. "
+        "Don't mention the language."
+    )
 
 
 def _script_of(ch: str) -> str | None:

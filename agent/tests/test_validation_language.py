@@ -128,6 +128,12 @@ def test_spoken_date_and_time():
         ("Can you speak in English please?", "en"),
         ("Kiran, 9876543210, WhatsApp please.", None),
         ("Yes.", None),
+        ("Oh sorry, wrong number.", "en"),
+        ("I want a test drive of the Swift. My PIN code is 400607.", "en"),
+        ("I'm looking for a family car under 10 lakh, mostly city driving.", "en"),
+        ("I want to book a service for my car, mera naam Amit hai", "en"),
+        ("Haan to kal ka slot de do", "hi"),
+        ("Enakku Chennai la Swift test drive venum, Anna Nagar pakkathula.", "latin-indic"),
     ],
 )
 def test_caller_language(text, expected):
@@ -136,9 +142,13 @@ def test_caller_language(text, expected):
 
 def test_reply_language_hint():
     assert "Devanagari" in reply_language_hint("hi")
+    assert "चाहेंगी" in reply_language_hint("hi")
     assert "Hindi" not in reply_language_hint("deva")
     assert "Tamil" in reply_language_hint("taml")
-    assert reply_language_hint("en") is None and reply_language_hint(None) is None
+    assert "not in Hindi" in reply_language_hint("latin-indic")
+    for lang in ("en", None):
+        hint = reply_language_hint(lang)
+        assert "English only" in hint and "no Devanagari" in hint
 
 
 def test_language_hint_rides_on_a_copy_of_the_last_caller_message():
@@ -156,7 +166,20 @@ def test_language_hint_rides_on_a_copy_of_the_last_caller_message():
     assert ctx.items[-1].text_content == "Haan"
     english = ChatContext.empty()
     english.add_message(role="user", content="I want to book a test drive")
-    assert with_language_hint(english) is english
+    assert "English only" in with_language_hint(english).items[-1].text_content
+    switched = ChatContext.empty()
+    switched.add_message(role="user", content="मुझे service book करनी है।")
+    switched.add_message(role="assistant", content="ज़रूर।")
+    switched.add_message(role="user", content="Can you speak in English please?")
+    switched.add_message(role="assistant", content="Of course.")
+    switched.add_message(role="user", content="Rohit, 9876543210.")
+    assert "English only" in with_language_hint(switched).items[-1].text_content
+
+
+def test_greeting_has_no_hindi_cue_for_english_callers():
+    from maruti.prompts import greeting_for
+
+    assert "Namaste" not in greeting_for("auto") and greeting_for("auto").isascii()
 
 
 def test_prompt_has_a_calendar_and_stays_short():

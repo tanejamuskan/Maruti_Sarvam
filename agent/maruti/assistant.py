@@ -62,8 +62,6 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
         return chat_ctx
     lang = next((x for m in reversed(users) if (x := caller_language(m.text_content or ""))), None)
     hint = reply_language_hint(lang)
-    if not hint:
-        return chat_ctx
     ctx = chat_ctx.copy()
     last = users[-1]
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
