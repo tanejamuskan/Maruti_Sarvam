@@ -1,0 +1,33 @@
+name: Fetch India PIN code gazetteer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [cursor/fetch-geo-a58d]
+    paths:
+      - ".github/workflows/fetch-geo.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download GeoNames postal codes for India (CC BY 4.0)
+        run: |
+          mkdir -p data_raw
+          curl -sSfL -o /tmp/IN.zip https://download.geonames.org/export/zip/IN.zip
+          unzip -o /tmp/IN.zip -d /tmp/geo
+          wc -l /tmp/geo/IN.txt
+          head -5 /tmp/geo/IN.txt
+          gzip -c /tmp/geo/IN.txt > data_raw/geonames_IN_postal.txt.gz
+      - name: Commit gazetteer
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data_raw
+          git commit -m "GeoNames India postal codes" || echo "nothing to commit"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
