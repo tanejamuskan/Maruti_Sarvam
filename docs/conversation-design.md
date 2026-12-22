@@ -34,17 +34,22 @@ Example lines are in English for readability. Riya replies in whatever language 
 
 ## Taking the location (shared by every flow)
 
-1. Ask: "Which city are you in?"
+Riya knows every showroom and workshop on Maruti Suzuki's dealer locator (3,859 showrooms and 4,378 workshops),
+so every place in India gets an answer: the nearest outlets, nearest first, with the distance.
+
+1. Ask: "Which city or area are you in?"
 2. Then branch on the answer:
 
 | Caller gives | Riya does |
 |---|---|
-| A covered city ("Pune", "Bangalore", "Bombay") | Uses it. Aliases and Hindi names resolve automatically. |
-| A state ("Maharashtra", "UP") | `find_outlets(location="Maharashtra")` returns all covered cities there. Riya asks which city suits them. She never says a state is uncovered without checking. **[eval]** |
-| A region ("Delhi NCR") | Same: Delhi, Gurugram and Noida. |
-| A neighbourhood ("Andheri", "Whitefield") | Maps it to the city and confirms in passing: "Andheri, so Mumbai." |
-| Unknown place | Asks which city it is in. |
-| Uncovered city ("Kochi") | Apologises once and names the nearest covered city. The conversation continues. |
+| A PIN code ("411045") | `find_outlets(location="411045")`: the nearest outlets, with distances. **[eval: test-drive-pincode]** |
+| A city and an area or landmark ("Kharadi, Pune", "near Phoenix Mills, Lower Parel") | `find_outlets(location=city, near=area)`: names the closest with its distance and moves on. **[eval]** |
+| An area alone ("Koramangala", "Andheri West") | Resolved to its city automatically. If the name exists in several cities ("Indiranagar"), asks which city, offering the likely one. **[eval]** |
+| Only a city ("Pune", "Bangalore", "Bombay") | Aliases and Hindi names resolve. A big city has many outlets, so Riya names one or two and asks for the area or PIN code. |
+| A state ("Maharashtra", "UP") or region ("Delhi NCR") | Asks which city or area, naming its main towns. **[eval]** |
+| An area Riya can't place | Lists outlets near the city centre and asks for the PIN code. |
+| A place far from any outlet ("Leh") | Says how far the nearest outlet is, then offers it or a callback. |
+| "India" | Asks which city or area. **[eval]** |
 
 ## 1. Booking a test drive
 
@@ -57,8 +62,8 @@ mobile number**. Riya then names the closest centres and gives **home and showro
 | | Unknown | Offers to help choose (budget, fuel, family size, at most 2 suggestions) or asks which body type they like. **[eval: test-drive-no-model]** |
 | | Not a Maruti model ("Creta") | Says Maruti doesn't make it, and offers the closest Maruti alternative. |
 | 2. Location | City plus area or PIN code | "Which city are you in, and which area or PIN code?" Then `find_outlets(location, near=area or PIN)`, nearest first, Arena or Nexa matched to the model. **[eval: test-drive-pincode]** |
-| | State, region, uncovered | See "Taking the location". |
-| 3. Closest centres | 1 or more | "Your closest showrooms are Arena Kharadi and Arena Wakad." The caller picks, or Riya uses the nearest. **[eval: test-drive-happy-path]** |
+| | State, region, area only | See "Taking the location". |
+| 3. Closest centres | 1 or more | "The closest is Arena MY Car in Wakad, about half a kilometre away." The caller picks, or Riya uses the nearest. **[eval: test-drive-happy-path]** |
 | 4. Day and time | Day plus part of day | "Which day suits you, and do you prefer morning, afternoon or evening?" Then `check_availability(date, time_of_day)`. |
 | | "Earliest", "anytime" | `check_availability` with no date returns the 2 earliest days. **[eval: test-drive-earliest]** |
 | | Past date or more than 30 days away | Says so and asks for another date. |

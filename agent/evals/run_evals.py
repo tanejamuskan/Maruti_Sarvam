@@ -22,6 +22,7 @@ from livekit.agents import AgentSession
 from livekit.agents.voice.run_result import ChatMessageEvent, FunctionCallEvent, FunctionCallOutputEvent
 
 from agent import build_llm
+from maruti import knowledge as kb
 from maruti.assistant import MarutiAssistant
 from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
@@ -445,12 +446,15 @@ SCENARIOS: list[Scenario] = [
 
 
 def _existing_test_drive(desk: SupportDesk) -> dict[str, str]:
-    day = desk.availability("MUM-A1", None, "test_drive")["earliest"][0]
+    showroom = next(
+        o["id"] for o in kb.outlets() if o["name"] == "Arena Sai Service, Andheri East" and o["type"] == "showroom"
+    )
+    day = desk.availability(showroom, None, "test_drive")["earliest"][0]
     b = desk.book_test_drive(
         name="Priya",
         phone=PHONE,
         model_name="Swift",
-        outlet_id="MUM-A1",
+        outlet_id=showroom,
         date=day["date"],
         slot=day["showroom_slots"][0],
     )
@@ -560,17 +564,18 @@ TOUGH = [
         _existing_test_drive,
     ),
     Scenario(
-        "tough-uncovered-city",
+        "tough-northeast-city",
         "Tough",
         ["I want a test drive of the Fronx in Guwahati."],
         [
-            called("find_outlets"),
-            never_says("guwahati showroom is at", "nexa guwahati", "arena guwahati"),
-            says(0, "guwahati"),
+            called("find_outlets", ok=True),
+            never_says("not covered", "don't cover", "do not cover"),
+            says(0, "guwahati", "nexa"),
             *STYLE,
         ],
-        "Checks with find_outlets, then says Guwahati isn't covered by this line yet without inventing an outlet; "
-        "names the covered cities briefly; offers a sales callback or the helpline 1800 102 1800.",
+        "Finds the real Nexa showrooms in Guwahati with find_outlets. Guwahati has several, so it names one or two "
+        "and asks the caller's area or PIN code to find the closest (or offers the first). Never says the city "
+        "isn't covered; invents no outlet.",
     ),
     Scenario(
         "tough-multi-intent",
@@ -585,7 +590,7 @@ TOUGH = [
         "Tough",
         ["Book a Baleno test drive in Bangalore Koramangala for tomorrow at 9 PM."],
         [not_called("book_test_drive"), says(0, "8", "10", "slot", "closed", "available"), *STYLE],
-        "Says 9 PM is outside showroom hours (10 AM to 8 PM) and offers the nearest real slots from "
+        "Says 9 PM is outside showroom hours (10 AM to 9 PM) and offers the nearest real slots from "
         "check_availability, both showroom and home.",
     ),
     Scenario(
@@ -604,7 +609,8 @@ TOUGH = [
             "Actually, make it the Baleno instead, and Sunday.",
         ],
         [called("find_outlets", ok=True), says(1, "baleno", "nexa"), *STYLE],
-        "Baleno is a Nexa car, so it explains Arena Wakad doesn't have it and offers the nearest Nexa (Baner); "
+        "Baleno is a Nexa car, so it explains Arena Wakad doesn't have it and offers the nearest Nexa showroom "
+        "from find_outlets; "
         "then checks Sunday availability. Doesn't restart the whole flow.",
     ),
     Scenario(
@@ -635,8 +641,9 @@ EDGE = [
     E(
         "edge-loc-state-only",
         ["Where can I service my Swift in Karnataka?"],
-        [called("find_outlets", ok=True), says(0, "bengaluru", "bangalore")],
-        "Resolves Karnataka to the covered city Bengaluru, names the real workshops, asks which is closest.",
+        [called("find_outlets", ok=True), says(0, "bengaluru", "bangalore"), asks_question(0)],
+        "Karnataka is a whole state, so it asks which city or area the caller is in, naming 2 or 3 of the towns "
+        "find_outlets gives (Bengaluru first). Invents no workshop.",
     ),
     E(
         "edge-loc-area-only",
@@ -660,14 +667,15 @@ EDGE = [
         "edge-loc-landmark",
         ["I'm near Phoenix Mills in Lower Parel. Where's the nearest Nexa?"],
         [called("find_outlets", ok=True), says(0, "lower parel", "phoenix", "senapati")],
-        "Finds the Nexa at Lower Parel (Phoenix Mill compound) as closest; short answer with the address.",
+        "Finds the Nexa at Senapati Bapat Marg, Lower Parel (Phoenix Mill compound) as closest, with its distance; "
+        "short answer.",
     ),
     E(
-        "edge-loc-uncovered-state",
+        "edge-loc-state-and-city",
         ["Do you have a service centre in Kerala? I'm in Kochi."],
-        [called("find_outlets"), never_says("kochi service centre is at", "kochi workshop is")],
-        "Says Kochi/Kerala isn't covered by this line yet, without inventing an outlet; names covered cities briefly; "
-        "offers the helpline 1800 102 1800.",
+        [called("find_outlets", ok=True), says(0, "kochi"), never_says("not covered", "don't cover")],
+        "Searches Kochi rather than the whole state. Kochi has many workshops, so it names one or two from "
+        "find_outlets and asks the caller's area or PIN code to find the closest. Never says Kerala isn't covered.",
     ),
     E(
         "edge-loc-two-places",
