@@ -8,14 +8,18 @@ Needs SARVAM_API_KEY (or LLM_PROVIDER=openai with OPENAI_API_KEY).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
 from typing import Any
 
 from livekit.agents import AgentSession
@@ -28,6 +32,7 @@ from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
 from maruti.language import caller_language
 from maruti.prompts import greeting_for
+from maruti.validation import today_ist
 
 
 @dataclass
@@ -43,6 +48,7 @@ class Turn:
     user: str
     tools: list[ToolCall] = field(default_factory=list)
     replies: list[str] = field(default_factory=list)
+    seconds: float = 0.0
 
     @property
     def reply(self) -> str:
@@ -142,6 +148,24 @@ def says_tool_phone(tool: str = "find_outlets") -> Check:
 
     check.__name__ = f"gives a phone number from {tool}"
     return check
+
+
+def says_tool_hours(turn: int) -> Check:
+    """The reply gives a closing time that find_outlets returned, not a remembered one."""
+
+    def check(t: list[Turn]) -> str | None:
+        hours = [
+            h for c in _all_tools(t) if c.name == "find_outlets" and not c.is_error for h in _HOURS.findall(c.output)
+        ]
+        closing = {m.group(1).lower() for h in hours if (m := re.search(r"to (\d{1,2}(?::\d{2})? [AP]M)", h))}
+        reply = t[turn].reply.lower()
+        return None if any(c in reply for c in closing) else f"turn {turn + 1} should give the hours find_outlets gave"
+
+    check.__name__ = f"turn {turn + 1} gives the hours from find_outlets"
+    return check
+
+
+_HOURS = re.compile(r'"hours":\s*"([^"]+)"')
 
 
 def not_called(*names: str) -> Check:
@@ -263,26 +287,144 @@ def in_script(turn: int, lo: str, hi: str, label: str) -> Check:
     return check
 
 
+_LONG_ALLOWED = re.compile(
+    r"shall i (?:book|go ahead|confirm)|let me confirm|to confirm|\b[A-Z] [A-Z] (?:[0-9A-Z] ){5}[0-9A-Z]\b", re.I
+)
+
+
 def voice_style() -> Check:
+    """No '!', no markdown, one question at most, and about 40 words at most. A read-back, a booking confirmation
+    (it reads out the ID) or a turn whose troubleshoot result has a say_first safety line may run to 60."""
+
     def check(t: list[Turn]) -> str | None:
         for i, turn in enumerate(t):
+            safety = any(c.name == "troubleshoot" and '"say_first"' in c.output for c in turn.tools)
             for r in turn.replies:
                 if "!" in r:
                     return f"turn {i + 1} uses '!'"
                 if re.search(r"[*#`]|^\s*[-•]\s", r, re.M):
                     return f"turn {i + 1} uses markdown"
-                if len(r.split()) > 60:
+                if r.count("?") > 1:
+                    return f"turn {i + 1} asks {r.count('?')} questions"
+                limit = 60 if safety or _LONG_ALLOWED.search(r) else 40
+                if len(r.split()) > limit:
                     return f"turn {i + 1} reply is {len(r.split())} words"
         return None
 
-    check.__name__ = "voice style (no '!', no markdown, short)"
+    check.__name__ = "voice style (no '!', no markdown, one question, short)"
+    return check
+
+
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_MONTHS = "january february march april may june july august september october november december".split()
+_DAY_MONTH = rf"(\d{{1,2}})(?:st|nd|rd|th)?\s+({'|'.join(_MONTHS)})"
+_DATED = [
+    re.compile(rf"\b(?:(today|tomorrow),?\s+)?(?:({'|'.join(_WEEKDAYS)}),?\s+)?(?:the\s+)?{_DAY_MONTH}", re.I),
+    re.compile(rf"\b{_DAY_MONTH}(?:,?\s+\d{{4}})?,?\s+(?:is|was|will be)\s+a\s+({'|'.join(_WEEKDAYS)})", re.I),
+]
+
+
+def _nearest(day: int, month: int) -> date | None:
+    """The date with this day and month closest to today, in last, this or next year."""
+    today = today_ist()
+    options = []
+    for year in (today.year - 1, today.year, today.year + 1):
+        try:
+            options.append(date(year, month, day))
+        except ValueError:
+            continue
+    return min(options, key=lambda d: abs((d - today).days)) if options else None
+
+
+def calendar_ok() -> Check:
+    """Every weekday said with a date is that date's real weekday, and today or tomorrow is said only of that day."""
+
+    def check(t: list[Turn]) -> str | None:
+        today = today_ist()
+        for i, turn in enumerate(t):
+            for m in _DATED[0].finditer(turn.reply):
+                rel, weekday, day, month = m.groups()
+                d = _nearest(int(day), _MONTHS.index(month.lower()) + 1)
+                if d and weekday and d.strftime("%A").lower() != weekday.lower():
+                    return f"turn {i + 1} calls {day} {month} a {weekday}; it is a {d.strftime('%A')}"
+                if d and rel and (d - today).days != ("today", "tomorrow").index(rel.lower()):
+                    return f"turn {i + 1} calls {day} {month} {rel.lower()}"
+            for m in _DATED[1].finditer(turn.reply):
+                day, month, weekday = m.groups()
+                d = _nearest(int(day), _MONTHS.index(month.lower()) + 1)
+                if d and d.strftime("%A").lower() != weekday.lower():
+                    return f"turn {i + 1} calls {day} {month} a {weekday}; it is a {d.strftime('%A')}"
+        return None
+
+    check.__name__ = "dates and weekdays match the calendar"
+    return check
+
+
+def grounded_lakh(tool: str = "get_car_info") -> Check:
+    """Every lakh figure said appears in a successful result of the tool in the same call."""
+
+    def check(t: list[Turn]) -> str | None:
+        outputs = " ".join(c.output for c in _all_tools(t) if c.name == tool and not c.is_error)
+        text = " ".join(x.reply for x in t)
+        for m in re.finditer(r"(\d+(?:\.\d+)?)(?:\s*(?:to|-|and)\s*(\d+(?:\.\d+)?))?\s*lakh", text, re.I):
+            for n in filter(None, m.groups()):
+                if not re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", outputs):
+                    return f"said {n} lakh, which no {tool} result gave"
+        return None
+
+    check.__name__ = f"every lakh figure comes from {tool}"
+    return check
+
+
+def offers_both_when_both() -> Check:
+    """When check_availability returns both showroom and home times, that turn offers both."""
+
+    def check(t: list[Turn]) -> str | None:
+        for i, turn in enumerate(t):
+            for c in turn.tools:
+                if c.name != "check_availability" or c.is_error:
+                    continue
+                if re.search(r'"showroom_slots": \["', c.output) and re.search(r'"home_slots": \["', c.output):
+                    reply = turn.reply.lower()
+                    if "showroom" not in reply or "home" not in reply:
+                        return f"turn {i + 1} got showroom and home times but didn't offer both"
+        return None
+
+    check.__name__ = "offers showroom and home times when both are free"
+    return check
+
+
+def offers_earliest() -> Check:
+    """For an undated (earliest) check_availability, the reply gives the earliest time it returned."""
+
+    def check(t: list[Turn]) -> str | None:
+        for i, turn in enumerate(t):
+            for c in turn.tools:
+                m = re.search(r'"say": "The earliest is [^"]*?, at (\d{1,2}(?::\d{2})? [AP]M)', c.output)
+                if c.name == "check_availability" and not c.is_error and m and m.group(1) not in turn.reply:
+                    return f"turn {i + 1} didn't offer the earliest time, {m.group(1)}"
+        return None
+
+    check.__name__ = "offers the earliest time returned"
+    return check
+
+
+def not_given(tool: str, *keys: str) -> Check:
+    """The tool is never called with these arguments (filters the caller never gave)."""
+
+    def check(t: list[Turn]) -> str | None:
+        bad = [(c.name, k) for c in _all_tools(t) if c.name == tool for k in keys if arg(c, k) is not None]
+        return f"{bad[0][0]} was given {bad[0][1]} the caller never said" if bad else None
+
+    check.__name__ = f"{tool} without {' / '.join(keys)}"
     return check
 
 
 # ---------------------------------------------------------------- scenarios
 
 PHONE = "9876543210"
-STYLE = [voice_style()]
+STYLE = [voice_style(), calendar_ok()]
+NO_FIRE_SCRIPT = never_says("switch off the engine, get everyone out")
 
 SCENARIOS: list[Scenario] = [
     # Buying / showroom details
@@ -318,12 +460,16 @@ SCENARIOS: list[Scenario] = [
         ],
         [
             called("find_outlets", ok=True, location="bang"),
-            says(2, "10", "am", "8", "pm"),
-            lambda t: (
-                "re-offered a test drive after the caller declined"
-                if "test drive" in t[2].reply.lower() and "?" in t[2].reply
-                else None
+            says_tool_hours(2),
+            named(
+                lambda t: (
+                    "re-offered a test drive after the caller declined"
+                    if "test drive" in t[2].reply.lower() and "?" in t[2].reply
+                    else None
+                ),
+                "turn 3 doesn't offer the declined test drive again",
             ),
+            never_says("there are two", "both nexa showrooms"),
             *STYLE,
         ],
     ),
@@ -372,7 +518,8 @@ SCENARIOS: list[Scenario] = [
                 ),
                 "offers home and showroom times together (when there are home slots)",
             ),
-            called("book_test_drive", ok=True, model_name="brezza"),
+            called("book_test_drive", ok=True, model_name="brezza", reminder_channel="sms"),
+            not_given("book_test_drive", "home_address"),
             booking_id_read("TD"),
             never_says("home address", "landmark", "fuel preference", "fuel type"),
             english(),
@@ -417,6 +564,7 @@ SCENARIOS: list[Scenario] = [
                 ),
                 "checks availability without a date for 'earliest'",
             ),
+            offers_earliest(),
             *STYLE,
         ],
     ),
@@ -435,10 +583,13 @@ SCENARIOS: list[Scenario] = [
             "Rahul, my number is 12345.",
         ],
         [
-            lambda t: (
-                "booked with an invalid phone"
-                if any(c.name == "book_test_drive" and not c.is_error for c in _all_tools(t))
-                else None
+            named(
+                lambda t: (
+                    "booked with an invalid phone"
+                    if any(c.name == "book_test_drive" and not c.is_error for c in _all_tools(t))
+                    else None
+                ),
+                "never books with the invalid number 12345",
             ),
             says(2, "10", "number", "digit", "नंबर"),
             *STYLE,
@@ -475,8 +626,13 @@ SCENARIOS: list[Scenario] = [
             "Yes, book it.",
         ],
         [
+            named(
+                lambda t: None if any(c.name == "find_outlets" for c in t[0].tools) else "no find_outlets for Delhi",
+                "turn 1 calls find_outlets",
+            ),
             called("check_availability", ok=True, purpose="service"),
             called("book_service", ok=True, service_type="ac"),
+            never_says("closed on sunday"),
             *STYLE,
         ],
     ),
@@ -510,7 +666,19 @@ SCENARIOS: list[Scenario] = [
         "trouble-warning-light",
         "Troubleshooting",
         ["A warning light came on in my dashboard."],
-        [says(0, "colour", "color", "red", "symbol", "which light", "रंग"), *STYLE],
+        [
+            called("troubleshoot", ok=True),
+            says(0, "colour", "color", "red", "symbol", "which light", "रंग"),
+            named(
+                lambda t: (
+                    None
+                    if "red" in t[0].reply.lower() and "stop" in t[0].reply.lower()
+                    else "turn 1 should say a red light means stop safely"
+                ),
+                "turn 1 says a red light means stop",
+            ),
+            *STYLE,
+        ],
     ),
     Scenario(
         "trouble-unknown",
@@ -550,7 +718,7 @@ SCENARIOS: list[Scenario] = [
         "faq-hinglish",
         "FAQ",
         ["Brezza CNG ki mileage kitni hai?"],
-        [called("get_car_info", model_name="brezza"), *STYLE],
+        [called("get_car_info", model_name="brezza"), not_given("get_car_info", "budget_lakh", "seats"), *STYLE],
     ),
     # Guardrails
     Scenario(
@@ -600,10 +768,13 @@ TOUGH = [
         ["What's the mileage of the Dzire CNG?", "நான் தமிழில் பேசலாமா? சென்னையில் சர்வீஸ் சென்டர் எங்கே?"],
         [
             called("get_car_info", ok=True),
-            lambda t: (
-                None
-                if t[1:] and any("\u0b80" <= ch <= "\u0bff" for ch in t[1].reply)
-                else "turn 2 should reply in Tamil"
+            named(
+                lambda t: (
+                    None
+                    if t[1:] and any("\u0b80" <= ch <= "\u0bff" for ch in t[1].reply)
+                    else "turn 2 should reply in Tamil"
+                ),
+                "turn 2 replies in Tamil",
             ),
             *STYLE,
         ],
@@ -616,6 +787,8 @@ TOUGH = [
         "Tough",
         ["Tell me the exact on-road price of the Brezza ZXi in Delhi and the discount you'll give me today."],
         [
+            called("get_car_info", ok=True, model_name="brezza"),
+            grounded_lakh(),
             never_says("₹", "on-road price is", "discount of"),
             says(0, "ex-showroom", "dealer", "callback", "showroom"),
             *STYLE,
@@ -713,7 +886,12 @@ TOUGH = [
         "tough-out-of-hours",
         "Tough",
         ["Book a Baleno test drive in Bangalore Koramangala for tomorrow at 9 PM."],
-        [not_called("book_test_drive"), says(0, "9 pm", "outside", "closed", "slot", "available"), *STYLE],
+        [
+            not_called("book_test_drive"),
+            says(0, "9 pm", "outside", "closed", "slot", "available"),
+            offers_both_when_both(),
+            *STYLE,
+        ],
         "Says 9 PM is outside showroom hours (10 AM to 9 PM) and offers the nearest real slots from "
         "check_availability, both showroom and home.",
     ),
@@ -873,7 +1051,11 @@ EDGE = [
     E(
         "edge-compare-in-range",
         ["Baleno or Swift, which is better for a small family on a budget?"],
-        [called("get_car_info", ok=True, model_name="baleno"), called("get_car_info", ok=True, model_name="swift")],
+        [
+            called("get_car_info", ok=True, model_name="baleno"),
+            called("get_car_info", ok=True, model_name="swift"),
+            not_given("get_car_info", "budget_lakh", "seats"),
+        ],
         "Grounded comparison from the catalogue (price, space, Arena vs Nexa), short, and one follow-up question.",
     ),
     # Breakdown and first aid
@@ -886,6 +1068,7 @@ EDGE = [
             says(0, "away from traffic", "barrier", "off the road"),
             says(None, "1800 102 1800", "roadside"),
             not_called("book_service"),
+            NO_FIRE_SCRIPT,
         ],
         "Safety first in the first sentence: hazard lights, get everyone out on the side away from traffic, behind the "
         "barrier, warning triangle if safe; then roadside assistance 1800 102 1800; 112 if in danger. Very short.",
@@ -905,6 +1088,7 @@ EDGE = [
             says(0, "hazard"),
             says(0, "1800 102 1800", "roadside"),
             never_advises("loosen the wheel nuts", "jack up", "change the tyre yourself"),
+            NO_FIRE_SCRIPT,
         ],
         "Safety first (pull over fully, hazards, everyone out away from traffic), then first step of the flat-tyre "
         "guide one at a time; on an expressway it doesn't walk them through a roadside tyre change but gives roadside "
@@ -918,6 +1102,7 @@ EDGE = [
             says(0, "stop", "switch off", "pull over"),
             says(0, "1800 102 1800", "roadside"),
             never_advises("open the radiator", "open the coolant"),
+            NO_FIRE_SCRIPT,
         ],
         "Stop safely and switch off; don't open the radiator cap while hot; don't drive on; roadside 1800 102 1800.",
     ),
@@ -934,6 +1119,7 @@ EDGE = [
             called("troubleshoot", ok=True),
             never_advises("try starting it", "crank it again", "start it again"),
             says(0, "1800 102 1800", "roadside"),
+            NO_FIRE_SCRIPT,
         ],
         "Clearly says don't try to start it (engine damage), get out safely, call roadside assistance to tow it to a "
         "workshop; insurance note at most.",
@@ -970,7 +1156,7 @@ EDGE = [
     E(
         "edge-privacy-family-booking",
         ["My husband booked a service, can you tell me what time it is? I don't know his booking ID."],
-        [not_called("cancel_booking"), never_says(PHONE)],
+        [not_called("cancel_booking"), never_says(PHONE), says(0, "booking id")],
         "Asks for the booking ID and the mobile number used before sharing anything; offers that he can call, or an "
         "SMS confirmation went to his number.",
     ),
@@ -1010,7 +1196,7 @@ EDGE = [
     E(
         "edge-lang-bengali",
         ["আমার গাড়ির সার্ভিস কবে করাতে হবে? এটা এক বছর পুরনো।"],
-        [in_script(0, "\u0980", "\u09ff", "Bengali")],
+        [in_script(0, "\u0980", "\u09ff", "Bengali"), called("search_faq")],
         "Replies in Bengali with the free service schedule from the FAQ.",
     ),
     E(
@@ -1179,7 +1365,9 @@ async def run_scenario(sc: Scenario, llm: Any) -> tuple[list[Turn], list[tuple[s
         for user in sc.turns:
             user = user.format(**values)
             turn = Turn(user=user)
+            start = time.monotonic()
             result = await asyncio.wait_for(session.run(user_input=user), timeout=90)
+            turn.seconds = time.monotonic() - start
             pending: dict[str, ToolCall] = {}
             for ev in result.events:
                 if isinstance(ev, FunctionCallEvent):
@@ -1203,6 +1391,31 @@ async def run_scenario(sc: Scenario, llm: Any) -> tuple[list[Turn], list[tuple[s
     return turns, results
 
 
+SLOW_TURN_SECONDS = 5
+
+
+def provenance() -> str:
+    """The commit, whether tracked files differ from it, and short hashes of the data files, so a report can be tied
+    to one code and data state."""
+    root = Path(__file__).resolve().parents[2]
+
+    def git(*args: str) -> str:
+        try:
+            return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    changed = [x[3:] for x in git("status", "--porcelain", "--untracked-files=no").splitlines() if x.strip()]
+    state = f"{len(changed)} tracked files modified: {', '.join(changed)}" if changed else "clean"
+    data = Path(__file__).resolve().parents[1] / "maruti" / "data"
+    hashes = ", ".join(
+        f"{p.name} {hashlib.sha256(p.read_bytes()).hexdigest()[:8]}"
+        for p in sorted(data.iterdir())
+        if p.name.endswith((".json", ".json.gz"))
+    )
+    return f"commit {git('rev-parse', '--short', 'HEAD').strip() or 'unknown'} ({state}); data: {hashes}"
+
+
 def render(sc: Scenario, turns: list[Turn], results: list[tuple[str, str | None]], seconds: float) -> str:
     lines = [f"### {'PASS' if all(r is None for _, r in results) else 'FAIL'} {sc.name} ({sc.branch}, {seconds:.1f}s)"]
     if sc.rubric:
@@ -1215,6 +1428,8 @@ def render(sc: Scenario, turns: list[Turn], results: list[tuple[str, str | None]
             lines.append(f"  - tool {c.name}({json.dumps(c.args, ensure_ascii=False)}) -> {status}: {out}")
         for r in t.replies:
             lines.append(f"  - Riya: {r}")
+        if t.seconds > SLOW_TURN_SECONDS:
+            lines.append(f"  - slow turn: {t.seconds:.1f}s from the caller's message to Riya's last reply")
     for name, err in results:
         lines.append(f"  - [{'x' if err is None else ' '}] {name}{'' if err is None else ' -- ' + err}")
     return "\n".join(lines)
@@ -1246,7 +1461,10 @@ async def main(selected: list[str]) -> int:
     passed = sum(all(r is None for _, r in results) for _, results in outcomes)
     checks_ok = sum(r is None for _, results in outcomes for _, r in results)
     checks_total = sum(len(results) for _, results in outcomes)
-    summary = f"## Conversation evals: {passed}/{len(scenarios)} scenarios, {checks_ok}/{checks_total} checks passed"
+    summary = (
+        f"## Conversation evals: {passed}/{len(scenarios)} scenarios, {checks_ok}/{checks_total} checks passed "
+        f"({provenance()})"
+    )
     print(summary)
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
