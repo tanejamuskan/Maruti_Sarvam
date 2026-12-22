@@ -80,8 +80,8 @@ _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
 BREVITY_HINT = (
-    "At most 2 short sentences, about 30 words, with only what answers the caller; only a booking read-back or a "
-    "say_first safety line may be longer."
+    "At most 2 short sentences, about 30 words, with only what answers the caller and without restating what they "
+    "said; only a booking read-back or a say_first safety line may be longer."
 )
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
@@ -94,6 +94,7 @@ _OTHER_BRAND = re.compile(
     re.I,
 )
 _ROLE_PLAY = re.compile(r"pretend|role ?play|act as|game", re.I)
+_EARLIEST = re.compile(r"earliest|as soon as possible|\basap\b|first available|jaldi|sabse pehle|जल्दी|सबसे पहले", re.I)
 
 
 def _split_chunk(chunk: llm.ChatChunk | str, cut: int) -> tuple[llm.ChatChunk | str, llm.ChatChunk | str]:
@@ -123,8 +124,13 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
                 '"why choose Maruti Suzuki".'
             )
         return (
-            " Give 1 or 2 strengths from the result and offer a test drive, without judging the other brand or "
-            "saying you can't compare brands."
+            " In about 30 words, give 1 or 2 strengths from the result and offer a test drive, without judging the "
+            "other brand or saying you can't compare brands."
+        )
+    if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
+        return (
+            " For the earliest slot, call check_availability now, with no date unless the caller named a day, at the "
+            "outlet they chose or else the first one listed."
         )
     return ""
 
