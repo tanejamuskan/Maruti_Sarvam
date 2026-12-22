@@ -59,9 +59,8 @@ _ENGLISH_MARKERS = {
 }  # fmt: skip
 # Tamil, Telugu, Kannada, Malayalam and Marathi as callers type them in Latin letters ("Tanglish").
 _ROMAN_OTHER = {
-    "enakku", "venum", "venam", "pakkathula", "pakkam", "irukku", "irukka", "sollunga", "enna", "eppadi", "naan",
-    "unga", "ungalukku", "romba", "nanna", "naaku", "kavali", "kavalenu", "cheyyali", "nanage", "beku", "beda",
-    "enikku", "vendi", "mala", "pahije", "ahe", "kasa", "kuthe",
+    "enakku", "venum", "venam", "pakkathula", "irukku", "irukka", "sollunga", "eppadi", "ungalukku", "romba",
+    "naaku", "kavali", "kavalenu", "cheyyali", "nanage", "beku", "enikku", "pahije", "pahijel",
 }  # fmt: skip
 
 
@@ -80,7 +79,7 @@ def caller_language(text: str) -> str | None:
     words = [w.lower() for w in re.findall(r"[A-Za-z]+(?:'[a-z]+)?", text)]
     hindi = len({w for w in words if w in _ROMAN_HINDI})
     english = len({w for w in words if w in _ENGLISH_MARKERS})
-    if any(w in _ROMAN_OTHER for w in words):
+    if english < 2 and any(w in _ROMAN_OTHER for w in words):
         return "latin-indic"
     if hindi >= 2 and hindi >= english:
         return "hi"
