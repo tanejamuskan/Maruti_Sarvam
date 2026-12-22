@@ -1,21 +1,24 @@
 import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import "@livekit/components-styles";
 import "./globals.css";
 
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "Riya · Maruti Suzuki Voice Assistant (Demo)",
+  title: "Customer Care | Talk to Riya | Maruti Suzuki",
   description:
-    "Talk live to a multilingual voice agent that books test drives and services, troubleshoots car issues and answers FAQs. Built on Sarvam AI and LiveKit.",
+    "Talk to Riya, the Maruti Suzuki voice assistant, to book a test drive or service, get help with your car, find a showroom or ask anything about owning a Maruti Suzuki.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b1f44",
+  themeColor: "#1a2b6d",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className="antialiased">{children}</body>
+    <html lang="en" className={inter.variable}>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }
