@@ -129,8 +129,9 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
                 '"why choose Maruti Suzuki".'
             )
         return (
-            " In about 30 words, give 1 or 2 strengths from the result and offer a test drive, without judging the "
-            "other brand or saying you can't compare brands."
+            " In about 30 words, give 1 or 2 strengths from the result, then offer a test drive of the Maruti Suzuki "
+            "model they named, or ask what they need in a car if they named none; don't judge the other brand or "
+            "say you can't compare brands."
         )
     if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
         return (
