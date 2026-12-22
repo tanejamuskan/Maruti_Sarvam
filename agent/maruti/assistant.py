@@ -36,6 +36,21 @@ async def publish_ui_event(event: dict[str, Any]) -> None:
         logger.exception("failed to publish UI event")
 
 
+# Some models send the string "null" (or "false") instead of omitting an optional argument.
+_NULLS = {"", "null", "none", "nil", "undefined", "n/a", "na"}
+
+
+def _clean(value: Any) -> Any:
+    if isinstance(value, str):
+        v = value.strip()
+        if v.lower() in _NULLS:
+            return None
+        if v.lower() in ("true", "false"):
+            return v.lower() == "true"
+        return v
+    return value
+
+
 class MarutiAssistant(Agent):
     def __init__(
         self,
@@ -77,6 +92,8 @@ class MarutiAssistant(Agent):
             yield frame
 
     async def _call(self, fn, *args, **kwargs):
+        args = tuple(_clean(a) for a in args)
+        kwargs = {k: _clean(v) for k, v in kwargs.items()}
         try:
             return await asyncio.to_thread(fn, *args, **kwargs)
         except ValidationError as e:
@@ -100,16 +117,19 @@ class MarutiAssistant(Agent):
         location: str,
         purpose: Literal["buy", "test_drive", "service"],
         model_name: str | None = None,
+        near: str | None = None,
     ) -> str:
-        """Find Maruti Suzuki showrooms or service workshops, with addresses and opening hours.
+        """Find Maruti Suzuki showrooms or service workshops, with addresses and opening hours. With `near`, returns
+        the 3 closest, nearest first.
 
         Args:
-            location: City, state or region in English, e.g. "Pune", "Maharashtra", "Delhi NCR".
+            location: City, state, region or 6-digit PIN code in English, e.g. "Pune", "Maharashtra", "411045".
             purpose: "buy" for a caller who wants showroom details to buy or visit, "test_drive" to book a test drive,
                 "service" for workshops.
             model_name: Optional model, so the right Arena or Nexa showroom is returned.
+            near: The caller's area, locality or PIN code, if they gave one, e.g. "Andheri", "Thane", "411045".
         """
-        result = await self._call(self.desk.outlets, location, purpose, model_name)
+        result = await self._call(self.desk.outlets, location, purpose, model_name, near)
         await publish_ui_event({"type": "outlets", "data": {**result, "purpose": purpose}})
         return _json(result)
 
@@ -120,17 +140,18 @@ class MarutiAssistant(Agent):
         outlet_id: str,
         purpose: Literal["test_drive", "service"],
         date: str | None = None,
-        time_of_day: Literal["morning", "afternoon", "evening"] | None = None,
+        time_of_day: str | None = None,
     ) -> str:
-        """Check open time slots at an outlet. Never suggest a slot this tool did not return.
+        """Check open time slots at an outlet. Never suggest a slot this tool did not return. For test drives it
+        returns both showroom_slots (at the showroom) and home_slots (the car comes to the customer).
 
         Args:
             outlet_id: Outlet ID returned by find_outlets, e.g. "DEL-N1".
             purpose: "test_drive" or "service".
             date: Date as YYYY-MM-DD. Leave empty when the caller wants the earliest available slot or has no date
                 in mind; the tool then returns the 2 earliest days with free slots.
-            time_of_day: The caller's preference, if they gave one: "morning" (before 12), "afternoon" (12 to 4) or
-                "evening" (after 4).
+            time_of_day: Only if the caller gave a preference: "morning" (before 12), "afternoon" (12 to 4) or
+                "evening" (after 4). Omit otherwise.
         """
         return _json(await self._call(self.desk.availability, outlet_id, date, purpose, time_of_day))
 
@@ -147,7 +168,7 @@ class MarutiAssistant(Agent):
         home_test_drive: bool = False,
         home_address: str | None = None,
         fuel_preference: str | None = None,
-        reminder_channel: Literal["SMS", "WhatsApp", "both"] = "SMS",
+        reminder_channel: str | None = "SMS",
     ) -> str:
         """Book a test drive. Only call after the customer has confirmed all details.
 
@@ -193,7 +214,7 @@ class MarutiAssistant(Agent):
         slot: str,
         pickup_drop: bool = False,
         issue_description: str | None = None,
-        reminder_channel: Literal["SMS", "WhatsApp", "both"] = "SMS",
+        reminder_channel: str | None = "SMS",
     ) -> str:
         """Book a vehicle service. Only call after the customer has confirmed all details.
 

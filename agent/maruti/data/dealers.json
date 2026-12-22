@@ -2,252 +2,13 @@
   "_note": "Fictional sample outlets for a demo. Names and addresses are not real Maruti Suzuki dealerships.",
   "outlets": [
     {
-      "id": "DEL-A1",
-      "city": "Delhi",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Karol Bagh",
-      "address": "Pusa Road, Karol Bagh, New Delhi"
-    },
-    {
-      "id": "DEL-N1",
-      "city": "Delhi",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Saket",
-      "address": "Press Enclave Marg, Saket, New Delhi"
-    },
-    {
-      "id": "DEL-W1",
-      "city": "Delhi",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Okhla",
-      "address": "Okhla Industrial Area Phase 2, New Delhi"
-    },
-    {
-      "id": "DEL-W2",
-      "city": "Delhi",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Rohini",
-      "address": "Sector 7, Rohini, New Delhi"
-    },
-    {
-      "id": "GGN-A1",
-      "city": "Gurugram",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Sohna Road",
-      "address": "Sohna Road, Sector 49, Gurugram"
-    },
-    {
-      "id": "GGN-N1",
-      "city": "Gurugram",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Golf Course Road",
-      "address": "Golf Course Road, Sector 54, Gurugram"
-    },
-    {
-      "id": "GGN-W1",
-      "city": "Gurugram",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Udyog Vihar",
-      "address": "Udyog Vihar Phase 4, Gurugram"
-    },
-    {
-      "id": "NOI-A1",
-      "city": "Noida",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Sector 18",
-      "address": "Sector 18, Noida"
-    },
-    {
-      "id": "NOI-N1",
-      "city": "Noida",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Sector 63",
-      "address": "Sector 63, Noida"
-    },
-    {
-      "id": "NOI-W1",
-      "city": "Noida",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Sector 4",
-      "address": "Sector 4, Noida"
-    },
-    {
-      "id": "MUM-A1",
-      "city": "Mumbai",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Andheri",
-      "address": "Andheri Kurla Road, Andheri East, Mumbai"
-    },
-    {
-      "id": "MUM-N1",
-      "city": "Mumbai",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Worli",
-      "address": "Dr Annie Besant Road, Worli, Mumbai"
-    },
-    {
-      "id": "MUM-W1",
-      "city": "Mumbai",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Thane",
-      "address": "Wagle Estate, Thane West"
-    },
-    {
-      "id": "MUM-W2",
-      "city": "Mumbai",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Goregaon",
-      "address": "Goregaon East, Mumbai"
-    },
-    {
-      "id": "PUN-A1",
-      "city": "Pune",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Wakad",
-      "address": "Wakad, Pune"
-    },
-    {
-      "id": "PUN-N1",
-      "city": "Pune",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Baner",
-      "address": "Baner Road, Pune"
-    },
-    {
-      "id": "PUN-W1",
-      "city": "Pune",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Hadapsar",
-      "address": "Hadapsar Industrial Estate, Pune"
-    },
-    {
-      "id": "BLR-A1",
-      "city": "Bengaluru",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Jayanagar",
-      "address": "9th Block, Jayanagar, Bengaluru"
-    },
-    {
-      "id": "BLR-N1",
-      "city": "Bengaluru",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Whitefield",
-      "address": "ITPL Main Road, Whitefield, Bengaluru"
-    },
-    {
-      "id": "BLR-W1",
-      "city": "Bengaluru",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Peenya",
-      "address": "Peenya Industrial Area, Bengaluru"
-    },
-    {
-      "id": "BLR-W2",
-      "city": "Bengaluru",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, HSR Layout",
-      "address": "Sector 6, HSR Layout, Bengaluru"
-    },
-    {
-      "id": "CHE-A1",
-      "city": "Chennai",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Anna Nagar",
-      "address": "2nd Avenue, Anna Nagar, Chennai"
-    },
-    {
-      "id": "CHE-N1",
-      "city": "Chennai",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, OMR",
-      "address": "Old Mahabalipuram Road, Thoraipakkam, Chennai"
-    },
-    {
-      "id": "CHE-W1",
-      "city": "Chennai",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Guindy",
-      "address": "Guindy Industrial Estate, Chennai"
-    },
-    {
-      "id": "HYD-A1",
-      "city": "Hyderabad",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Kukatpally",
-      "address": "KPHB Colony, Kukatpally, Hyderabad"
-    },
-    {
-      "id": "HYD-N1",
-      "city": "Hyderabad",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Gachibowli",
-      "address": "Gachibowli, Hyderabad"
-    },
-    {
-      "id": "HYD-W1",
-      "city": "Hyderabad",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Uppal",
-      "address": "Uppal Industrial Area, Hyderabad"
-    },
-    {
-      "id": "KOL-A1",
-      "city": "Kolkata",
-      "type": "showroom",
-      "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Salt Lake",
-      "address": "Sector V, Salt Lake, Kolkata"
-    },
-    {
-      "id": "KOL-N1",
-      "city": "Kolkata",
-      "type": "showroom",
-      "channel": "Nexa",
-      "name": "Nexa, Park Street",
-      "address": "Park Street, Kolkata"
-    },
-    {
-      "id": "KOL-W1",
-      "city": "Kolkata",
-      "type": "workshop",
-      "channel": "Service",
-      "name": "Maruti Suzuki Service, Garia",
-      "address": "Garia Main Road, Kolkata"
-    },
-    {
       "id": "AMD-A1",
       "city": "Ahmedabad",
       "type": "showroom",
       "channel": "Arena",
       "name": "Maruti Suzuki Arena, SG Highway",
-      "address": "SG Highway, Ahmedabad"
+      "address": "SG Highway, Ahmedabad",
+      "pincode": "380054"
     },
     {
       "id": "AMD-N1",
@@ -255,7 +16,8 @@
       "type": "showroom",
       "channel": "Nexa",
       "name": "Nexa, Prahlad Nagar",
-      "address": "Prahlad Nagar, Ahmedabad"
+      "address": "Prahlad Nagar, Ahmedabad",
+      "pincode": "380015"
     },
     {
       "id": "AMD-W1",
@@ -263,7 +25,233 @@
       "type": "workshop",
       "channel": "Service",
       "name": "Maruti Suzuki Service, Naroda",
-      "address": "Naroda GIDC, Ahmedabad"
+      "address": "Naroda GIDC, Ahmedabad",
+      "pincode": "382330"
+    },
+    {
+      "id": "BLR-A1",
+      "city": "Bengaluru",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Jayanagar",
+      "address": "9th Block, Jayanagar, Bengaluru",
+      "pincode": "560041"
+    },
+    {
+      "id": "BLR-A2",
+      "city": "Bengaluru",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Hebbal",
+      "address": "Bellary Road, Hebbal, Bengaluru",
+      "pincode": "560024"
+    },
+    {
+      "id": "BLR-N1",
+      "city": "Bengaluru",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Whitefield",
+      "address": "ITPL Main Road, Whitefield, Bengaluru",
+      "pincode": "560066"
+    },
+    {
+      "id": "BLR-N2",
+      "city": "Bengaluru",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Koramangala",
+      "address": "80 Feet Road, Koramangala, Bengaluru",
+      "pincode": "560034"
+    },
+    {
+      "id": "BLR-W1",
+      "city": "Bengaluru",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Peenya",
+      "address": "Peenya Industrial Area, Bengaluru",
+      "pincode": "560058"
+    },
+    {
+      "id": "BLR-W2",
+      "city": "Bengaluru",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, HSR Layout",
+      "address": "Sector 6, HSR Layout, Bengaluru",
+      "pincode": "560102"
+    },
+    {
+      "id": "CHE-A1",
+      "city": "Chennai",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Anna Nagar",
+      "address": "2nd Avenue, Anna Nagar, Chennai",
+      "pincode": "600040"
+    },
+    {
+      "id": "CHE-A2",
+      "city": "Chennai",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Velachery",
+      "address": "Velachery Main Road, Chennai",
+      "pincode": "600042"
+    },
+    {
+      "id": "CHE-N1",
+      "city": "Chennai",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, OMR",
+      "address": "Old Mahabalipuram Road, Thoraipakkam, Chennai",
+      "pincode": "600097"
+    },
+    {
+      "id": "CHE-N2",
+      "city": "Chennai",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Ambattur",
+      "address": "CTH Road, Ambattur, Chennai",
+      "pincode": "600053"
+    },
+    {
+      "id": "CHE-W1",
+      "city": "Chennai",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Guindy",
+      "address": "Guindy Industrial Estate, Chennai",
+      "pincode": "600032"
+    },
+    {
+      "id": "DEL-A1",
+      "city": "Delhi",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Karol Bagh",
+      "address": "Pusa Road, Karol Bagh, New Delhi",
+      "pincode": "110005"
+    },
+    {
+      "id": "DEL-A2",
+      "city": "Delhi",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Rohini",
+      "address": "Sector 9, Rohini, New Delhi",
+      "pincode": "110085"
+    },
+    {
+      "id": "DEL-N1",
+      "city": "Delhi",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Saket",
+      "address": "Press Enclave Marg, Saket, New Delhi",
+      "pincode": "110017"
+    },
+    {
+      "id": "DEL-N2",
+      "city": "Delhi",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Rajouri Garden",
+      "address": "Najafgarh Road, Rajouri Garden, New Delhi",
+      "pincode": "110027"
+    },
+    {
+      "id": "DEL-W1",
+      "city": "Delhi",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Okhla",
+      "address": "Okhla Industrial Area Phase 2, New Delhi",
+      "pincode": "110020"
+    },
+    {
+      "id": "DEL-W2",
+      "city": "Delhi",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Rohini",
+      "address": "Sector 7, Rohini, New Delhi",
+      "pincode": "110085"
+    },
+    {
+      "id": "GGN-A1",
+      "city": "Gurugram",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Sohna Road",
+      "address": "Sohna Road, Sector 49, Gurugram",
+      "pincode": "122018"
+    },
+    {
+      "id": "GGN-N1",
+      "city": "Gurugram",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Golf Course Road",
+      "address": "Golf Course Road, Sector 54, Gurugram",
+      "pincode": "122002"
+    },
+    {
+      "id": "GGN-W1",
+      "city": "Gurugram",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Udyog Vihar",
+      "address": "Udyog Vihar Phase 4, Gurugram",
+      "pincode": "122016"
+    },
+    {
+      "id": "HYD-A1",
+      "city": "Hyderabad",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Kukatpally",
+      "address": "KPHB Colony, Kukatpally, Hyderabad",
+      "pincode": "500072"
+    },
+    {
+      "id": "HYD-A2",
+      "city": "Hyderabad",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, LB Nagar",
+      "address": "Sagar Ring Road, LB Nagar, Hyderabad",
+      "pincode": "500074"
+    },
+    {
+      "id": "HYD-N1",
+      "city": "Hyderabad",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Gachibowli",
+      "address": "Gachibowli, Hyderabad",
+      "pincode": "500032"
+    },
+    {
+      "id": "HYD-N2",
+      "city": "Hyderabad",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Banjara Hills",
+      "address": "Road No 12, Banjara Hills, Hyderabad",
+      "pincode": "500034"
+    },
+    {
+      "id": "HYD-W1",
+      "city": "Hyderabad",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Uppal",
+      "address": "Uppal Industrial Area, Hyderabad",
+      "pincode": "500039"
     },
     {
       "id": "JAI-A1",
@@ -271,7 +259,8 @@
       "type": "showroom",
       "channel": "Arena",
       "name": "Maruti Suzuki Arena, Malviya Nagar",
-      "address": "Malviya Nagar, Jaipur"
+      "address": "Malviya Nagar, Jaipur",
+      "pincode": "302017"
     },
     {
       "id": "JAI-N1",
@@ -279,7 +268,8 @@
       "type": "showroom",
       "channel": "Nexa",
       "name": "Nexa, Tonk Road",
-      "address": "Tonk Road, Jaipur"
+      "address": "Tonk Road, Jaipur",
+      "pincode": "302015"
     },
     {
       "id": "JAI-W1",
@@ -287,7 +277,35 @@
       "type": "workshop",
       "channel": "Service",
       "name": "Maruti Suzuki Service, Sitapura",
-      "address": "Sitapura Industrial Area, Jaipur"
+      "address": "Sitapura Industrial Area, Jaipur",
+      "pincode": "302022"
+    },
+    {
+      "id": "KOL-A1",
+      "city": "Kolkata",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Salt Lake",
+      "address": "Sector V, Salt Lake, Kolkata",
+      "pincode": "700091"
+    },
+    {
+      "id": "KOL-N1",
+      "city": "Kolkata",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Park Street",
+      "address": "Park Street, Kolkata",
+      "pincode": "700016"
+    },
+    {
+      "id": "KOL-W1",
+      "city": "Kolkata",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Garia",
+      "address": "Garia Main Road, Kolkata",
+      "pincode": "700084"
     },
     {
       "id": "LKO-A1",
@@ -295,7 +313,8 @@
       "type": "showroom",
       "channel": "Arena",
       "name": "Maruti Suzuki Arena, Gomti Nagar",
-      "address": "Vibhuti Khand, Gomti Nagar, Lucknow"
+      "address": "Vibhuti Khand, Gomti Nagar, Lucknow",
+      "pincode": "226010"
     },
     {
       "id": "LKO-N1",
@@ -303,7 +322,8 @@
       "type": "showroom",
       "channel": "Nexa",
       "name": "Nexa, Hazratganj",
-      "address": "Hazratganj, Lucknow"
+      "address": "Hazratganj, Lucknow",
+      "pincode": "226001"
     },
     {
       "id": "LKO-W1",
@@ -311,7 +331,134 @@
       "type": "workshop",
       "channel": "Service",
       "name": "Maruti Suzuki Service, Aliganj",
-      "address": "Aliganj, Lucknow"
+      "address": "Aliganj, Lucknow",
+      "pincode": "226024"
+    },
+    {
+      "id": "MUM-A1",
+      "city": "Mumbai",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Andheri",
+      "address": "Andheri Kurla Road, Andheri East, Mumbai",
+      "pincode": "400069"
+    },
+    {
+      "id": "MUM-A2",
+      "city": "Mumbai",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Thane",
+      "address": "Ghodbunder Road, Thane West",
+      "pincode": "400607"
+    },
+    {
+      "id": "MUM-N1",
+      "city": "Mumbai",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Worli",
+      "address": "Dr Annie Besant Road, Worli, Mumbai",
+      "pincode": "400018"
+    },
+    {
+      "id": "MUM-N2",
+      "city": "Mumbai",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Powai",
+      "address": "Saki Vihar Road, Powai, Mumbai",
+      "pincode": "400072"
+    },
+    {
+      "id": "MUM-W1",
+      "city": "Mumbai",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Thane",
+      "address": "Wagle Estate, Thane West",
+      "pincode": "400604"
+    },
+    {
+      "id": "MUM-W2",
+      "city": "Mumbai",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Goregaon",
+      "address": "Goregaon East, Mumbai",
+      "pincode": "400063"
+    },
+    {
+      "id": "NOI-A1",
+      "city": "Noida",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Sector 18",
+      "address": "Sector 18, Noida",
+      "pincode": "201301"
+    },
+    {
+      "id": "NOI-N1",
+      "city": "Noida",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Sector 63",
+      "address": "Sector 63, Noida",
+      "pincode": "201309"
+    },
+    {
+      "id": "NOI-W1",
+      "city": "Noida",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Sector 4",
+      "address": "Sector 4, Noida",
+      "pincode": "201301"
+    },
+    {
+      "id": "PUN-A1",
+      "city": "Pune",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Wakad",
+      "address": "Wakad, Pune",
+      "pincode": "411057"
+    },
+    {
+      "id": "PUN-A2",
+      "city": "Pune",
+      "type": "showroom",
+      "channel": "Arena",
+      "name": "Maruti Suzuki Arena, Kharadi",
+      "address": "Nagar Road, Kharadi, Pune",
+      "pincode": "411014"
+    },
+    {
+      "id": "PUN-N1",
+      "city": "Pune",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Baner",
+      "address": "Baner Road, Pune",
+      "pincode": "411045"
+    },
+    {
+      "id": "PUN-N2",
+      "city": "Pune",
+      "type": "showroom",
+      "channel": "Nexa",
+      "name": "Nexa, Kothrud",
+      "address": "Paud Road, Kothrud, Pune",
+      "pincode": "411038"
+    },
+    {
+      "id": "PUN-W1",
+      "city": "Pune",
+      "type": "workshop",
+      "channel": "Service",
+      "name": "Maruti Suzuki Service, Hadapsar",
+      "address": "Hadapsar Industrial Estate, Pune",
+      "pincode": "411028"
     }
   ],
   "city_aliases": {
@@ -408,5 +555,28 @@
   "hours": {
     "showroom": "10 AM to 8 PM, all 7 days",
     "workshop": "9 AM to 6 PM, Monday to Saturday"
+  },
+  "pincode_prefixes": {
+    "110": "Delhi",
+    "122": "Gurugram",
+    "201": "Noida",
+    "400": "Mumbai",
+    "401": "Mumbai",
+    "411": "Pune",
+    "412": "Pune",
+    "560": "Bengaluru",
+    "562": "Bengaluru",
+    "600": "Chennai",
+    "601": "Chennai",
+    "603": "Chennai",
+    "500": "Hyderabad",
+    "501": "Hyderabad",
+    "700": "Kolkata",
+    "380": "Ahmedabad",
+    "382": "Ahmedabad",
+    "302": "Jaipur",
+    "303": "Jaipur",
+    "226": "Lucknow",
+    "227": "Lucknow"
   }
 }

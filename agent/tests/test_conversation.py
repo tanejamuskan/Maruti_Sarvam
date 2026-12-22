@@ -76,8 +76,13 @@ def desk(tmp_path):
 
 
 async def test_test_drive_conversation(desk):
-    date = _weekday()
-    slot = desk.availability("DEL-N1", date, "test_drive")["available_slots"][0]
+    for offset in range(2, 12):
+        date = _weekday(offset)
+        res = desk.availability("DEL-N1", date, "test_drive")
+        both = [x for x in res["showroom_slots"] if x in res["home_slots"]]
+        if both:
+            break
+    slot = both[0]
     llm = ScriptedLLM()
 
     async with llm, AgentSession(llm=llm) as session:

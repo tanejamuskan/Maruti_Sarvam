@@ -30,7 +30,7 @@ def test_car_info_fuzzy(desk):
 def test_outlets_route_to_right_channel(desk):
     nexa = desk.outlets("Bangalore", "test_drive", "Fronx")
     assert nexa["cities"] == ["Bengaluru"]
-    assert [o["outlet_id"] for o in nexa["outlets"]] == ["BLR-N1"]
+    assert [o["outlet_id"] for o in nexa["outlets"]] == ["BLR-N1", "BLR-N2"]
     arena = desk.outlets("gurgaon", "test_drive", "Swift")
     assert [o["outlet_id"] for o in arena["outlets"]] == ["GGN-A1"]
     assert all(o["outlet_id"].split("-")[1].startswith("W") for o in desk.outlets("Mumbai", "service")["outlets"])
@@ -40,7 +40,7 @@ def test_outlets_route_to_right_channel(desk):
 
 def test_book_test_drive_end_to_end(desk):
     date = next_weekday()
-    slots = desk.availability("DEL-N1", date, "test_drive")["available_slots"]
+    slots = desk.availability("DEL-N1", date, "test_drive")["showroom_slots"]
     assert slots
     b = desk.book_test_drive(
         name="muskan sharma",
@@ -70,7 +70,7 @@ def test_test_drive_rejects_wrong_channel(desk):
 
 def test_slots_fill_up(desk):
     date = next_weekday(3)
-    slot = desk.availability("PUN-A1", date, "test_drive")["available_slots"][0]
+    slot = desk.availability("PUN-A1", date, "test_drive")["showroom_slots"][0]
     for _ in range(3):
         try:
             desk.book_test_drive(
@@ -78,7 +78,7 @@ def test_slots_fill_up(desk):
             )
         except ValidationError:
             break
-    assert slot not in desk.availability("PUN-A1", date, "test_drive")["available_slots"]
+    assert slot not in desk.availability("PUN-A1", date, "test_drive")["showroom_slots"]
 
 
 def test_book_service_and_cancel(desk):
@@ -180,7 +180,7 @@ def test_unavailable_slot_suggests_nearest(desk):
 
 def test_reminder_channel_defaults_to_sms(desk):
     date = next_weekday()
-    slot = desk.availability("JAI-A1", date, "test_drive")["available_slots"][0]
+    slot = desk.availability("JAI-A1", date, "test_drive")["showroom_slots"][0]
     b = desk.book_test_drive(
         name="Ravi", phone="9876543210", model_name="Brezza", outlet_id="JAI-A1", date=date, slot=slot
     )
@@ -218,7 +218,8 @@ def test_earliest_availability_and_time_of_day(desk):
     res = desk.availability("DEL-N1", None, "test_drive", "evening")
     assert 1 <= len(res["earliest"]) <= 2
     for day in res["earliest"]:
-        assert day["slots"] and all(int(s[:2]) >= 16 for s in day["slots"]) and len(day["slots"]) <= 3
+        slots = day["showroom_slots"] + day["home_slots"]
+        assert slots and all(int(s[:2]) >= 16 for s in slots) and len(day["showroom_slots"]) <= 3
     service = desk.availability("DEL-W1", "earliest", "service")
     assert all(date.fromisoformat(d["date"]).weekday() != 6 for d in service["earliest"])
     d = next_weekday()
@@ -228,7 +229,9 @@ def test_earliest_availability_and_time_of_day(desk):
 
 def test_home_test_drive_needs_address_and_reg_number_is_optional(desk):
     d = next_weekday()
-    slot = desk.availability("NOI-A1", d, "test_drive")["available_slots"][0]
+    res = desk.availability("NOI-A1", d, "test_drive")
+    assert "home_slots" in res and "showroom_slots" in res
+    slot = res["home_slots"][0]
     with pytest.raises(ValidationError, match="address"):
         desk.book_test_drive(
             name="Ravi",
@@ -262,3 +265,30 @@ def test_home_test_drive_needs_address_and_reg_number_is_optional(desk):
         slot=s_slot,
     )
     assert sv.details["registration_number"] == "To be noted at the workshop"
+
+
+def test_closest_outlets_by_pincode_and_area(desk):
+    by_pin = desk.outlets("411045", "test_drive")
+    assert by_pin["cities"] == ["Pune"] and by_pin["outlets"][0]["outlet_id"] == "PUN-N1"
+    assert by_pin["closest_first_to"] == "411045" and len(by_pin["outlets"]) <= 3
+    by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Thane")
+    assert by_area["outlets"][0]["outlet_id"] == "MUM-A2"
+    assert "home_test_drive" in by_area
+
+
+def test_home_test_drive_uses_its_own_capacity(desk):
+    d = next_weekday()
+    res = desk.availability("PUN-A1", d, "test_drive")
+    slot = res["home_slots"][0]
+    b = desk.book_test_drive(
+        name="Asha",
+        phone="9876543210",
+        model_name="Swift",
+        outlet_id="PUN-A1",
+        date=d,
+        slot=slot,
+        home_test_drive=True,
+        home_address="Wakad, near Phoenix Mall",
+    )
+    assert b.kind == "home_test_drive" and b.booking_id.startswith("TD-")
+    assert slot not in desk.availability("PUN-A1", d, "test_drive")["home_slots"]

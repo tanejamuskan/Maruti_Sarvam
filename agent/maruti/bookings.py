@@ -17,13 +17,14 @@ from .validation import IST
 
 logger = logging.getLogger("maruti.bookings")
 
-BookingKind = Literal["test_drive", "service", "callback"]
+BookingKind = Literal["test_drive", "home_test_drive", "service", "callback"]
 
 SLOTS: dict[BookingKind, list[str]] = {
     "test_drive": ["10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"],
+    "home_test_drive": ["10:00", "11:00", "12:00", "15:00", "16:00", "17:00"],
     "service": ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00"],
 }
-CAPACITY: dict[BookingKind, int] = {"test_drive": 2, "service": 3}
+CAPACITY: dict[BookingKind, int] = {"test_drive": 2, "home_test_drive": 1, "service": 3}
 
 SERVICE_TYPES = [
     "First free service",
@@ -157,7 +158,7 @@ class BookingStore:
 
 
 def new_booking_id(kind: BookingKind) -> str:
-    prefix = {"test_drive": "TD", "service": "SV", "callback": "CB"}[kind]
+    prefix = {"test_drive": "TD", "home_test_drive": "TD", "service": "SV", "callback": "CB"}[kind]
     return f"{prefix}-{secrets.token_hex(3).upper()}"
 
 

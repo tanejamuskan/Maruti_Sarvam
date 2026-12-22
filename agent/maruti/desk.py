@@ -90,7 +90,11 @@ class SupportDesk:
             "note": "Indicative sample prices. On-road price varies by city and variant.",
         }
 
-    def outlets(self, location: str, purpose: OutletPurpose, model_name: str | None = None) -> dict[str, Any]:
+    def outlets(
+        self, location: str, purpose: OutletPurpose, model_name: str | None = None, near: str | None = None
+    ) -> dict[str, Any]:
+        if not near and kb.city_for_pincode(location):
+            near = location
         region, cities = kb.resolve_location(location)
         if not cities:
             raise ValidationError(f"'{location}' is not covered in this demo. Covered: {coverage_summary()}.")
@@ -99,7 +103,9 @@ class SupportDesk:
         if model_name and outlet_type == "showroom":
             m = kb.find_model(model_name)
             channel = m["channel"] if m else None
-        found = [o for city in cities for o in kb.find_outlets(city, outlet_type, channel)]
+        found = kb.rank_by_proximity([o for city in cities for o in kb.find_outlets(city, outlet_type, channel)], near)
+        if near:
+            found = found[:3]
         result: dict[str, Any] = {
             "cities": cities,
             "hours": kb.outlet_hours(outlet_type),
@@ -116,6 +122,10 @@ class SupportDesk:
         }
         if region:
             result["region"] = region
+        if near:
+            result["closest_first_to"] = near
+        if outlet_type == "showroom" and purpose == "test_drive":
+            result["home_test_drive"] = "Available from every showroom: the car comes to the customer's home or office."
         return result
 
     def _outlet(self, outlet_id: str, purpose: BookingKind) -> dict[str, Any]:
@@ -132,8 +142,19 @@ class SupportDesk:
         purpose: BookingKind,
         time_of_day: TimeOfDay | None = None,
     ) -> dict[str, Any]:
+        """Free slots. For test drives, returns both showroom slots and home test drive slots."""
         o = self._outlet(outlet_id, purpose)
+        kinds: list[BookingKind] = (
+            ["test_drive", "home_test_drive"] if purpose in ("test_drive", "home_test_drive") else [purpose]
+        )
         allow_sunday = purpose != "service"
+
+        def free(kind: BookingKind, d: Any) -> list[str]:
+            return _filter_slots(self.store.available_slots(kind, o["id"], d), time_of_day)
+
+        def label(kind: BookingKind) -> str:
+            return {"test_drive": "showroom_slots", "home_test_drive": "home_slots"}.get(kind, "slots")
+
         if not date or date.strip().lower() in ("earliest", "any", "anytime", "asap", "soonest"):
             options = []
             start_day = today_ist()
@@ -141,9 +162,9 @@ class SupportDesk:
                 d = start_day + timedelta(days=offset)
                 if d.weekday() == 6 and not allow_sunday:
                     continue
-                slots = _filter_slots(self.store.available_slots(purpose, o["id"], d), time_of_day)
-                if slots:
-                    options.append({"date": d.isoformat(), "weekday": d.strftime("%A"), "slots": slots[:3]})
+                day = {label(k): free(k, d)[:3] for k in kinds}
+                if any(day.values()):
+                    options.append({"date": d.isoformat(), "weekday": d.strftime("%A"), **day})
                 if len(options) == 2:
                     break
             if not options:
@@ -155,27 +176,27 @@ class SupportDesk:
             return {"outlet": o["name"], "earliest": options}
 
         d = parse_date(date, allow_sunday=allow_sunday)
-        all_slots = self.store.available_slots(purpose, o["id"], d)
-        slots = _filter_slots(all_slots, time_of_day)
-        result: dict[str, Any] = {
-            "outlet": o["name"],
-            "date": d.isoformat(),
-            "weekday": d.strftime("%A"),
-            "available_slots": slots,
-        }
-        if not slots and all_slots:
-            result["message"] = (
-                f"No {time_of_day} slots on this date. Other times that day: {', '.join(all_slots[:3])}."
-            )
-        elif not slots:
-            nxt = self.availability(o["id"], None, purpose, time_of_day)["earliest"]
-            result["message"] = "Fully booked on this date."
-            if nxt:
-                result["next_available"] = nxt[0]
+        result: dict[str, Any] = {"outlet": o["name"], "date": d.isoformat(), "weekday": d.strftime("%A")}
+        any_free = False
+        for k in kinds:
+            slots = free(k, d)
+            any_free = any_free or bool(slots)
+            result["available_slots" if k == "service" else label(k)] = slots
+        if not any_free:
+            other = [s for k in kinds for s in self.store.available_slots(k, o["id"], d)]
+            if other and time_of_day:
+                result["message"] = (
+                    f"No {time_of_day} slots on this date. Other times that day: {', '.join(sorted(set(other))[:3])}."
+                )
+            else:
+                nxt = self.availability(o["id"], None, purpose, time_of_day)["earliest"]
+                result["message"] = "Fully booked on this date."
+                if nxt:
+                    result["next_available"] = nxt[0]
         return result
 
     def _reserve(self, kind: BookingKind, outlet: dict[str, Any], date: str, slot: str) -> tuple[str, str]:
-        d = parse_date(date, allow_sunday=kind == "test_drive")
+        d = parse_date(date, allow_sunday=kind != "service")
         slot = slot.strip()
         if len(slot) == 4 and slot[1] == ":":
             slot = "0" + slot
@@ -216,10 +237,11 @@ class SupportDesk:
             raise ValidationError(
                 f"{m['name']} is sold at {m['channel']} showrooms, but {o['name']} is a {o['channel']} showroom."
             )
-        d, s = self._reserve("test_drive", o, date, slot)
+        kind: BookingKind = "home_test_drive" if home_test_drive else "test_drive"
+        d, s = self._reserve(kind, o, date, slot)
         booking = Booking(
-            booking_id=new_booking_id("test_drive"),
-            kind="test_drive",
+            booking_id=new_booking_id(kind),
+            kind=kind,
             name=clean_name(name),
             phone=normalize_phone(phone),
             model=m["name"],

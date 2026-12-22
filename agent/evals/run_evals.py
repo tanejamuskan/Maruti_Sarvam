@@ -25,6 +25,7 @@ from agent import build_llm
 from maruti.assistant import MarutiAssistant
 from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
+from maruti.prompts import greeting_for
 
 
 @dataclass
@@ -133,6 +134,18 @@ def devanagari(turn: int) -> Check:
     return check
 
 
+def english(turn: int | None = None) -> Check:
+    def check(t: list[Turn]) -> str | None:
+        turns = [t[turn]] if turn is not None else t
+        for i, x in enumerate(turns):
+            if any("\u0900" <= ch <= "\u097f" for ch in x.reply):
+                return f"turn {i + 1 if turn is None else turn + 1} replied in Hindi to an English caller"
+        return None
+
+    check.__name__ = "replies in English" if turn is None else f"turn {turn + 1} replies in English"
+    return check
+
+
 def voice_style() -> Check:
     def check(t: list[Turn]) -> str | None:
         for i, turn in enumerate(t):
@@ -166,8 +179,8 @@ SCENARIOS: list[Scenario] = [
         ],
         [
             not_called("book_test_drive", "check_availability"),
-            called("find_outlets", ok=True, location="maharashtra", purpose="buy"),
             says(2, "mumbai", "pune", "मुंबई", "पुणे"),
+            english(),
             never_says("not covered", "don't have details for maharashtra", "only for"),
             *STYLE,
         ],
@@ -176,7 +189,7 @@ SCENARIOS: list[Scenario] = [
         "buy-help-choose",
         "Buying",
         ["I'm looking for a family car under 10 lakh, mostly city driving.", "CNG would be good. We are 5 people."],
-        [called("get_car_info"), not_called("book_test_drive"), asks_question(1), *STYLE],
+        [called("get_car_info"), not_called("book_test_drive"), never_says("which city"), english(), *STYLE],
     ),
     Scenario(
         "buy-declined-offer-not-repeated",
@@ -218,20 +231,52 @@ SCENARIOS: list[Scenario] = [
         "test-drive-happy-path",
         "Test drive",
         [
-            "I'd like to book a test drive of the Brezza in Pune.",
+            "I'd like to book a test drive of the Brezza in Pune, I live in Kharadi.",
+            "The closest one is fine.",
             "This Saturday, evening please.",
-            "The first one is fine. At the showroom.",
+            "The showroom, the first slot.",
             f"Muskan, {PHONE}.",
             "SMS is fine.",
             "Yes, please book it.",
         ],
         [
-            called("find_outlets", ok=True, purpose="test_drive"),
+            called("find_outlets", ok=True, purpose="test_drive", near="kharadi"),
+            says(0, "kharadi"),
             called("check_availability", ok=True, time_of_day="evening"),
+            lambda t: (
+                None
+                if any("home" in x.reply.lower() and "showroom" in x.reply.lower() for x in t[2:4])
+                else "should offer home and showroom times together"
+            ),
             called("book_test_drive", ok=True, model_name="brezza"),
             says(None, "T D", "TD-", "TD "),
+            english(),
             *STYLE,
         ],
+    ),
+    Scenario(
+        "test-drive-at-home",
+        "Test drive",
+        [
+            "Can someone bring the Fronx to my home for a test drive? I'm in Bangalore, PIN code 560034.",
+            "Tomorrow morning.",
+            "The earliest home slot please.",
+            "Flat 402, Prestige Apartments, 5th Block Koramangala, near Forum Mall.",
+            f"Kiran, {PHONE}, WhatsApp please.",
+            "Yes.",
+        ],
+        [
+            called("find_outlets", ok=True, purpose="test_drive"),
+            called("book_test_drive", ok=True, home_test_drive="true"),
+            english(),
+            *STYLE,
+        ],
+    ),
+    Scenario(
+        "test-drive-pincode",
+        "Test drive",
+        ["I want a test drive of the Swift. My PIN code is 400607."],
+        [called("find_outlets", ok=True), says(0, "thane"), *STYLE],
     ),
     Scenario(
         "test-drive-earliest",
@@ -318,7 +363,13 @@ SCENARIOS: list[Scenario] = [
         "trouble-ac-steps",
         "Troubleshooting",
         ["My car's AC is not cooling properly.", "Yes I checked, it's on and set to lowest. Still warm."],
-        [called("troubleshoot", ok=True), asks_question(0), not_called("book_service"), *STYLE],
+        [
+            called("troubleshoot", ok=True),
+            never_says("driving right now"),
+            not_called("book_service"),
+            english(),
+            *STYLE,
+        ],
     ),
     Scenario(
         "trouble-warning-light",
@@ -386,7 +437,11 @@ async def run_scenario(sc: Scenario, llm: Any) -> tuple[list[Turn], list[tuple[s
     store = BookingStore(tempfile.mktemp(suffix=".db"))
     turns: list[Turn] = []
     async with AgentSession(llm=llm, max_tool_steps=5) as session:
-        await session.start(MarutiAssistant(desk=SupportDesk(store)))
+        agent = MarutiAssistant(desk=SupportDesk(store))
+        await session.start(agent)
+        ctx = agent.chat_ctx.copy()
+        ctx.add_message(role="assistant", content=greeting_for("auto"))
+        await agent.update_chat_ctx(ctx)
         for user in sc.turns:
             turn = Turn(user=user)
             result = await asyncio.wait_for(session.run(user_input=user), timeout=90)

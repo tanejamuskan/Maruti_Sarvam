@@ -184,9 +184,18 @@ def supported_cities() -> list[str]:
     return sorted({o["city"] for o in _dealers()["outlets"]})
 
 
+def city_for_pincode(text: str) -> str | None:
+    digits = re.sub(r"\D", "", text or "")
+    if len(digits) != 6:
+        return None
+    return _dealers()["pincode_prefixes"].get(digits[:3])
+
+
 def normalize_city(city: str) -> str | None:
     if not city:
         return None
+    if pin_city := city_for_pincode(city):
+        return pin_city
     c = city.strip().lower()
     aliases = {k.lower(): v for k, v in _dealers()["city_aliases"].items()}
     if c in aliases:
@@ -233,6 +242,31 @@ def resolve_location(text: str) -> tuple[str | None, list[str]]:
     if region:
         return region, list(regions()[region])
     return None, []
+
+
+def rank_by_proximity(outlets: list[dict[str, Any]], near: str | None) -> list[dict[str, Any]]:
+    """Closest first: by PIN code distance for a PIN code, else by how well the area name matches the address."""
+    if not near or not near.strip():
+        return outlets
+    digits = re.sub(r"\D", "", near)
+    if len(digits) == 6:
+        return sorted(outlets, key=lambda o: abs(int(o.get("pincode", "0")) - int(digits)))
+    words = [w for w in re.findall(r"\w+", near.lower()) if len(w) > 2]
+
+    def score(o: dict[str, Any]) -> float:
+        text = f"{o['name']} {o['address']}".lower()
+        tokens = re.findall(r"\w+", text)
+        best = 0.0
+        for w in words:
+            if w in tokens:
+                best = max(best, 1.0)
+            else:
+                close = difflib.get_close_matches(w, tokens, n=1, cutoff=0.8)
+                if close:
+                    best = max(best, 0.8)
+        return best
+
+    return sorted(outlets, key=score, reverse=True)
 
 
 def outlet_hours(outlet_type: str) -> str:
