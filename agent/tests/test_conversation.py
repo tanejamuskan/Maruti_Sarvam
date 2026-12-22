@@ -362,6 +362,24 @@ async def test_an_apology_written_with_a_handover_is_spoken(desk):
         assert _replies(result) == ["I'm sorry about this.", "A customer care advisor will call you back shortly."]
 
 
+async def test_a_promise_written_with_a_handover_is_dropped_but_the_apology_is_spoken(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            (
+                "I'm really sorry you're facing this. I'll arrange a manager to call you back right away.",
+                [("transfer_to_human", {"reason": "complaint"})],
+            ),
+            "A customer care advisor will call you back shortly.",
+        ]
+        result = await session.run(user_input="If nobody calls me back today I'm posting this on Twitter.")
+        assert _replies(result) == [
+            "I'm really sorry you're facing this.",
+            "A customer care advisor will call you back shortly.",
+        ]
+
+
 async def test_a_goodbye_written_with_end_call_is_spoken(desk):
     llm = ScriptedLLM()
     async with llm, AgentSession(llm=llm) as session:

@@ -290,18 +290,20 @@ class MarutiAssistant(Agent):
         """The first sentence is spoken as soon as it is complete, so a plain answer starts at once and a short
         "let me check" covers a lookup. The rest is held until the model finishes, and dropped if it also asked for a
         lookup, so the caller never hears a guess made before the result. Before any lookup, a first sentence with a
-        number or price in it is held the same way. A goodbye or an apology written with end_call or
-        transfer_to_human is kept."""
+        number or price in it is held the same way. A goodbye written with end_call is kept whole; with
+        transfer_to_human only the first sentence (the apology) is, since the tool's result says what happens next
+        and an earlier promise ("a manager will call you right away") would contradict it."""
         by_name = {t.info.name: t for t in tools if isinstance(t, llm.FunctionTool)}
         after_lookup = bool(chat_ctx.items) and chat_ctx.items[-1].type == "function_call_output"
         held: list[llm.ChatChunk | str] = []
-        first, in_first, looks_up = "", True, False
+        first, in_first, looks_up, hands_over = "", True, False, False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
             if isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.tool_calls:
                 for call in chunk.delta.tool_calls:
                     if call.name in by_name:
                         call.arguments = clean_tool_arguments(by_name[call.name], call.arguments)
                     looks_up = looks_up or call.name not in _SPOKEN_WITH_TOOL
+                    hands_over = hands_over or call.name == "transfer_to_human"
             held.append(chunk)
             text = chunk if isinstance(chunk, str) else (chunk.delta.content if chunk.delta else None)
             if in_first and text:
@@ -319,10 +321,11 @@ class MarutiAssistant(Agent):
                         for c in held:
                             yield c
                         held = rest
+        drop = looks_up or hands_over
         for chunk in held:
-            if looks_up and isinstance(chunk, str):
+            if drop and isinstance(chunk, str):
                 continue
-            if looks_up and isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.content:
+            if drop and isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.content:
                 chunk = chunk.model_copy(update={"delta": chunk.delta.model_copy(update={"content": None})})
             yield chunk
 
