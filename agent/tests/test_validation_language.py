@@ -226,6 +226,16 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     price = "Tell me the exact on-road price of the Brezza ZXi in Delhi."
     assert "get_car_info" in tool_hint(ctx_with(price), price)
     assert tool_hint(ctx_with(price, calls=("get_car_info",)), price) == ""
+    for where in (
+        "Any Arena showroom in Bombay? Also I sometimes stay in Calcutta.",
+        "Show me showrooms in Maharashtra.",
+    ):
+        assert "find_outlets" in tool_hint(ctx_with(where), where)
+        assert tool_hint(ctx_with(where, calls=("find_outlets",)), where) == ""
+    pin = "I want a test drive of the Swift. My PIN code is 400607."
+    earlier = ctx_with("Any showroom in Pune?", calls=("find_outlets",))
+    earlier.add_message(role="user", content=pin)
+    assert "find_outlets" in tool_hint(earlier, pin)
     faq = "How many free services do I get on a new car?"
     assert "search_faq" in tool_hint(ctx_with(faq), faq)
     assert tool_hint(ctx_with(faq, calls=("search_faq",)), faq) == ""

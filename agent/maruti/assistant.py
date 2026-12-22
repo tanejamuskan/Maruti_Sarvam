@@ -105,6 +105,12 @@ _FAQ_TOPIC = re.compile(
     r"how often",
     re.I,
 )
+_OUTLET = re.compile(
+    r"showroom|dealer|outlet|service (?:cent(?:er|re)|station)|workshop|nearest|closest|near me|\b\d{6}\b|शोरूम|"
+    r"सर्विस सेंटर",
+    re.I,
+)
+_PIN = re.compile(r"\b\d{6}\b")
 _QUESTION = re.compile(r"\?|^\s*(?:how|what|when|which|is|are|do|does|can|will|kitn|kab|kya|kaun)\b", re.I)
 _YES = re.compile(
     r"^\s*(?:yes|yeah|yep|sure|ok|okay|haan|han|ji|theek hai|thik hai|sahi hai|go ahead|please do|book it|confirm|"
@@ -168,6 +174,10 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             " For the earliest slot, call check_availability now, with no date unless the caller named a day, at the "
             "outlet they chose or else the first one listed."
         )
+    if _OUTLET.search(text) and (
+        "find_outlets" not in called or (_PIN.search(text) and "find_outlets" not in called_this_turn)
+    ):
+        return " Call find_outlets before you name, place or count any outlet; never name one from memory."
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
         return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."
     if _CAR_PRICE.search(text) and not called_this_turn & {"get_car_info", "search_faq"}:
