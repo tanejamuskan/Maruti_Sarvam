@@ -101,7 +101,8 @@ _ROLE_PLAY = re.compile(r"pretend|role ?play|act as|game", re.I)
 _EARLIEST = re.compile(r"earliest|as soon as possible|\basap\b|first available|jaldi|sabse pehle|जल्दी|सबसे पहले", re.I)
 _FAQ_TOPIC = re.compile(
     r"free service|warrant|insurance|financ|loan|\bemi\b|document|roadside|true value|exchange|subscri|charg(?:e|ing)|"
-    r"how often",
+    r"how often|service (?:is )?due|when .*service|service kab|सर्विस कब|সার্ভিস কবে|சர்வீஸ் எப்போது|సర్వీస్ ఎప్పుడు|"
+    r"ಸರ್ವೀಸ್ ಯಾವಾಗ|സർവീസ് എപ്പോൾ|सर्व्हिस कधी",
     re.I,
 )
 _QUESTION = re.compile(r"\?|^\s*(?:how|what|when|which|is|are|do|does|can|will|kitn|kab|kya|kaun)\b", re.I)
@@ -164,8 +165,8 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         )
     if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
         return (
-            " For the earliest slot, call check_availability now, with no date unless the caller named a day, at the "
-            "outlet they chose or else the first one listed."
+            " The caller wants the earliest slot, so don't ask their area: call check_availability now, with no date "
+            "unless they named a day, at the outlet they chose or else the first one listed."
         )
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
         return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."
@@ -310,9 +311,10 @@ class MarutiAssistant(Agent):
 
         Args:
             model_name: Model name in English, e.g. "Brezza", "Grand Vitara", "WagonR".
-            budget_lakh: Caller's budget in lakh rupees, e.g. 10 for "under 10 lakh".
+            budget_lakh: The figure the caller gave, in lakh rupees, e.g. 10 for "under 10 lakh". Leave it out if
+                they gave none, and with model_name.
             fuel: "Petrol", "CNG", "Strong Hybrid" or "Electric", if the caller has a preference.
-            seats: How many people usually travel.
+            seats: How many people usually travel, if the caller said. Leave it out with model_name.
         """
         if not model_name:
             return _json(await self._call(self.desk.suggest_models, budget_lakh or None, fuel, seats or None))

@@ -228,6 +228,8 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     assert tool_hint(ctx_with(price, calls=("get_car_info",)), price) == ""
     faq = "How many free services do I get on a new car?"
     assert "search_faq" in tool_hint(ctx_with(faq), faq)
+    bengali = "আমার গাড়ির সার্ভিস কবে করাতে হবে? এটা এক বছর পুরনো।"
+    assert "search_faq" in tool_hint(ctx_with(bengali), bengali)
     assert tool_hint(ctx_with(faq, calls=("search_faq",)), faq) == ""
     asked = ChatContext.empty()
     asked.add_message(role="user", content="Book a Swift test drive tomorrow at 12 PM. I'm Asha, 9876543210.")
