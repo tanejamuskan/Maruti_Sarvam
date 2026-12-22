@@ -404,9 +404,10 @@ class MarutiAssistant(Agent):
         Args:
             model_name: Model name in English, e.g. "Brezza", "Grand Vitara", "WagonR".
             budget_lakh: The figure the caller gave, in lakh rupees, e.g. 10 for "under 10 lakh". Leave it out if
-                they gave none, and with model_name.
+                they gave none ("on a budget" is not a figure), and with model_name.
             fuel: "Petrol", "CNG", "Strong Hybrid" or "Electric", if the caller has a preference.
-            seats: How many people usually travel, if the caller said. Leave it out with model_name.
+            seats: How many people usually travel, if the caller gave a number ("a small family" is not one).
+                Leave it out with model_name.
         """
         if not model_name:
             return _json(await self._call(self.desk.suggest_models, budget_lakh or None, fuel, seats or None))
