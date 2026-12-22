@@ -1,0 +1,33 @@
+name: Cross-check dealer snapshot by PIN code
+
+on:
+  push:
+    branches: [cursor/check-blr-pins-a58d]
+    paths:
+      - "scripts/check_pins.py"
+      - "data_raw/blr_pins.json"
+      - ".github/workflows/check-pins.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - name: Query the dealer locator around every Bengaluru PIN code
+        run: python scripts/check_pins.py data_raw/blr_pins.json data_raw/blr_pin_check.json.gz
+        continue-on-error: true
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data_raw
+          git commit -m "Bengaluru PIN-by-PIN cross-check" || echo "nothing to commit"
+          git push
