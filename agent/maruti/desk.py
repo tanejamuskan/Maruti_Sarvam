@@ -172,17 +172,21 @@ class SupportDesk:
     def car_info(self, model_name: str) -> dict[str, Any]:
         m = kb.find_model(model_name)
         if not m:
-            names = ", ".join(f"{x['name']} ({x['body'].lower()})" for x in kb.catalog())
+            names = ", ".join(
+                f"{x['name']} ({x['body'].lower()}, {_lakh(x['price_lakh'][0])} to {_lakh(x['price_lakh'][1])} lakh)"
+                for x in kb.catalog()
+            )
             raise ValidationError(
                 f"'{model_name}' is not in the current Maruti Suzuki range. Say so plainly, and suggest the current "
-                f"model with the same body type, if any. Current models: {names}."
+                f"model with the same body type, if any, with its indicative ex-showroom price from this list. "
+                f"Current models: {names}."
             )
         return {
             **_model_summary(m),
             "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't listed "
             "here isn't confirmed for this model: say so, without guessing, and that the showroom confirms variant "
-            "features. Never name these fields. Say only the facts the caller asked about, in at most 30 words, "
-            "with units in words (km per litre, not kmpl).",
+            "features. Never name these fields. Say only the facts the caller asked about, in at most 30 words for "
+            "the whole reply even when comparing two models, with units in words (km per litre, not kmpl).",
         }
 
     def suggest_models(
@@ -742,8 +746,11 @@ class SupportDesk:
         hits = kb.search_faq(question)
         if not hits:
             return {"found": False, "message": "Not in the knowledge base. Do not guess; offer a human advisor."}
+        # Weak matches only pad the answer with unrelated facts.
+        hits = [h for h in hits if h.score >= hits[0].score / 2]
         return {
             "found": True,
             "results": [{"id": h.item["id"], "question": h.item["question"], "answer": h.item["answer"]} for h in hits],
-            "message": "Answer only what was asked, from these answers, in at most 30 words.",
+            "message": "Answer only what was asked, usually with the first sentence of the best answer, in at most 30 "
+            "words.",
         }

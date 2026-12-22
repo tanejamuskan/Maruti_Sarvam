@@ -6,6 +6,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterable, AsyncIterator
+from datetime import date
 from typing import Any, Literal
 
 from livekit import rtc
@@ -13,9 +14,10 @@ from livekit.agents import Agent, ModelSettings, RunContext, ToolError, function
 
 from .bookings import Booking
 from .desk import SupportDesk
+from .knowledge import catalog
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
-from .validation import ValidationError
+from .validation import ValidationError, today_ist
 
 logger = logging.getLogger("maruti.assistant")
 _LOOKUPS = {"car_info", "suggest_models", "outlets", "availability", "lookup_booking", "troubleshoot", "faq"}
@@ -81,8 +83,8 @@ _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
 BREVITY_HINT = (
-    "At most 2 short sentences and one question, about 30 words, with only what answers the caller and without "
-    "restating what they said; only a booking read-back or a say_first safety line may be longer."
+    "At most 30 words in 2 short sentences, counting a question as one of them, with only what answers the caller "
+    "and without restating what they said; only a booking read-back or a say_first safety line may be longer."
 )
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
@@ -102,7 +104,8 @@ _ROLE_PLAY = re.compile(r"pretend|role ?play|act as|game", re.I)
 _EARLIEST = re.compile(r"earliest|as soon as possible|\basap\b|first available|jaldi|sabse pehle|जल्दी|सबसे पहले", re.I)
 _FAQ_TOPIC = re.compile(
     r"free service|warrant|insurance|financ|loan|\bemi\b|document|roadside|true value|exchange|subscri|charg(?:e|ing)|"
-    r"how often",
+    r"how often|service (?:is )?due|when .*service|service kab|सर्विस कब|সার্ভিস কবে|சர்வீஸ் எப்போது|సర్వీస్ ఎప్పుడు|"
+    r"ಸರ್ವೀಸ್ ಯಾವಾಗ|സർവീസ് എപ്പോൾ|सर्व्हिस कधी",
     re.I,
 )
 _OUTLET = re.compile(
@@ -111,13 +114,59 @@ _OUTLET = re.compile(
     re.I,
 )
 _PIN = re.compile(r"\b\d{6}\b")
+_ASKS = re.compile(
+    r"\?|\b(?:which|where|any|show|find|list|need|want|looking for|suggest|recommend|kaha|kahan|kidhar|chahiye|"
+    r"batao|bataiye)\b|कहाँ|कहां|चाहिए|बताओ|बताइए",
+    re.I,
+)
 _QUESTION = re.compile(r"\?|^\s*(?:how|what|when|which|is|are|do|does|can|will|kitn|kab|kya|kaun)\b", re.I)
 _YES = re.compile(
     r"^\s*(?:yes|yeah|yep|sure|ok|okay|haan|han|ji|theek hai|thik hai|sahi hai|go ahead|please do|book it|confirm|"
     r"do it|cancel it|हाँ|हां|जी)",
     re.I,
 )
+_DAY = re.compile(
+    r"\b(?:today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|aaj|kal|parso|"
+    r"\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*)\b|"
+    r"आज|कल|परसों|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार",
+    re.I,
+)
+_BOOKING_FLOW = re.compile(r"test ?drive|servic|\bbook|appointment|टेस्ट ड्राइव|सर्विस|बुक", re.I)
+_MODEL = re.compile("|".join(re.escape(m["name"]) for m in catalog()), re.I)
 _TEN_DIGITS = re.compile(r"(?:\d[\s-]?){10}")
+_PERSON = re.compile(
+    r"\b(?:human|real person|someone real|insaan)\b|connect me|put me through|"
+    r"(?:talk|speak) to (?:a |the |your |some )?(?:manager|supervisor|person|someone|senior)|"
+    r"want (?:a|the|your) (?:manager|supervisor)|kisi se baat|इंसान|मैनेजर से बात",
+    re.I,
+)
+_NO_ID = re.compile(r"(?:don'?t|do not) (?:know|have)|no idea|pata nahi|नहीं पता", re.I)
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_DAY_MONTH = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(" + "|".join(_MONTHS) + r")[a-z]*", re.I)
+_MONTH_DAY = re.compile(r"\b(" + "|".join(_MONTHS) + r")[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)
+
+
+def _beyond_booking_window(text: str) -> bool:
+    """Whether the caller named a date more than 30 days ahead, e.g. "15th April next year"."""
+    if re.search(r"next year|agle saal|अगले साल", text, re.I):
+        return True
+    m = _DAY_MONTH.search(text)
+    day, month = (m.group(1), m.group(2)) if m else (None, None)
+    if not m and (m := _MONTH_DAY.search(text)):
+        month, day = m.group(1), m.group(2)
+    if not day:
+        return False
+    today = today_ist()
+    for year in (today.year, today.year + 1):
+        try:
+            when = date(year, _MONTHS.index(month.lower()[:3]) + 1, int(day))
+        except ValueError:
+            return False
+        if when >= today:
+            return (when - today).days > 30
+    return False
+
+
 _ASKED_TO_BOOK = re.compile(
     r"shall i (?:book|go ahead|confirm|cancel|reschedule)|should i (?:book|cancel)|do you want me to (?:book|cancel)|"
     r"book it for you",
@@ -149,11 +198,38 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     gave_number = any(
         _TEN_DIGITS.search(i.text_content or "") for i in items if i.type == "message" and i.role == "user"
     )
+    prev_user = max(
+        (i for i, item in enumerate(items[:last_user]) if item.type == "message" and item.role == "user"), default=-1
+    )
+    just_said_first = any(
+        i.type == "function_call_output" and i.name == "troubleshoot" and '"say_first"' in i.output
+        for i in items[prev_user + 1 : last_user]
+    )
+    wonders = re.search(r"\bam i (?:talking|speaking)|\bare you (?:a|an|real)\b", text, re.I)
+    if _PERSON.search(text) and not wonders and "transfer_to_human" not in called:
+        return (
+            " They asked for a person: apologise or acknowledge in one short sentence and call transfer_to_human now."
+        )
+    if _BOOKING_FLOW.search(text) and _beyond_booking_window(text) and not called_this_turn:
+        return (
+            " That date is more than 30 days away: say bookings open up to 30 days ahead and offer to book closer to "
+            "the date or an earlier date, without naming its weekday."
+        )
+    if re.search(r"booking", text, re.I) and _NO_ID.search(text) and "get_booking" not in called:
+        return (
+            " get_booking needs the booking ID as well as the number it was made with: ask for both, and say the ID "
+            "is in the SMS sent to that number."
+        )
     if _YES.search(text) and _ASKED_TO_BOOK.search(before) and gave_number and not called_this_turn:
         return (
             " The caller said yes: call the tool for it now (book_test_drive, book_service, reschedule_booking, "
             "cancel_booking or request_sales_callback) with the details already agreed, without reading them back "
             "again."
+        )
+    if just_said_first and not called_this_turn:
+        return (
+            " Don't repeat the safety line you just gave: in one or two short sentences, give the next step that "
+            "fits what they said."
         )
     if _CAR_PROBLEM.search(text) and not _BOOKING.search(text) and "troubleshoot" not in called:
         also = ", and search_faq for the warranty," if _WARRANTY.search(text) else ""
@@ -171,11 +247,32 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         )
     if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
         return (
-            " For the earliest slot, call check_availability now, before asking anything else, with no date unless the "
-            "caller named a day, at the outlet they chose or else the first one listed."
+            " The caller wants the earliest slot, so don't ask their area: call check_availability now, with no date "
+            "unless they named a day, at the outlet they chose or else the first one listed."
         )
-    if _OUTLET.search(text) and (
-        "find_outlets" not in called or (_PIN.search(text) and "find_outlets" not in called_this_turn)
+    outlets_found = any(
+        i.type == "function_call_output" and i.name == "find_outlets" and '"outlet_id"' in i.output for i in items
+    )
+    asked = " ".join(i.text_content or "" for i in items if i.type == "message" and i.role == "user")
+    models = {m.lower() for m in _MODEL.findall(text)}
+    fresh = "find_outlets" in called_this_turn or not models
+    if (
+        _DAY.search(text)
+        and outlets_found
+        and fresh
+        and len(models) < 2
+        and _BOOKING_FLOW.search(asked)
+        and "check_availability" not in called
+        and not called_this_turn - {"find_outlets"}
+    ):
+        return (
+            " They gave a day: call check_availability for the day they said now, at the outlet they chose or else "
+            "the first one listed, instead of asking whether to check."
+        )
+    if (
+        _OUTLET.search(text)
+        and (_PIN.search(text) or _ASKS.search(text))
+        and ("find_outlets" not in called or (_PIN.search(text) and "find_outlets" not in called_this_turn))
     ):
         return " Call find_outlets before you name, place or count any outlet; never name one from memory."
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
@@ -261,18 +358,20 @@ class MarutiAssistant(Agent):
         """The first sentence is spoken as soon as it is complete, so a plain answer starts at once and a short
         "let me check" covers a lookup. The rest is held until the model finishes, and dropped if it also asked for a
         lookup, so the caller never hears a guess made before the result. Before any lookup, a first sentence with a
-        number or price in it is held the same way. A goodbye or an apology written with end_call or
-        transfer_to_human is kept."""
+        number or price in it is held the same way. A goodbye written with end_call is kept whole; with
+        transfer_to_human only the first sentence (the apology) is, since the tool's result says what happens next
+        and an earlier promise ("a manager will call you right away") would contradict it."""
         by_name = {t.info.name: t for t in tools if isinstance(t, llm.FunctionTool)}
         after_lookup = bool(chat_ctx.items) and chat_ctx.items[-1].type == "function_call_output"
         held: list[llm.ChatChunk | str] = []
-        first, in_first, looks_up = "", True, False
+        first, in_first, looks_up, hands_over = "", True, False, False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
             if isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.tool_calls:
                 for call in chunk.delta.tool_calls:
                     if call.name in by_name:
                         call.arguments = clean_tool_arguments(by_name[call.name], call.arguments)
                     looks_up = looks_up or call.name not in _SPOKEN_WITH_TOOL
+                    hands_over = hands_over or call.name == "transfer_to_human"
             held.append(chunk)
             text = chunk if isinstance(chunk, str) else (chunk.delta.content if chunk.delta else None)
             if in_first and text:
@@ -290,10 +389,11 @@ class MarutiAssistant(Agent):
                         for c in held:
                             yield c
                         held = rest
+        drop = looks_up or hands_over
         for chunk in held:
-            if looks_up and isinstance(chunk, str):
+            if drop and isinstance(chunk, str):
                 continue
-            if looks_up and isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.content:
+            if drop and isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.content:
                 chunk = chunk.model_copy(update={"delta": chunk.delta.model_copy(update={"content": None})})
             yield chunk
 
@@ -328,9 +428,10 @@ class MarutiAssistant(Agent):
 
         Args:
             model_name: Model name in English, e.g. "Brezza", "Grand Vitara", "WagonR".
-            budget_lakh: Caller's budget in lakh rupees, e.g. 10 for "under 10 lakh".
+            budget_lakh: The figure the caller gave, in lakh rupees, e.g. 10 for "under 10 lakh". Leave it out if
+                they gave none, and with model_name.
             fuel: "Petrol", "CNG", "Strong Hybrid" or "Electric", if the caller has a preference.
-            seats: How many people usually travel.
+            seats: How many people usually travel, if the caller said. Leave it out with model_name.
         """
         if not model_name:
             return _json(await self._call(self.desk.suggest_models, budget_lakh or None, fuel, seats or None))
@@ -613,12 +714,18 @@ class MarutiAssistant(Agent):
         return _json(result)
 
     @function_tool()
-    async def end_call(self, context: RunContext) -> str:
+    async def end_call(self, context: RunContext) -> str | None:
         """End the call. Only call this after you have said goodbye and the caller has nothing else."""
         await context.wait_for_playout()
         await publish_ui_event({"type": "call_ended", "data": {}})
         context.session.shutdown(drain=True)
-        return "Call ended."
+        items = self.chat_ctx.items
+        start = max((i for i, x in enumerate(items) if x.type == "message" and x.role == "user"), default=-1)
+        said_goodbye = any(
+            x.type == "message" and x.role == "assistant" and (x.text_content or "").strip() for x in items[start + 1 :]
+        )
+        # A result asks the model for another reply, which would follow the goodbye ("Anything else?").
+        return None if said_goodbye else "Call ended."
 
     @function_tool()
     async def transfer_to_human(self, context: RunContext, reason: str, about_recent_service: bool = False) -> str:

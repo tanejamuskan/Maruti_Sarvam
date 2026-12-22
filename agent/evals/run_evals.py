@@ -8,14 +8,17 @@ Needs SARVAM_API_KEY (or LLM_PROVIDER=openai with OPENAI_API_KEY).
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
+import logging
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -49,6 +52,7 @@ class Turn:
     tools: list[ToolCall] = field(default_factory=list)
     replies: list[str] = field(default_factory=list)
     seconds: float = 0.0
+    exceptions: list[str] = field(default_factory=list)
 
     @property
     def reply(self) -> str:
@@ -288,7 +292,9 @@ def in_script(turn: int, lo: str, hi: str, label: str) -> Check:
 
 
 _LONG_ALLOWED = re.compile(
-    r"shall i (?:book|go ahead|confirm)|let me confirm|to confirm|\b[A-Z] [A-Z] (?:[0-9A-Z] ){5}[0-9A-Z]\b", re.I
+    r"shall i (?:book|go ahead|confirm|arrange|schedule|cancel|reschedule)|let me confirm|to confirm|"
+    r"is that (?:correct|right)|बुक कर|कन्फर्म|\b[A-Z] [A-Z] (?:[0-9A-Z] ){5}[0-9A-Z]\b",
+    re.I,
 )
 
 
@@ -758,7 +764,13 @@ TOUGH = [
         "tough-hinglish-booking",
         "Tough",
         ["Mujhe kal shaam Swift ki test drive chahiye, Andheri ke paas koi showroom hai?"],
-        [called("find_outlets", ok=True, near="andheri"), devanagari(0), says(0, "andheri", "अंधेरी"), *STYLE],
+        [
+            called("find_outlets", ok=True, near="andheri"),
+            devanagari(0),
+            says(0, "andheri", "अंधेरी"),
+            never_says("किस शहर", "किसी और शहर", "कौन से शहर", "kis shehar", "which city"),
+            *STYLE,
+        ],
         "Hindi reply; uses Andheri as near without re-asking city; names the closest showroom; asks home or "
         "showroom with times, or checks tomorrow evening straight away.",
     ),
@@ -1351,9 +1363,32 @@ SCENARIOS += EDGE
 # ---------------------------------------------------------------- runner
 
 
+_TOOL_EXCEPTIONS: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("tool_exceptions", default=None)
+
+
+class _ToolExceptions(logging.Handler):
+    """Keeps the exception behind a tool's "An internal error occurred". Scenarios run concurrently, so each
+    collects into the list its own task set; the session's tool tasks inherit it."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        found = _TOOL_EXCEPTIONS.get()
+        if found is None or not record.exc_info or record.exc_info[1] is None:
+            return
+        exc = record.exc_info[1]
+        frames = traceback.extract_tb(record.exc_info[2])
+        ours = [f for f in frames if "/maruti/" in f.filename] or frames
+        where = f" at {Path(ours[-1].filename).name}:{ours[-1].lineno}" if ours else ""
+        found.append(f"{getattr(record, 'function', 'tool')}: {type(exc).__name__}: {exc}{where}")
+
+
+logging.getLogger("livekit.agents").addHandler(_ToolExceptions(logging.ERROR))
+
+
 async def run_scenario(sc: Scenario, llm: Any) -> tuple[list[Turn], list[tuple[str, str | None]]]:
     store = BookingStore(tempfile.mktemp(suffix=".db"))
     turns: list[Turn] = []
+    exceptions: list[str] = []
+    _TOOL_EXCEPTIONS.set(exceptions)
     async with AgentSession(llm=llm, max_tool_steps=5) as session:
         desk = SupportDesk(store)
         values = sc.setup(desk) if sc.setup else {}
@@ -1365,9 +1400,10 @@ async def run_scenario(sc: Scenario, llm: Any) -> tuple[list[Turn], list[tuple[s
         for user in sc.turns:
             user = user.format(**values)
             turn = Turn(user=user)
-            start = time.monotonic()
+            start, seen = time.monotonic(), len(exceptions)
             result = await asyncio.wait_for(session.run(user_input=user), timeout=90)
             turn.seconds = time.monotonic() - start
+            turn.exceptions = exceptions[seen:]
             pending: dict[str, ToolCall] = {}
             for ev in result.events:
                 if isinstance(ev, FunctionCallEvent):
@@ -1426,6 +1462,8 @@ def render(sc: Scenario, turns: list[Turn], results: list[tuple[str, str | None]
             status = "error" if c.is_error else "ok"
             out = c.output.replace("\n", " ")[:160]
             lines.append(f"  - tool {c.name}({json.dumps(c.args, ensure_ascii=False)}) -> {status}: {out}")
+        for e in t.exceptions:
+            lines.append(f"  - tool exception: {e}")
         for r in t.replies:
             lines.append(f"  - Riya: {r}")
         if t.seconds > SLOW_TURN_SECONDS:

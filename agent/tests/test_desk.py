@@ -179,6 +179,11 @@ def test_faq_no_answer(desk):
     assert desk.faq("who won the cricket world cup")["found"] is False
 
 
+def test_faq_leaves_out_weak_matches(desk):
+    r = desk.faq("How many free services are included with a new car and what is the service schedule?")
+    assert [x["id"] for x in r["results"]] == ["service-free", "service-interval"]
+
+
 def test_reschedule_booking(desk):
     date = next_weekday()
     slots = desk.availability(HYD_W1, date, "service")["available_slots"]

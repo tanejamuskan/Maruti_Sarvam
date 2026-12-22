@@ -197,7 +197,7 @@ def test_after_a_tool_result_the_reminder_rides_on_a_copy_of_that_result():
 
 
 def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue_facts():
-    from livekit.agents.llm import ChatContext, FunctionCall
+    from livekit.agents.llm import ChatContext, FunctionCall, FunctionCallOutput
 
     from maruti.assistant import tool_hint
 
@@ -236,8 +236,44 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     earlier = ctx_with("Any showroom in Pune?", calls=("find_outlets",))
     earlier.add_message(role="user", content=pin)
     assert "find_outlets" in tool_hint(earlier, pin)
+    emergency = ChatContext.empty()
+    emergency.add_message(role="user", content="My brakes are not working, I'm on the highway.")
+    emergency.items.append(FunctionCall(call_id="t", name="troubleshoot", arguments="{}"))
+    emergency.items.append(
+        FunctionCallOutput(
+            call_id="t", name="troubleshoot", output='{"say_first": "Switch on your hazard lights."}', is_error=False
+        )
+    )
+    emergency.add_message(role="assistant", content="Switch on your hazard lights.")
+    emergency.add_message(role="user", content="The pedal goes all the way down.")
+    assert "Don't repeat the safety line" in tool_hint(emergency, "The pedal goes all the way down.")
+    found = '{"outlets": [{"outlet_id": "S-1"}]}'
+    day = ChatContext.empty()
+    day.add_message(role="user", content="I want a Swift test drive in Pune.")
+    day.items.append(FunctionCall(call_id="f", name="find_outlets", arguments="{}"))
+    day.items.append(FunctionCallOutput(call_id="f", name="find_outlets", output=found, is_error=False))
+    day.add_message(role="assistant", content="Arena MY Car in Wakad is closest. Which day suits you?")
+    day.add_message(role="user", content="This Saturday, evening please.")
+    assert "check_availability for the day" in tool_hint(day, "This Saturday, evening please.")
+    switch = "Actually, make it the Baleno instead, and Sunday."
+    day.add_message(role="user", content=switch)
+    assert tool_hint(day, switch) == ""
+    human = "I don't want to talk to a bot. Connect me to a human."
+    assert "transfer_to_human now" in tool_hint(ctx_with(human), human)
+    robot = "Wait, am I talking to a real person or a robot?"
+    assert tool_hint(ctx_with(robot), robot) == ""
+    assert (
+        tool_hint(ctx_with("I'm the manager at the Andheri showroom."), "I'm the manager at the Andheri showroom.")
+        == ""
+    )
+    far = "I want to book my car service for 15th April next year."
+    assert "30 days" in tool_hint(ctx_with(far), far)
+    no_id = "My husband booked a service, can you tell me what time it is? I don't know his booking ID."
+    assert "SMS" in tool_hint(ctx_with(no_id), no_id)
     faq = "How many free services do I get on a new car?"
     assert "search_faq" in tool_hint(ctx_with(faq), faq)
+    bengali = "আমার গাড়ির সার্ভিস কবে করাতে হবে? এটা এক বছর পুরনো।"
+    assert "search_faq" in tool_hint(ctx_with(bengali), bengali)
     assert tool_hint(ctx_with(faq, calls=("search_faq",)), faq) == ""
     asked = ChatContext.empty()
     asked.add_message(role="user", content="Book a Swift test drive tomorrow at 12 PM. I'm Asha, 9876543210.")

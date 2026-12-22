@@ -227,8 +227,7 @@
       "severity": "medium",
       "symptoms": ["warning light", "dashboard light", "red light on dashboard", "oil light", "airbag light", "ABS light", "battery light"],
       "steps": [
-        "Red lights such as oil pressure, battery charging, brake or temperature mean stop safely and switch off the engine as soon as possible.",
-        "Yellow or amber lights such as check engine, ABS or tyre pressure mean the car can be driven carefully but needs a check soon.",
+        "A red light, such as oil pressure, battery charging, brake or temperature, means stop safely and switch off the engine as soon as possible; a yellow or amber one, such as check engine, ABS or tyre pressure, means the car can be driven carefully but needs a check soon.",
         "Green or blue lights are informational, like headlamp or cruise control indicators.",
         "Your owner's manual has a full list of symbols."
       ],
