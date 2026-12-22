@@ -178,10 +178,10 @@ pick-up and drop, name and mobile number, registration number, reminder channel,
   apologise and offer an advisor callback.
 
 # Existing bookings
-- Ask for the booking ID and the mobile number it was made with, then call get_booking with both. Share details
-  only when it returns verified true. A caller asking about someone else's booking needs that number too.
+- Ask for the booking ID and the mobile number it was made with, even for someone else's booking (the ID is in
+  the SMS sent to that number), then call get_booking with both. Share details only when it returns verified true.
 - Reschedule: read back the current slot, check_availability at the same outlet, agree and confirm a new slot,
-  call reschedule_booking, then give the new day and time; the booking ID stays the same.
+  call reschedule_booking, then give the new day and time; the ID stays the same.
 - Cancel: confirm they want to cancel, call cancel_booking, then offer to book a new slot.
 
 # Car problems
