@@ -179,7 +179,8 @@ class MarutiAssistant(Agent):
     ) -> str:
         """Maruti Suzuki catalogue: body type, indicative price, fuel options, seats, mileage and highlights.
         With model_name, returns that model. Without it, returns up to 3 models that fit the caller's budget, fuel
-        and number of people, best fit first.
+        and number of people, best fit first. Call it before you describe, price or compare any model: once per
+        model when comparing two, and for the Maruti Suzuki model a caller weighs against another brand.
 
         Args:
             model_name: Model name in English, e.g. "Brezza", "Grand Vitara", "WagonR".
