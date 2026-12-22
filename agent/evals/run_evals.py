@@ -229,7 +229,7 @@ def mirrors_language() -> Check:
                 continue
             if lang == "en" and any("\u0900" <= ch <= "\u0dff" for ch in x.reply):
                 return f"turn {i + 1} answered an English caller in an Indian script"
-            if lang in ("hi", "deva") and script_share(x.reply, *_SCRIPT_RANGES["deva"]) <= 0.3:
+            if lang in ("hi", "deva", "mr") and script_share(x.reply, *_SCRIPT_RANGES["deva"]) <= 0.3:
                 return f"turn {i + 1} should be in Devanagari"
             if lang in _SCRIPT_RANGES and lang != "deva" and script_share(x.reply, *_SCRIPT_RANGES[lang]) <= 0.3:
                 return f"turn {i + 1} should be in the caller's script"

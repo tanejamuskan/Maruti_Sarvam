@@ -123,6 +123,7 @@ def test_spoken_date_and_time():
         ("Brezza CNG ki mileage kitni hai?", "hi"),
         ("Mujhe kal shaam Swift ki test drive chahiye, Andheri ke paas koi showroom hai?", "hi"),
         ("मुझे स्विफ्ट की टेस्ट ड्राइव बुक करनी है।", "deva"),
+        ("मला पुण्यात Baleno ची test drive बुक करायची आहे.", "mr"),
         ("நான் தமிழில் பேசலாமா?", "taml"),
         ("Okay fine, I want to service my Alto in Lucknow.", "en"),
         ("Can you speak in English please?", "en"),
@@ -143,6 +144,7 @@ def test_caller_language(text, expected):
 def test_reply_language_hint():
     assert "Devanagari" in reply_language_hint("hi")
     assert "चाहेंगी" in reply_language_hint("hi") and "चाहेंगी" in reply_language_hint("deva")
+    assert "Marathi" in reply_language_hint("mr") and "not in Hindi" in reply_language_hint("mr")
     assert "Hindi" not in reply_language_hint("deva")
     assert "Tamil" in reply_language_hint("taml")
     assert "not in Hindi" in reply_language_hint("latin-indic")

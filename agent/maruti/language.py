@@ -58,6 +58,12 @@ _ENGLISH_MARKERS = {
     "which", "where", "why", "who", "from", "at", "on", "in", "an", "be", "will", "just", "get", "all", "about",
     "me", "am", "was", "any", "should", "could", "tell", "give", "help", "car", "its", "it's", "i'm", "i'd",
 }  # fmt: skip
+# Marathi words that Hindi doesn't use, to tell the two apart in Devanagari.
+_MARATHI = {
+    "आहे", "आहेत", "मला", "मी", "तुम्ही", "माझी", "माझा", "माझे", "माझ्या", "पाहिजे", "करायची", "करायचा", "करायचे",
+    "ची", "चा", "चे",
+}  # fmt: skip
+_HINDI = {"है", "हैं", "मुझे", "मैं", "नहीं", "क्या", "का", "की", "के"}
 # Tamil, Telugu, Kannada, Malayalam and Marathi as callers type them in Latin letters ("Tanglish").
 _ROMAN_OTHER = {
     "enakku", "venum", "venam", "pakkathula", "irukku", "irukka", "sollunga", "eppadi", "ungalukku", "romba",
@@ -67,8 +73,8 @@ _ROMAN_OTHER = {
 
 def caller_language(text: str) -> str | None:
     """Language of one caller message: "en", "hi" (Hindi or Hinglish in Latin letters), "latin-indic" (another
-    Indian language in Latin letters), an Indic script name such as "deva" or "taml", or None when the message is
-    too short to tell (a name, a number, "ok")."""
+    Indian language in Latin letters), "mr" (Marathi), an Indic script name such as "deva" or "taml", or None when
+    the message is too short to tell (a name, a number, "ok")."""
     counts: dict[str, int] = {}
     for ch in text:
         s = _script_of(ch)
@@ -76,7 +82,12 @@ def caller_language(text: str) -> str | None:
             counts[s] = counts.get(s, 0) + 1
     indic = {k: v for k, v in counts.items() if k != "latn"}
     if indic:
-        return max(indic, key=lambda k: indic[k])
+        script = max(indic, key=lambda k: indic[k])
+        if script == "deva":
+            deva_words = set(re.findall(r"[\u0900-\u0963\u0966-\u097F]+", text))
+            if deva_words & _MARATHI and not deva_words & _HINDI:
+                return "mr"
+        return script
     words = [w.lower() for w in re.findall(r"[A-Za-z]+(?:'[a-z]+)?", text)]
     hindi = len({w for w in words if w in _ROMAN_HINDI})
     english = len({w for w in words if w in _ENGLISH_MARKERS})
@@ -96,6 +107,8 @@ def reply_language_hint(language: str | None) -> str:
     neutral = "For the caller, use forms that don't assume a gender (चाहेंगे, not चाहेंगी or चाहती हैं)"
     if language == "hi":
         return f"Reply in Hindi written in Devanagari script; {car_words}. {neutral}. Don't mention the language."
+    if language == "mr":
+        return f"Reply in Marathi, in Devanagari script, not in Hindi; {car_words}. Don't mention the language."
     if language == "deva":
         return (
             f"Reply in the caller's language in Devanagari script; {car_words}. {neutral}. Don't mention the language."
