@@ -101,6 +101,7 @@ async def test_the_llm_hears_hours_and_phones_only_when_asked_but_the_card_keeps
     asked = json.loads(await agent.find_outlets(None, "Pune", "buy"))
     assert asked["hours"] and all(o["phone"] for o in asked["outlets"])
     assert len(asked["outlets"]) == 1 and len(cards[-1]["data"]["outlets"]) > 1
+    assert "outlets_in_city" not in asked and "outlets_in_city" not in two
 
 
 def test_a_find_outlets_call_without_a_model_gets_the_channel_the_caller_named():

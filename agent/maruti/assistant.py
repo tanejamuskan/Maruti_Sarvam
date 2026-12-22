@@ -50,7 +50,7 @@ def _for_llm(result: dict[str, Any], asked: str) -> dict[str, Any]:
     """The outlet list as the LLM hears it. Hours and phone numbers come only when the caller asked for them (it
     reads out whatever it is given), never a "sells" line, since every showroom name starts with Arena or Nexa,
     and one example for a city whose closest outlet isn't known yet. The web card gets the full result."""
-    drop = {"sells"} | ({"hours"} if not _ASKS_HOURS.search(asked) else set())
+    drop = {"sells", "outlets_in_city"} | ({"hours"} if not _ASKS_HOURS.search(asked) else set())
     drop |= {"phone"} if not _ASKS_PHONE.search(asked) else set()
 
     def strip(outlets: list[dict[str, Any]]) -> list[dict[str, Any]]:
