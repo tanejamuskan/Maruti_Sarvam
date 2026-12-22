@@ -1,0 +1,23 @@
+{
+  "_note": "Indicative sample data for a demo. Prices are approximate ex-showroom ranges in INR lakh and must not be quoted as official.",
+  "models": [
+    {"name": "Alto K10", "channel": "Arena", "body": "Hatchback", "fuels": ["Petrol", "CNG"], "price_lakh": [4.0, 6.0], "seats": 5, "mileage": "24-25 km/l petrol, ~34 km/kg CNG", "highlights": "India's most affordable Maruti, easy city driving, 1.0L K-series engine"},
+    {"name": "S-Presso", "channel": "Arena", "body": "Micro SUV", "fuels": ["Petrol", "CNG"], "price_lakh": [4.3, 6.2], "seats": 5, "mileage": "24-25 km/l petrol, ~33 km/kg CNG", "highlights": "High ground clearance, SUV-like stance at hatchback price"},
+    {"name": "Celerio", "channel": "Arena", "body": "Hatchback", "fuels": ["Petrol", "CNG"], "price_lakh": [5.0, 7.0], "seats": 5, "mileage": "25-26 km/l petrol, ~34 km/kg CNG", "highlights": "Among the most fuel-efficient petrol cars in India, AGS automatic option"},
+    {"name": "WagonR", "channel": "Arena", "body": "Tall-boy hatchback", "fuels": ["Petrol", "CNG"], "price_lakh": [5.6, 7.5], "seats": 5, "mileage": "24-25 km/l petrol, ~34 km/kg CNG", "highlights": "Spacious cabin, great headroom, 1.0L and 1.2L engines"},
+    {"name": "Swift", "channel": "Arena", "body": "Hatchback", "fuels": ["Petrol", "CNG"], "price_lakh": [6.5, 9.7], "seats": 5, "mileage": "24-26 km/l petrol, ~32 km/kg CNG", "highlights": "Sporty hatchback with new Z-series 3-cylinder engine, 6 airbags standard"},
+    {"name": "Dzire", "channel": "Arena", "body": "Compact sedan", "fuels": ["Petrol", "CNG"], "price_lakh": [6.8, 10.2], "seats": 5, "mileage": "24-26 km/l petrol, ~34 km/kg CNG", "highlights": "5-star Global NCAP safety rating, sunroof, India's favourite sedan"},
+    {"name": "Brezza", "channel": "Arena", "body": "Compact SUV", "fuels": ["Petrol", "CNG"], "price_lakh": [8.7, 14.2], "seats": 5, "mileage": "17-20 km/l petrol, ~25 km/kg CNG", "highlights": "Electric sunroof, head-up display, 360 camera"},
+    {"name": "Ertiga", "channel": "Arena", "body": "MPV", "fuels": ["Petrol", "CNG"], "price_lakh": [9.0, 13.3], "seats": 7, "mileage": "20-21 km/l petrol, ~26 km/kg CNG", "highlights": "7-seater family MPV with smart hybrid"},
+    {"name": "Eeco", "channel": "Arena", "body": "Van", "fuels": ["Petrol", "CNG"], "price_lakh": [5.3, 6.8], "seats": 7, "mileage": "19-20 km/l petrol, ~27 km/kg CNG", "highlights": "Versatile van for family and business use"},
+    {"name": "Victoris", "channel": "Arena", "body": "Midsize SUV", "fuels": ["Petrol", "Strong Hybrid", "CNG"], "price_lakh": [10.5, 20.0], "seats": 5, "mileage": "up to ~28 km/l strong hybrid", "highlights": "Level 2 ADAS, underbody CNG tank, 5-star safety"},
+    {"name": "Ignis", "channel": "Nexa", "body": "Urban hatchback", "fuels": ["Petrol"], "price_lakh": [5.5, 8.2], "seats": 5, "mileage": "20-21 km/l", "highlights": "Quirky urban styling, compact and easy to park"},
+    {"name": "Baleno", "channel": "Nexa", "body": "Premium hatchback", "fuels": ["Petrol", "CNG"], "price_lakh": [6.7, 9.9], "seats": 5, "mileage": "22-23 km/l petrol, ~30 km/kg CNG", "highlights": "Head-up display, 360 camera, 9-inch touchscreen"},
+    {"name": "Fronx", "channel": "Nexa", "body": "Crossover", "fuels": ["Petrol", "Turbo Petrol", "CNG"], "price_lakh": [7.5, 13.0], "seats": 5, "mileage": "20-22 km/l petrol, ~28 km/kg CNG", "highlights": "Coupe-SUV styling, 1.0L turbo Boosterjet option"},
+    {"name": "Grand Vitara", "channel": "Nexa", "body": "Midsize SUV", "fuels": ["Petrol", "Strong Hybrid", "CNG"], "price_lakh": [11.0, 20.0], "seats": 5, "mileage": "up to ~27.9 km/l strong hybrid", "highlights": "Strong hybrid, AllGrip AWD, panoramic sunroof"},
+    {"name": "XL6", "channel": "Nexa", "body": "Premium MPV", "fuels": ["Petrol", "CNG"], "price_lakh": [11.8, 15.0], "seats": 6, "mileage": "20-21 km/l petrol", "highlights": "Captain seats in second row, premium 6-seater"},
+    {"name": "Jimny", "channel": "Nexa", "body": "Off-roader", "fuels": ["Petrol"], "price_lakh": [12.3, 14.5], "seats": 4, "mileage": "16-17 km/l", "highlights": "Legendary 4x4 with AllGrip Pro and low-range transfer case"},
+    {"name": "Invicto", "channel": "Nexa", "body": "Premium MPV", "fuels": ["Strong Hybrid"], "price_lakh": [25.0, 29.0], "seats": 7, "mileage": "~23 km/l strong hybrid", "highlights": "Flagship strong-hybrid MPV, ventilated seats, panoramic sunroof"},
+    {"name": "e Vitara", "channel": "Nexa", "body": "Electric SUV", "fuels": ["Electric"], "price_lakh": [17.0, 25.0], "seats": 5, "mileage": "claimed range up to ~500 km", "highlights": "Maruti's first electric SUV, built on a dedicated EV platform"}
+  ]
+}

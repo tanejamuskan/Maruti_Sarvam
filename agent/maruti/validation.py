@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
+
+MAX_DAYS_AHEAD = 30
+
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+_WORD_DIGITS = {
+    "zero": "0",
+    "oh": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "shunya": "0",
+    "ek": "1",
+    "do": "2",
+    "teen": "3",
+    "char": "4",
+    "chaar": "4",
+    "paanch": "5",
+    "panch": "5",
+    "chhe": "6",
+    "che": "6",
+    "saat": "7",
+    "aath": "8",
+    "nau": "9",
+}
+
+
+class ValidationError(ValueError):
+    pass
+
+
+def today_ist() -> date:
+    return datetime.now(IST).date()
+
+
+def normalize_phone(raw: str) -> str:
+    """Accept spoken/transcribed Indian mobile numbers ("98765 43210", "+91-98765-43210", "nine eight ...")."""
+    text = raw.translate(_DEVANAGARI_DIGITS).lower()
+    words = re.findall(r"[a-z]+|\d+", text)
+    expanded: list[str] = []
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w in ("double", "triple") and i + 1 < len(words):
+            nxt = _WORD_DIGITS.get(words[i + 1], words[i + 1] if words[i + 1].isdigit() else "")
+            if len(nxt) == 1:
+                expanded.append(nxt * (2 if w == "double" else 3))
+                i += 2
+                continue
+        expanded.append(_WORD_DIGITS.get(w, w if w.isdigit() else ""))
+        i += 1
+    digits = "".join(expanded)
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if not re.fullmatch(r"[6-9]\d{9}", digits):
+        raise ValidationError(
+            "That doesn't look like a valid 10-digit Indian mobile number. Please ask the customer to repeat it digit by digit."
+        )
+    return digits
+
+
+def mask_phone(phone: str) -> str:
+    return f"{phone[:2]}XXXXXX{phone[-2:]}"
+
+
+def parse_date(raw: str, *, allow_sunday: bool = True) -> date:
+    """Parse an ISO date (YYYY-MM-DD) or 'today'/'tomorrow', and check it is bookable."""
+    s = raw.strip().lower()
+    today = today_ist()
+    if s in ("today", "aaj"):
+        d = today
+    elif s in ("tomorrow", "kal"):
+        d = today + timedelta(days=1)
+    elif s in ("day after tomorrow", "parso", "parson"):
+        d = today + timedelta(days=2)
+    else:
+        try:
+            d = date.fromisoformat(s)
+        except ValueError as e:
+            raise ValidationError(f"Could not understand the date '{raw}'. Pass it as YYYY-MM-DD.") from e
+    if d < today:
+        raise ValidationError(f"{d.isoformat()} is in the past. Today is {today.isoformat()}. Ask for a future date.")
+    if d > today + timedelta(days=MAX_DAYS_AHEAD):
+        raise ValidationError(f"Bookings can only be made up to {MAX_DAYS_AHEAD} days ahead. Ask for an earlier date.")
+    if not allow_sunday and d.weekday() == 6:
+        raise ValidationError("Workshops are closed on Sundays. Ask the customer to pick another day.")
+    return d
+
+
+_REG_RE = re.compile(r"^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$")
+_BH_RE = re.compile(r"^\d{2}BH\d{4}[A-Z]{1,2}$")
+
+
+def normalize_registration(raw: str) -> str:
+    reg = re.sub(r"[^A-Z0-9]", "", raw.translate(_DEVANAGARI_DIGITS).upper())
+    if not (_REG_RE.fullmatch(reg) or _BH_RE.fullmatch(reg)):
+        raise ValidationError(
+            f"'{raw}' is not a valid Indian registration number (e.g. DL 3C AB 1234). Ask the customer to spell it out."
+        )
+    return reg
+
+
+def clean_name(raw: str) -> str:
+    name = re.sub(r"\s+", " ", raw).strip()
+    if len(name) < 2:
+        raise ValidationError("Please ask for the customer's name.")
+    return name.title() if name.isascii() else name

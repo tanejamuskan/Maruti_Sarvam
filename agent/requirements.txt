@@ -1,0 +1,3 @@
+livekit-agents[sarvam,openai,silero]==1.9.6
+livekit-plugins-noise-cancellation~=0.2
+python-dotenv>=1.0

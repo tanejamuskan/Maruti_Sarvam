@@ -1,2 +1,160 @@
-# Tata_Sarvam
-Voice Agent for Sarvam's assignment
+# Riya: a real-time, multilingual voice agent for Maruti Suzuki customer support
+
+Open the web app, tap the mic, and talk. Riya books **test drives** and **service appointments**, walks you
+through **troubleshooting**, and answers questions from a **FAQ knowledge base**, in English, Hindi, Hinglish, Tamil,
+Telugu, Kannada, Marathi, Bengali and more. She switches language mid-call when you do.
+
+> Prototype built on sample data for an interview assignment. Not an official Maruti Suzuki service.
+
+- **Live demo:** `<your Vercel URL>`
+- **Preview the in-call UI without a mic:** `<your Vercel URL>/?preview`
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Vercel["Web app (Next.js on Vercel)"]
+        UI[Voice UI in browser<br/>transcript + live cards]
+        API[/api/connection-details<br/>token + agent dispatch/]
+    end
+    subgraph LK["LiveKit Cloud (WebRTC SFU)"]
+        Room((Room))
+    end
+    subgraph Agent["Agent worker (Python, LiveKit Agents)"]
+        VAD[Silero VAD +<br/>turn detector]
+        STT[Sarvam Saaras<br/>streaming STT]
+        LLM[Sarvam-105B<br/>tool calling]
+        TTS[Sarvam Bulbul v3<br/>streaming TTS]
+        Tools[[Tools<br/>bookings · outlets · slots<br/>troubleshoot · FAQ search]]
+        KB[(FAQ, troubleshooting,<br/>catalog, outlets JSON)]
+        DB[(SQLite bookings<br/>+ optional webhook)]
+    end
+    UI -- "1. get token" --> API
+    UI <-- "mic audio / agent audio<br/>transcripts / UI events" --> Room
+    Room <--> VAD --> STT --> LLM --> TTS --> Room
+    LLM <--> Tools
+    Tools --> KB
+    Tools --> DB
+```
+
+**One turn of conversation**
+
+1. The browser streams mic audio over WebRTC to a LiveKit room. The agent worker is dispatched into the room
+   automatically (the token carries an agent dispatch with the caller's chosen greeting language).
+2. **Silero VAD** detects speech and the **LiveKit turn detector** decides when the caller has finished their thought,
+   so the agent does not cut people off mid-sentence. Callers can interrupt the agent at any time (barge-in).
+3. **Sarvam Saaras** (streaming, `language=auto`, `codemix` mode) transcribes Indian-language and code-mixed
+   speech, e.g. "मेरी Swift की service book करनी है".
+4. **Sarvam-105B** reasons over the conversation and calls tools: find outlets, check slots, book, look up the
+   FAQ, get troubleshooting guides. Tool inputs are validated in Python (phone numbers, dates, registration numbers,
+   slot capacity, Arena vs Nexa), and errors go back to the LLM so it can re-ask naturally.
+5. Before each reply is spoken, the agent detects the **script** of the text (Devanagari, Tamil, Latin, ...) and
+   switches **Sarvam Bulbul**'s language to match, so replies always sound native even when the caller switches
+   language.
+6. Structured events (booking confirmations, troubleshooting steps, FAQ answers, car info, latency) are pushed to
+   the browser over the LiveKit data channel and rendered as live cards beside the transcript.
+
+## Which model does what, and why
+
+| Stage | Model / tool | Why this choice |
+|---|---|---|
+| Speech-to-text | **Sarvam Saaras** (`saaras:v3-realtime`, streaming) | Built for Indian languages and code-mixing; auto language detection; streaming partials keep latency low. `saaras:v4` adds keyterm biasing for car names (set `SARVAM_STT_MODEL`). |
+| Reasoning and tool calling | **Sarvam-105B** (`sarvam-105b`) | Sarvam's flagship, natively multilingual LLM with OpenAI-style tool calling. Reasoning is turned off for voice to cut time-to-first-token. Swappable to any OpenAI-compatible model with `LLM_PROVIDER=openai`. |
+| Text-to-speech | **Sarvam Bulbul v3** (streaming WebSocket) | Natural Indian voices in 11 languages; the same speaker (`ritu`) across languages keeps one consistent "Riya" persona. |
+| Voice activity detection | **Silero VAD** | Small, fast, runs on the worker CPU. |
+| End-of-turn detection | **LiveKit turn detector** | Uses meaning, not just silence, to decide when the caller is done. Fewer interruptions on long phone numbers and addresses. |
+| Noise cancellation | **LiveKit BVC** (on LiveKit Cloud) | Cleaner audio from noisy places such as roads and showrooms. |
+| Transport | **LiveKit** (WebRTC) | Low-latency audio, barge-in, data channel for UI events, managed agent dispatch. |
+| Knowledge retrieval | **BM25** over a curated JSON KB | The KB is small (40 FAQs, 14 guides), so lexical search is instant, deterministic and testable. The LLM rewrites any-language questions into English queries. At production scale, swap in embeddings + a vector DB. |
+
+## What the agent can do
+
+| Scenario | How it works |
+|---|---|
+| **Test drive booking** | Model → city → the right **Arena/Nexa** showroom → live slot availability → name and mobile → read-back confirmation → booking ID (e.g. `TD-7F3A21`). Supports test drives at home. |
+| **Service booking** | Model, registration number (validated, incl. BH series), service type (free services, periodic maintenance, AC, alignment, body shop...), workshop, slot (closed Sundays), pick-up and drop, issue notes. |
+| **Troubleshooting** | 14 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
+| **FAQ** | 40 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
+| **Manage bookings** | Look up a booking, or cancel it after verifying the mobile number. |
+| **Human handoff** | Escalates when the caller is upset, asks for a person, or the request is out of scope. |
+
+Bookings are stored in SQLite, with masked phone numbers in anything sent to the browser. Set
+`BOOKINGS_WEBHOOK_URL` to mirror each booking to a Google Sheet, Zapier or a CRM.
+
+## Repository layout
+
+```
+agent/                    Python voice agent (LiveKit Agents)
+  agent.py                entrypoint: STT/LLM/TTS pipeline, turn handling, session wiring
+  maruti/assistant.py     Agent persona + tools exposed to the LLM, script-based TTS language switching
+  maruti/desk.py          business logic behind tools (pure Python, unit-tested)
+  maruti/knowledge.py     BM25 search, fuzzy model/city matching
+  maruti/bookings.py      slot availability + SQLite booking store
+  maruti/validation.py    phone / date / registration normalisation (handles spoken digits, Devanagari numerals)
+  maruti/prompts.py       system prompt + greetings in 7 languages
+  maruti/data/*.json      sample FAQ, troubleshooting guides, car catalog, outlets
+  tests/                  46 tests, incl. full conversations through AgentSession with a scripted LLM
+web/                      Next.js 15 web app (deploys to Vercel)
+  app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
+  components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
+```
+
+## Run it locally
+
+Prerequisites: Python 3.12, Node 22, and free accounts at [LiveKit Cloud](https://cloud.livekit.io) and
+[Sarvam AI](https://dashboard.sarvam.ai).
+
+```bash
+# 1. Agent
+cd agent
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env.local        # fill in LIVEKIT_* and SARVAM_API_KEY
+python agent.py download-files    # one-time: VAD + turn detector weights
+python agent.py dev               # or: python agent.py console  (talk in the terminal, no browser)
+
+# 2. Web app (new terminal)
+cd web
+npm install
+cp .env.example .env.local        # same LIVEKIT_* values
+npm run dev                        # open http://localhost:3000
+```
+
+Tests: `cd agent && pip install pytest pytest-asyncio && python -m pytest -q`
+
+## Deploy (so anyone can open the link)
+
+**Agent → LiveKit Cloud** (simplest; runs the `Dockerfile` for you)
+
+```bash
+# install the LiveKit CLI: https://docs.livekit.io/home/cli/
+cd agent
+lk cloud auth
+lk agent create --secrets-file .env.local
+```
+
+Alternative: any Docker host (Render "Background Worker", Railway, Fly.io). Build from `agent/` and set the same
+environment variables. The worker makes only outbound connections, so it needs no public port.
+
+**Web app → Vercel**
+
+1. Push this repo to GitHub, then on [vercel.com](https://vercel.com) choose **Add New → Project** and import it.
+2. Set **Root Directory** to `web`.
+3. Add environment variables `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `AGENT_NAME=maruti-assistant`
+   and `NEXT_PUBLIC_REPO_URL`.
+4. Deploy and share the URL.
+
+## Latency
+
+The call screen shows measured **end-of-speech → first audio** latency for every turn. The main levers already in
+use: streaming everywhere (STT partials, LLM tokens, TTS over WebSocket), preemptive generation (the LLM starts on
+the likely-final transcript), LLM reasoning off, and a fast STT profile. For a phone deployment the same agent can
+take SIP calls through LiveKit telephony.
+
+## Production roadmap
+
+- Integrate the real DMS/CRM for slot inventory and bookings; send SMS/WhatsApp confirmations.
+- Authenticate callers by OTP; look up their vehicles and service history.
+- Replace BM25 with hybrid vector search over official manuals and policy documents.
+- Outbound campaigns (service reminders, lead follow-up), plus SIP/IVR integration for the call centre.
+- Evals: scripted multilingual scenario suites run in CI against the real LLM, call analytics dashboards.

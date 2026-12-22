@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+import difflib
+import json
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+DATA_DIR = Path(__file__).parent / "data"
+
+_STOPWORDS = {
+    "a",
+    "an",
+    "the",
+    "is",
+    "are",
+    "am",
+    "i",
+    "my",
+    "me",
+    "we",
+    "you",
+    "your",
+    "it",
+    "its",
+    "of",
+    "to",
+    "in",
+    "on",
+    "for",
+    "and",
+    "or",
+    "do",
+    "does",
+    "did",
+    "can",
+    "could",
+    "should",
+    "would",
+    "what",
+    "how",
+    "when",
+    "which",
+    "who",
+    "why",
+    "there",
+    "this",
+    "that",
+    "with",
+    "be",
+    "get",
+    "have",
+    "has",
+    "please",
+    "tell",
+    "about",
+    "much",
+    "many",
+    "will",
+    "if",
+    "at",
+    "from",
+    "any",
+    "car",
+    "maruti",
+    "suzuki",
+}
+
+
+def _tokenize(text: str) -> list[str]:
+    tokens = re.findall(r"[\w]+", text.lower())
+    return [t for t in tokens if t not in _STOPWORDS and len(t) > 1]
+
+
+class BM25:
+    def __init__(self, docs: list[list[str]], k1: float = 1.4, b: float = 0.75) -> None:
+        self.docs = docs
+        self.k1 = k1
+        self.b = b
+        self.avgdl = sum(len(d) for d in docs) / max(len(docs), 1)
+        df: Counter[str] = Counter()
+        for d in docs:
+            df.update(set(d))
+        n = len(docs)
+        self.idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
+        self.tfs = [Counter(d) for d in docs]
+
+    def score(self, query: list[str]) -> list[float]:
+        scores = []
+        for tf, doc in zip(self.tfs, self.docs, strict=True):
+            s = 0.0
+            for q in query:
+                if q not in tf:
+                    continue
+                f = tf[q]
+                s += self.idf[q] * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * len(doc) / self.avgdl))
+            scores.append(s)
+        return scores
+
+
+@dataclass
+class SearchHit:
+    score: float
+    item: dict[str, Any]
+
+
+class _Index:
+    def __init__(self, items: list[dict[str, Any]], fields: list[str], boost_fields: list[str]) -> None:
+        self.items = items
+        docs = []
+        for it in items:
+            parts: list[str] = []
+            for f in fields:
+                v = it.get(f, "")
+                parts.append(" ".join(v) if isinstance(v, list) else str(v))
+            for f in boost_fields:
+                v = it.get(f, "")
+                parts.extend([" ".join(v) if isinstance(v, list) else str(v)] * 2)
+            docs.append(_tokenize(" ".join(parts)))
+        self.bm25 = BM25(docs)
+
+    def search(self, query: str, k: int = 3, min_score: float = 1.0) -> list[SearchHit]:
+        scores = self.bm25.score(_tokenize(query))
+        ranked = sorted(zip(scores, self.items, strict=True), key=lambda x: x[0], reverse=True)
+        return [SearchHit(s, it) for s, it in ranked[:k] if s >= min_score]
+
+
+def _load(name: str) -> dict[str, Any]:
+    return json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def faq_index() -> _Index:
+    return _Index(_load("faq.json")["faqs"], ["question", "answer", "category"], ["keywords", "question"])
+
+
+@lru_cache(maxsize=1)
+def troubleshooting_index() -> _Index:
+    return _Index(_load("troubleshooting.json")["guides"], ["title", "steps"], ["symptoms", "title"])
+
+
+@lru_cache(maxsize=1)
+def catalog() -> list[dict[str, Any]]:
+    return _load("catalog.json")["models"]
+
+
+@lru_cache(maxsize=1)
+def _dealers() -> dict[str, Any]:
+    return _load("dealers.json")
+
+
+def search_faq(query: str, k: int = 3) -> list[SearchHit]:
+    return faq_index().search(query, k=k)
+
+
+def search_troubleshooting(query: str, k: int = 2) -> list[SearchHit]:
+    return troubleshooting_index().search(query, k=k)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def find_model(name: str) -> dict[str, Any] | None:
+    """Fuzzy-match a spoken model name ("brezza", "grand vitara", "wagon r") to the catalog."""
+    if not name:
+        return None
+    target = _norm(name.replace("maruti", "").replace("suzuki", ""))
+    by_norm = {_norm(m["name"]): m for m in catalog()}
+    if target in by_norm:
+        return by_norm[target]
+    for key, m in by_norm.items():
+        if key and (key in target or target in key) and min(len(key), len(target)) >= 4:
+            return m
+    close = difflib.get_close_matches(target, list(by_norm), n=1, cutoff=0.72)
+    return by_norm[close[0]] if close else None
+
+
+def supported_cities() -> list[str]:
+    return sorted({o["city"] for o in _dealers()["outlets"]})
+
+
+def normalize_city(city: str) -> str | None:
+    if not city:
+        return None
+    c = city.strip().lower()
+    aliases = {k.lower(): v for k, v in _dealers()["city_aliases"].items()}
+    if c in aliases:
+        return aliases[c]
+    cities = {x.lower(): x for x in supported_cities()}
+    if c in cities:
+        return cities[c]
+    close = difflib.get_close_matches(c, list(cities) + list(aliases), n=1, cutoff=0.75)
+    if not close:
+        return None
+    return cities.get(close[0]) or aliases.get(close[0])
+
+
+def find_outlets(city: str, outlet_type: str, channel: str | None = None) -> list[dict[str, Any]]:
+    norm_city = normalize_city(city)
+    if not norm_city:
+        return []
+    outlets = [o for o in _dealers()["outlets"] if o["city"] == norm_city and o["type"] == outlet_type]
+    if channel:
+        outlets = [o for o in outlets if o["channel"].lower() == channel.lower()]
+    return outlets
+
+
+def get_outlet(outlet_id: str) -> dict[str, Any] | None:
+    oid = outlet_id.strip().upper()
+    return next((o for o in _dealers()["outlets"] if o["id"] == oid), None)
+
+
+def stt_keyterms() -> list[str]:
+    """Brand vocabulary to bias speech recognition toward (Sarvam accepts ~50 short terms)."""
+    terms = ["Maruti Suzuki", "Nexa", "Arena", "True Value", "CNG"]
+    terms += [m["name"] for m in catalog()]
+    return terms[:50]

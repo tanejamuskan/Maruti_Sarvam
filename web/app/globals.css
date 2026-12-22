@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-900: #071634;
+  --color-brand-800: #0b1f44;
+  --color-brand-700: #13306a;
+  --color-brand-600: #1c4396;
+  --color-brand-500: #2457c5;
+  --color-accent-500: #e4002b;
+  --color-accent-400: #ff3355;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari",
+    "Noto Sans Tamil", "Noto Sans Telugu", "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  background: radial-gradient(1200px 600px at 10% -10%, #1c4396 0%, transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, #3b0a1a 0%, transparent 55%), var(--color-brand-900);
+  color: #e8eefc;
+  min-height: 100dvh;
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+.pulse-ring::before,
+.pulse-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 51, 85, 0.5);
+  animation: pulse-ring 2.2s ease-out infinite;
+}
+
+.pulse-ring::after {
+  animation-delay: 1.1s;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fade-up 0.35s ease-out both;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+}
+
+.lk-audio-bar-visualizer {
+  gap: 6px;
+}

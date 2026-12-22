@@ -1,0 +1,162 @@
+"""Runs MarutiAssistant inside a real LiveKit AgentSession with a scripted LLM, so tool wiring,
+argument parsing and error handling are exercised end to end without API keys."""
+
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from livekit.agents import AgentSession
+from livekit.agents.llm import (
+    LLM,
+    ChatChunk,
+    ChatContext,
+    ChoiceDelta,
+    FunctionToolCall,
+    LLMStream,
+)
+from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS
+
+from maruti.assistant import MarutiAssistant
+from maruti.bookings import BookingStore
+from maruti.desk import SupportDesk
+from maruti.validation import today_ist
+
+Step = str | list[tuple[str, dict[str, Any]]]
+
+
+class _ScriptedStream(LLMStream):
+    def __init__(self, llm: ScriptedLLM, step: Step, **kwargs: Any) -> None:
+        super().__init__(llm, **kwargs)
+        self._step = step
+
+    async def _run(self) -> None:
+        if isinstance(self._step, str):
+            delta = ChoiceDelta(role="assistant", content=self._step)
+        else:
+            delta = ChoiceDelta(
+                role="assistant",
+                tool_calls=[
+                    FunctionToolCall(name=n, arguments=json.dumps(a), call_id=f"call_{i}_{n}")
+                    for i, (n, a) in enumerate(self._step)
+                ],
+            )
+        self._event_ch.send_nowait(ChatChunk(id="scripted", delta=delta))
+
+
+class ScriptedLLM(LLM):
+    def __init__(self) -> None:
+        super().__init__()
+        self.steps: list[Step] = []
+        self.seen_tool_outputs: list[str] = []
+
+    def chat(
+        self, *, chat_ctx: ChatContext, tools=None, conn_options=DEFAULT_API_CONNECT_OPTIONS, **_: Any
+    ) -> LLMStream:
+        for item in chat_ctx.items:
+            if item.type == "function_call_output":
+                self.seen_tool_outputs.append(item.output)
+        step = self.steps.pop(0) if self.steps else "Is there anything else I can help with?"
+        return _ScriptedStream(self, step, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options)
+
+
+def _weekday(offset: int = 2) -> str:
+    d = today_ist() + timedelta(days=offset)
+    while d.weekday() == 6:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+@pytest.fixture
+def desk(tmp_path):
+    return SupportDesk(BookingStore(tmp_path / "conv.db"))
+
+
+async def test_test_drive_conversation(desk):
+    date = _weekday()
+    slot = desk.availability("DEL-N1", date, "test_drive")["available_slots"][0]
+    llm = ScriptedLLM()
+
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+
+        llm.steps = [
+            [("find_outlets", {"city": "New Delhi", "purpose": "test_drive", "model_name": "Baleno"})],
+            [("check_availability", {"outlet_id": "DEL-N1", "date": date, "purpose": "test_drive"})],
+            f"I have {slot} free at Nexa Saket. Shall I book it?",
+        ]
+        result = await session.run(user_input="I want a test drive of the Baleno in Delhi")
+        result.expect.next_event().is_function_call(name="find_outlets")
+        result.expect.next_event().is_function_call_output()
+        result.expect.next_event().is_function_call(name="check_availability")
+        out = result.expect.next_event().is_function_call_output()
+        assert slot in out.event().item.output
+        result.expect.next_event().is_message(role="assistant")
+
+        llm.steps = [
+            [
+                (
+                    "book_test_drive",
+                    {
+                        "name": "Muskan",
+                        "phone": "12345",
+                        "model_name": "Baleno",
+                        "outlet_id": "DEL-N1",
+                        "date": date,
+                        "slot": slot,
+                    },
+                )
+            ],
+            "Sorry, could you repeat your mobile number?",
+        ]
+        result = await session.run(user_input="Yes, my number is one two three four five")
+        result.expect.next_event().is_function_call(name="book_test_drive")
+        err = result.expect.next_event().is_function_call_output()
+        assert err.event().item.is_error
+        assert "10-digit" in err.event().item.output
+
+        llm.steps = [
+            [
+                (
+                    "book_test_drive",
+                    {
+                        "name": "Muskan",
+                        "phone": "98765 43210",
+                        "model_name": "Baleno",
+                        "outlet_id": "DEL-N1",
+                        "date": date,
+                        "slot": slot,
+                        "home_test_drive": True,
+                    },
+                )
+            ],
+            "Done! Your booking ID is ...",
+        ]
+        result = await session.run(user_input="Sorry, it's 98765 43210")
+        result.expect.next_event().is_function_call(name="book_test_drive")
+        ok = result.expect.next_event().is_function_call_output()
+        payload = ok.event().item.output
+        assert not ok.event().item.is_error
+        assert "confirmed" in payload and "TD-" in payload and "9876543210" not in payload
+
+
+async def test_troubleshoot_and_faq(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            [("troubleshoot", {"issue_description": "engine temperature warning and steam from bonnet"})],
+            "Please pull over safely and switch off the engine.",
+        ]
+        result = await session.run(user_input="गाड़ी गरम हो रही है, बोनट से धुआं आ रहा है")
+        result.expect.next_event().is_function_call(name="troubleshoot")
+        out = json.loads(result.expect.next_event().is_function_call_output().event().item.output)
+        assert out["severity"] == "critical" and out["guide_id"] == "engine-overheating"
+
+        llm.steps = [[("search_faq", {"question": "how many free services"})], "You get three free services."]
+        result = await session.run(user_input="How many free services do I get?")
+        result.expect.next_event().is_function_call(name="search_faq")
+        out = json.loads(result.expect.next_event().is_function_call_output().event().item.output)
+        assert out["results"][0]["id"] == "service-free"

@@ -1,0 +1,63 @@
+{
+  "_note": "Fictional sample outlets for a demo. Names and addresses are not real Maruti Suzuki dealerships.",
+  "outlets": [
+    {"id": "DEL-A1", "city": "Delhi", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Karol Bagh", "address": "Pusa Road, Karol Bagh, New Delhi"},
+    {"id": "DEL-N1", "city": "Delhi", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Saket", "address": "Press Enclave Marg, Saket, New Delhi"},
+    {"id": "DEL-W1", "city": "Delhi", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Okhla", "address": "Okhla Industrial Area Phase 2, New Delhi"},
+    {"id": "DEL-W2", "city": "Delhi", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Rohini", "address": "Sector 7, Rohini, New Delhi"},
+
+    {"id": "GGN-A1", "city": "Gurugram", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Sohna Road", "address": "Sohna Road, Sector 49, Gurugram"},
+    {"id": "GGN-N1", "city": "Gurugram", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Golf Course Road", "address": "Golf Course Road, Sector 54, Gurugram"},
+    {"id": "GGN-W1", "city": "Gurugram", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Udyog Vihar", "address": "Udyog Vihar Phase 4, Gurugram"},
+
+    {"id": "NOI-A1", "city": "Noida", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Sector 18", "address": "Sector 18, Noida"},
+    {"id": "NOI-N1", "city": "Noida", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Sector 63", "address": "Sector 63, Noida"},
+    {"id": "NOI-W1", "city": "Noida", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Sector 4", "address": "Sector 4, Noida"},
+
+    {"id": "MUM-A1", "city": "Mumbai", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Andheri", "address": "Andheri Kurla Road, Andheri East, Mumbai"},
+    {"id": "MUM-N1", "city": "Mumbai", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Worli", "address": "Dr Annie Besant Road, Worli, Mumbai"},
+    {"id": "MUM-W1", "city": "Mumbai", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Thane", "address": "Wagle Estate, Thane West"},
+    {"id": "MUM-W2", "city": "Mumbai", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Goregaon", "address": "Goregaon East, Mumbai"},
+
+    {"id": "PUN-A1", "city": "Pune", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Wakad", "address": "Wakad, Pune"},
+    {"id": "PUN-N1", "city": "Pune", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Baner", "address": "Baner Road, Pune"},
+    {"id": "PUN-W1", "city": "Pune", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Hadapsar", "address": "Hadapsar Industrial Estate, Pune"},
+
+    {"id": "BLR-A1", "city": "Bengaluru", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Jayanagar", "address": "9th Block, Jayanagar, Bengaluru"},
+    {"id": "BLR-N1", "city": "Bengaluru", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Whitefield", "address": "ITPL Main Road, Whitefield, Bengaluru"},
+    {"id": "BLR-W1", "city": "Bengaluru", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Peenya", "address": "Peenya Industrial Area, Bengaluru"},
+    {"id": "BLR-W2", "city": "Bengaluru", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, HSR Layout", "address": "Sector 6, HSR Layout, Bengaluru"},
+
+    {"id": "CHE-A1", "city": "Chennai", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Anna Nagar", "address": "2nd Avenue, Anna Nagar, Chennai"},
+    {"id": "CHE-N1", "city": "Chennai", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, OMR", "address": "Old Mahabalipuram Road, Thoraipakkam, Chennai"},
+    {"id": "CHE-W1", "city": "Chennai", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Guindy", "address": "Guindy Industrial Estate, Chennai"},
+
+    {"id": "HYD-A1", "city": "Hyderabad", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Kukatpally", "address": "KPHB Colony, Kukatpally, Hyderabad"},
+    {"id": "HYD-N1", "city": "Hyderabad", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Gachibowli", "address": "Gachibowli, Hyderabad"},
+    {"id": "HYD-W1", "city": "Hyderabad", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Uppal", "address": "Uppal Industrial Area, Hyderabad"},
+
+    {"id": "KOL-A1", "city": "Kolkata", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Salt Lake", "address": "Sector V, Salt Lake, Kolkata"},
+    {"id": "KOL-N1", "city": "Kolkata", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Park Street", "address": "Park Street, Kolkata"},
+    {"id": "KOL-W1", "city": "Kolkata", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Garia", "address": "Garia Main Road, Kolkata"},
+
+    {"id": "AMD-A1", "city": "Ahmedabad", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, SG Highway", "address": "SG Highway, Ahmedabad"},
+    {"id": "AMD-N1", "city": "Ahmedabad", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Prahlad Nagar", "address": "Prahlad Nagar, Ahmedabad"},
+    {"id": "AMD-W1", "city": "Ahmedabad", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Naroda", "address": "Naroda GIDC, Ahmedabad"},
+
+    {"id": "JAI-A1", "city": "Jaipur", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Malviya Nagar", "address": "Malviya Nagar, Jaipur"},
+    {"id": "JAI-N1", "city": "Jaipur", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Tonk Road", "address": "Tonk Road, Jaipur"},
+    {"id": "JAI-W1", "city": "Jaipur", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Sitapura", "address": "Sitapura Industrial Area, Jaipur"},
+
+    {"id": "LKO-A1", "city": "Lucknow", "type": "showroom", "channel": "Arena", "name": "Arena Demo Motors, Gomti Nagar", "address": "Vibhuti Khand, Gomti Nagar, Lucknow"},
+    {"id": "LKO-N1", "city": "Lucknow", "type": "showroom", "channel": "Nexa", "name": "Nexa Demo Lounge, Hazratganj", "address": "Hazratganj, Lucknow"},
+    {"id": "LKO-W1", "city": "Lucknow", "type": "workshop", "channel": "Service", "name": "Demo Service Hub, Aliganj", "address": "Aliganj, Lucknow"}
+  ],
+  "city_aliases": {
+    "new delhi": "Delhi", "dilli": "Delhi", "gurgaon": "Gurugram", "bombay": "Mumbai", "navi mumbai": "Mumbai",
+    "thane": "Mumbai", "bangalore": "Bengaluru", "bengaluru": "Bengaluru", "madras": "Chennai", "calcutta": "Kolkata",
+    "greater noida": "Noida", "secunderabad": "Hyderabad",
+    "दिल्ली": "Delhi", "नई दिल्ली": "Delhi", "गुड़गांव": "Gurugram", "गुरुग्राम": "Gurugram", "नोएडा": "Noida",
+    "मुंबई": "Mumbai", "पुणे": "Pune", "बेंगलुरु": "Bengaluru", "बैंगलोर": "Bengaluru", "चेन्नई": "Chennai",
+    "हैदराबाद": "Hyderabad", "कोलकाता": "Kolkata", "अहमदाबाद": "Ahmedabad", "जयपुर": "Jaipur", "लखनऊ": "Lucknow"
+  }
+}

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+.env
+.env.local
+node_modules/
+.next/
+.vercel/
+web/next-env.d.ts

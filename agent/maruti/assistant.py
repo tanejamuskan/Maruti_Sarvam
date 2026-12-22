@@ -1,0 +1,272 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import AsyncIterable, AsyncIterator
+from typing import Any, Literal
+
+from livekit import rtc
+from livekit.agents import Agent, ModelSettings, RunContext, ToolError, function_tool, get_job_context
+
+from .bookings import Booking
+from .desk import SupportDesk
+from .language import TTS_LANGUAGES, detect_tts_language
+from .prompts import build_instructions
+from .validation import ValidationError
+
+logger = logging.getLogger("maruti.assistant")
+
+UI_TOPIC = "maruti.ui"
+
+
+def _json(data: Any) -> str:
+    return json.dumps(data, ensure_ascii=False)
+
+
+async def publish_ui_event(event: dict[str, Any]) -> None:
+    """Push a structured event (booking card, troubleshooting guide, ...) to the web client."""
+    try:
+        room = get_job_context().room
+    except RuntimeError:
+        return
+    try:
+        await room.local_participant.publish_data(json.dumps(event, ensure_ascii=False), reliable=True, topic=UI_TOPIC)
+    except Exception:
+        logger.exception("failed to publish UI event")
+
+
+class MarutiAssistant(Agent):
+    def __init__(
+        self,
+        desk: SupportDesk | None = None,
+        assistant_name: str = "Riya",
+        initial_language: str = "en-IN",
+    ) -> None:
+        super().__init__(instructions=build_instructions(assistant_name))
+        self.desk = desk or SupportDesk()
+        self.stt_language: str | None = None
+        self.tts_language = initial_language
+
+    async def tts_node(self, text: AsyncIterable[str], model_settings: ModelSettings) -> AsyncIterator[rtc.AudioFrame]:
+        it = text.__aiter__()
+        head: list[str] = []
+        lang: str | None = None
+        async for chunk in it:
+            head.append(chunk)
+            lang = detect_tts_language("".join(head), hint=self.stt_language)
+            if lang:
+                break
+
+        tts = self.session.tts
+        if lang and lang in TTS_LANGUAGES and lang != self.tts_language and hasattr(tts, "update_options"):
+            try:
+                tts.update_options(target_language_code=lang)
+                self.tts_language = lang
+                await publish_ui_event({"type": "language", "data": {"code": lang}})
+            except Exception:
+                logger.exception("failed to switch TTS language to %s", lang)
+
+        async def replay() -> AsyncIterator[str]:
+            for c in head:
+                yield c
+            async for c in it:
+                yield c
+
+        async for frame in Agent.default.tts_node(self, replay(), model_settings):
+            yield frame
+
+    async def _call(self, fn, *args, **kwargs):
+        try:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+        except ValidationError as e:
+            raise ToolError(str(e)) from e
+
+    @function_tool()
+    async def get_car_info(self, context: RunContext, model_name: str) -> str:
+        """Get indicative price, fuel options, mileage and highlights for a Maruti Suzuki model.
+
+        Args:
+            model_name: Model name in English, e.g. "Brezza", "Grand Vitara", "WagonR".
+        """
+        info = await self._call(self.desk.car_info, model_name)
+        await publish_ui_event({"type": "car_info", "data": info})
+        return _json(info)
+
+    @function_tool()
+    async def find_outlets(
+        self,
+        context: RunContext,
+        city: str,
+        purpose: Literal["test_drive", "service"],
+        model_name: str | None = None,
+    ) -> str:
+        """Find showrooms (for test drives) or service workshops in a city.
+
+        Args:
+            city: City name in English.
+            purpose: "test_drive" for showrooms or "service" for workshops.
+            model_name: For test drives, the model, so the right Arena or Nexa showroom is returned.
+        """
+        return _json(await self._call(self.desk.outlets, city, purpose, model_name))
+
+    @function_tool()
+    async def check_availability(
+        self,
+        context: RunContext,
+        outlet_id: str,
+        date: str,
+        purpose: Literal["test_drive", "service"],
+    ) -> str:
+        """Check open time slots at an outlet on a date.
+
+        Args:
+            outlet_id: Outlet ID returned by find_outlets, e.g. "DEL-N1".
+            date: Date as YYYY-MM-DD.
+            purpose: "test_drive" or "service".
+        """
+        return _json(await self._call(self.desk.availability, outlet_id, date, purpose))
+
+    @function_tool()
+    async def book_test_drive(
+        self,
+        context: RunContext,
+        name: str,
+        phone: str,
+        model_name: str,
+        outlet_id: str,
+        date: str,
+        slot: str,
+        home_test_drive: bool = False,
+        fuel_preference: str | None = None,
+    ) -> str:
+        """Book a test drive. Only call after the customer has confirmed all details.
+
+        Args:
+            name: Customer's name.
+            phone: Customer's 10-digit mobile number.
+            model_name: Model in English.
+            outlet_id: Showroom ID from find_outlets.
+            date: Date as YYYY-MM-DD.
+            slot: Time slot from check_availability, e.g. "11:00".
+            home_test_drive: True if the customer wants the car brought to their home or office.
+            fuel_preference: Optional fuel type, e.g. "Petrol", "CNG", "Strong Hybrid".
+        """
+        booking: Booking = await self._call(
+            self.desk.book_test_drive,
+            name=name,
+            phone=phone,
+            model_name=model_name,
+            outlet_id=outlet_id,
+            date=date,
+            slot=slot,
+            home_test_drive=home_test_drive,
+            fuel_preference=fuel_preference,
+        )
+        await publish_ui_event({"type": "booking", "data": booking.to_public()})
+        return _json({"status": "confirmed", "booking_id": booking.booking_id, **booking.to_public()})
+
+    @function_tool()
+    async def book_service(
+        self,
+        context: RunContext,
+        name: str,
+        phone: str,
+        model_name: str,
+        registration_number: str,
+        service_type: str,
+        outlet_id: str,
+        date: str,
+        slot: str,
+        pickup_drop: bool = False,
+        issue_description: str | None = None,
+    ) -> str:
+        """Book a vehicle service. Only call after the customer has confirmed all details.
+
+        Args:
+            name: Customer's name.
+            phone: Customer's 10-digit mobile number.
+            model_name: Car model in English.
+            registration_number: Vehicle registration number, e.g. "DL3CAB1234".
+            service_type: One of: First free service, Second free service, Third free service, Periodic maintenance service, Running repair, AC service, Wheel alignment and balancing, Body and paint repair, Insurance claim repair.
+            outlet_id: Workshop ID from find_outlets.
+            date: Date as YYYY-MM-DD (not a Sunday).
+            slot: Drop-off time slot from check_availability, e.g. "10:00".
+            pickup_drop: True if the customer wants doorstep pick-up and drop.
+            issue_description: Any specific problem to check, in English.
+        """
+        booking: Booking = await self._call(
+            self.desk.book_service,
+            name=name,
+            phone=phone,
+            model_name=model_name,
+            registration_number=registration_number,
+            service_type=service_type,
+            outlet_id=outlet_id,
+            date=date,
+            slot=slot,
+            pickup_drop=pickup_drop,
+            issue_description=issue_description,
+        )
+        await publish_ui_event({"type": "booking", "data": booking.to_public()})
+        return _json({"status": "confirmed", "booking_id": booking.booking_id, **booking.to_public()})
+
+    @function_tool()
+    async def get_booking(self, context: RunContext, booking_id: str) -> str:
+        """Look up an existing test drive or service booking.
+
+        Args:
+            booking_id: Booking ID such as "TD-1A2B3C" or "SV-4D5E6F".
+        """
+        booking: Booking = await self._call(self.desk.get_booking, booking_id)
+        await publish_ui_event({"type": "booking", "data": booking.to_public()})
+        return _json(booking.to_public())
+
+    @function_tool()
+    async def cancel_booking(self, context: RunContext, booking_id: str, phone: str) -> str:
+        """Cancel a booking after verifying the mobile number used for it. Confirm with the customer first.
+
+        Args:
+            booking_id: Booking ID to cancel.
+            phone: Mobile number the booking was made with.
+        """
+        booking: Booking = await self._call(self.desk.cancel_booking, booking_id, phone)
+        await publish_ui_event({"type": "booking", "data": booking.to_public()})
+        return _json({"status": "cancelled", "booking_id": booking.booking_id})
+
+    @function_tool()
+    async def troubleshoot(self, context: RunContext, issue_description: str) -> str:
+        """Get a step-by-step troubleshooting guide and severity for a car problem.
+
+        Args:
+            issue_description: The customer's problem in English, e.g. "AC not cooling", "car won't start".
+        """
+        result = await self._call(self.desk.troubleshoot, issue_description)
+        if result.get("found"):
+            await publish_ui_event({"type": "troubleshooting", "data": result})
+        return _json(result)
+
+    @function_tool()
+    async def search_faq(self, context: RunContext, question: str) -> str:
+        """Search the Maruti Suzuki FAQ knowledge base (warranty, service schedule, finance, insurance, CNG, EV, documents, programmes).
+
+        Args:
+            question: The customer's question rephrased in English.
+        """
+        result = await self._call(self.desk.faq, question)
+        if result.get("found"):
+            await publish_ui_event({"type": "faq", "data": result["results"][0]})
+        return _json(result)
+
+    @function_tool()
+    async def transfer_to_human(self, context: RunContext, reason: str) -> str:
+        """Hand the conversation to a human advisor when the customer asks, is upset, or the request is out of scope.
+
+        Args:
+            reason: Short English summary of why, for the advisor.
+        """
+        await publish_ui_event({"type": "handoff", "data": {"reason": reason}})
+        return (
+            "Demo mode: no live advisor is connected. Tell the customer a Maruti Suzuki advisor will call them back "
+            "shortly on their registered number, and ask if there is anything else you can help with meanwhile."
+        )

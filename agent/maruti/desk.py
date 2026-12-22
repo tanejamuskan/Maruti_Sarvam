@@ -1,0 +1,232 @@
+"""Business logic behind the voice agent's tools. Pure Python, no LiveKit dependency, so it is unit-testable."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from . import knowledge as kb
+from .bookings import SERVICE_TYPES, Booking, BookingKind, BookingStore, new_booking_id
+from .validation import (
+    ValidationError,
+    clean_name,
+    normalize_phone,
+    normalize_registration,
+    parse_date,
+)
+
+ROADSIDE_ASSISTANCE = "1800 102 1800"
+
+
+def _match_service_type(raw: str) -> str:
+    r = raw.lower()
+    keywords = [
+        (("first", "1st", "pehli"), "First free service"),
+        (("second", "2nd", "doosri", "dusri"), "Second free service"),
+        (("third", "3rd", "teesri"), "Third free service"),
+        (("ac", "air condition", "cooling"), "AC service"),
+        (("alignment", "balancing", "wheel"), "Wheel alignment and balancing"),
+        (("insurance", "claim"), "Insurance claim repair"),
+        (("body", "paint", "dent", "scratch", "accident"), "Body and paint repair"),
+        (("repair", "problem", "issue", "noise", "running"), "Running repair"),
+        (("periodic", "regular", "general", "paid", "maintenance", "routine"), "Periodic maintenance service"),
+    ]
+    for keys, service in keywords:
+        if any(k in r.split() or (len(k) > 3 and k in r) for k in keys):
+            return service
+    raise ValidationError(f"Unknown service type '{raw}'. Valid types: {', '.join(SERVICE_TYPES)}.")
+
+
+class SupportDesk:
+    def __init__(self, store: BookingStore | None = None) -> None:
+        self.store = store or BookingStore()
+
+    def car_info(self, model_name: str) -> dict[str, Any]:
+        m = kb.find_model(model_name)
+        if not m:
+            names = ", ".join(x["name"] for x in kb.catalog())
+            raise ValidationError(f"No Maruti Suzuki model matches '{model_name}'. Current models: {names}.")
+        lo, hi = m["price_lakh"]
+        return {
+            "model": m["name"],
+            "sold_at": m["channel"],
+            "body_type": m["body"],
+            "fuel_options": m["fuels"],
+            "indicative_ex_showroom_price": f"{lo} to {hi} lakh rupees",
+            "seats": m["seats"],
+            "mileage": m["mileage"],
+            "highlights": m["highlights"],
+            "note": "Indicative sample prices. On-road price varies by city and variant.",
+        }
+
+    def outlets(self, city: str, purpose: BookingKind, model_name: str | None = None) -> dict[str, Any]:
+        norm_city = kb.normalize_city(city)
+        if not norm_city:
+            raise ValidationError(
+                f"'{city}' is not covered in this demo. Supported cities: {', '.join(kb.supported_cities())}."
+            )
+        if purpose == "test_drive":
+            channel = None
+            if model_name:
+                m = kb.find_model(model_name)
+                channel = m["channel"] if m else None
+            found = kb.find_outlets(norm_city, "showroom", channel)
+        else:
+            found = kb.find_outlets(norm_city, "workshop")
+        return {
+            "city": norm_city,
+            "outlets": [{"outlet_id": o["id"], "name": o["name"], "address": o["address"]} for o in found],
+        }
+
+    def _outlet(self, outlet_id: str, purpose: BookingKind) -> dict[str, Any]:
+        o = kb.get_outlet(outlet_id)
+        expected = "showroom" if purpose == "test_drive" else "workshop"
+        if not o or o["type"] != expected:
+            raise ValidationError(f"'{outlet_id}' is not a valid {expected} ID. Call find_outlets first.")
+        return o
+
+    def availability(self, outlet_id: str, date: str, purpose: BookingKind) -> dict[str, Any]:
+        o = self._outlet(outlet_id, purpose)
+        d = parse_date(date, allow_sunday=purpose == "test_drive")
+        slots = self.store.available_slots(purpose, o["id"], d)
+        result: dict[str, Any] = {
+            "outlet": o["name"],
+            "date": d.isoformat(),
+            "weekday": d.strftime("%A"),
+            "available_slots": slots,
+        }
+        if not slots:
+            result["message"] = "Fully booked on this date. Suggest another date."
+        return result
+
+    def _reserve(self, kind: BookingKind, outlet: dict[str, Any], date: str, slot: str) -> tuple[str, str]:
+        d = parse_date(date, allow_sunday=kind == "test_drive")
+        slot = slot.strip()
+        if len(slot) == 4 and slot[1] == ":":
+            slot = "0" + slot
+        available = self.store.available_slots(kind, outlet["id"], d)
+        if slot not in available:
+            raise ValidationError(
+                f"The {slot} slot on {d.isoformat()} is not available. Available slots: {', '.join(available) or 'none'}."
+            )
+        return d.isoformat(), slot
+
+    def book_test_drive(
+        self,
+        *,
+        name: str,
+        phone: str,
+        model_name: str,
+        outlet_id: str,
+        date: str,
+        slot: str,
+        home_test_drive: bool = False,
+        fuel_preference: str | None = None,
+    ) -> Booking:
+        m = kb.find_model(model_name)
+        if not m:
+            raise ValidationError(f"No Maruti Suzuki model matches '{model_name}'.")
+        o = self._outlet(outlet_id, "test_drive")
+        if o["channel"] != m["channel"]:
+            raise ValidationError(
+                f"{m['name']} is sold at {m['channel']} showrooms, but {o['name']} is a {o['channel']} showroom."
+            )
+        d, s = self._reserve("test_drive", o, date, slot)
+        booking = Booking(
+            booking_id=new_booking_id("test_drive"),
+            kind="test_drive",
+            name=clean_name(name),
+            phone=normalize_phone(phone),
+            model=m["name"],
+            city=o["city"],
+            outlet_id=o["id"],
+            outlet_name=o["name"],
+            outlet_address=o["address"],
+            date=d,
+            slot=s,
+            details={"home_test_drive": home_test_drive, "fuel_preference": fuel_preference},
+        )
+        return self.store.create(booking)
+
+    def book_service(
+        self,
+        *,
+        name: str,
+        phone: str,
+        model_name: str,
+        registration_number: str,
+        service_type: str,
+        outlet_id: str,
+        date: str,
+        slot: str,
+        pickup_drop: bool = False,
+        issue_description: str | None = None,
+    ) -> Booking:
+        m = kb.find_model(model_name)
+        model = m["name"] if m else model_name.strip().title()
+        o = self._outlet(outlet_id, "service")
+        d, s = self._reserve("service", o, date, slot)
+        booking = Booking(
+            booking_id=new_booking_id("service"),
+            kind="service",
+            name=clean_name(name),
+            phone=normalize_phone(phone),
+            model=model,
+            city=o["city"],
+            outlet_id=o["id"],
+            outlet_name=o["name"],
+            outlet_address=o["address"],
+            date=d,
+            slot=s,
+            details={
+                "registration_number": normalize_registration(registration_number),
+                "service_type": _match_service_type(service_type),
+                "pickup_drop": pickup_drop,
+                "issue_description": issue_description or "",
+            },
+        )
+        return self.store.create(booking)
+
+    def get_booking(self, booking_id: str) -> Booking:
+        b = self.store.get(booking_id)
+        if not b:
+            raise ValidationError(f"No booking found with ID '{booking_id}'. Ask the customer to repeat it.")
+        return b
+
+    def cancel_booking(self, booking_id: str, phone: str) -> Booking:
+        b = self.get_booking(booking_id)
+        if normalize_phone(phone) != b.phone:
+            raise ValidationError("The mobile number does not match this booking. Cannot cancel.")
+        if b.status != "confirmed":
+            raise ValidationError(f"This booking is already {b.status}.")
+        cancelled = self.store.cancel(b.booking_id)
+        assert cancelled is not None
+        return cancelled
+
+    def troubleshoot(self, issue: str) -> dict[str, Any]:
+        hits = kb.search_troubleshooting(issue)
+        if not hits:
+            return {
+                "found": False,
+                "message": "No guide found for this issue. Suggest booking a running repair inspection.",
+                "roadside_assistance": ROADSIDE_ASSISTANCE,
+            }
+        g = hits[0].item
+        return {
+            "found": True,
+            "guide_id": g["id"],
+            "title": g["title"],
+            "severity": g["severity"],
+            "steps": g["steps"],
+            "escalate_if": g["escalate_if"],
+            "recommended_service": g["recommended_service"],
+            "roadside_assistance": ROADSIDE_ASSISTANCE,
+        }
+
+    def faq(self, question: str) -> dict[str, Any]:
+        hits = kb.search_faq(question)
+        if not hits:
+            return {"found": False, "message": "Not in the knowledge base. Do not guess; offer a human advisor."}
+        return {
+            "found": True,
+            "results": [{"id": h.item["id"], "question": h.item["question"], "answer": h.item["answer"]} for h in hits],
+        }
