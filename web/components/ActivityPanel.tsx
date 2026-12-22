@@ -108,7 +108,9 @@ function BookingCard({ b }: { b: Booking }) {
           {isService && <Field label="Service type" value={String(b.details.service_type ?? "")} />}
           {isService && b.details.pickup_drop && <Field label="Pick-up" value="Doorstep pick-up & drop" />}
           {isCallback && b.details.notes && <Field label="Notes" value={String(b.details.notes)} />}
-          {!isService && b.details.home_test_drive && <Field label="Location" value="At your home / office" />}
+          {!isService && !isCallback && (b.kind === "home_test_drive" || b.details.home_test_drive) && (
+            <Field label="Test drive at" value={String(b.details.home_address ?? "Your home")} />
+          )}
           {b.details.reminder_channel && <Field label="Reminders" value={String(b.details.reminder_channel)} />}
         </dl>
         <div className="mt-4 flex gap-2.5 rounded-lg bg-slate-50 p-3 text-sm">

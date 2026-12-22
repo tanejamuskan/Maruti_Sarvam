@@ -1,6 +1,6 @@
 export type Booking = {
   booking_id: string;
-  kind: "test_drive" | "service" | "callback";
+  kind: "test_drive" | "home_test_drive" | "service" | "callback";
   name: string;
   phone: string;
   model: string;

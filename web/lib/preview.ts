@@ -36,28 +36,28 @@ export const PREVIEW_ITEMS: ActivityItem[] = [
       "outlets": [
         {
           "outlet_id": "MUM-A1",
-          "name": "Arena Demo Motors, Andheri",
+          "name": "Maruti Suzuki Arena, Andheri",
           "city": "Mumbai",
           "address": "Andheri Kurla Road, Andheri East, Mumbai",
           "sells": "Arena models"
         },
         {
           "outlet_id": "MUM-N1",
-          "name": "Nexa Demo Lounge, Worli",
+          "name": "Nexa, Worli",
           "city": "Mumbai",
           "address": "Dr Annie Besant Road, Worli, Mumbai",
           "sells": "Nexa models"
         },
         {
           "outlet_id": "PUN-A1",
-          "name": "Arena Demo Motors, Wakad",
+          "name": "Maruti Suzuki Arena, Wakad",
           "city": "Pune",
           "address": "Wakad, Pune",
           "sells": "Arena models"
         },
         {
           "outlet_id": "PUN-N1",
-          "name": "Nexa Demo Lounge, Baner",
+          "name": "Nexa, Baner",
           "city": "Pune",
           "address": "Baner Road, Pune",
           "sells": "Nexa models"
@@ -106,17 +106,17 @@ export const PREVIEW_ITEMS: ActivityItem[] = [
     type: "booking",
     data: {
       booking_id: "TD-7F3A21",
-      kind: "test_drive",
+      kind: "home_test_drive",
       name: "Muskan",
       phone: "98XXXXXX10",
       model: "Fronx",
       city: "Bengaluru",
-      outlet_name: "Nexa Demo Lounge, Whitefield",
+      outlet_name: "Nexa, Whitefield",
       outlet_address: "ITPL Main Road, Whitefield, Bengaluru",
       date: "2026-12-26",
       slot: "11:00",
       status: "confirmed",
-      details: { home_test_drive: true, fuel_preference: "Petrol" },
+      details: { home_test_drive: true, home_address: "Flat 402, Prestige Apartments, Whitefield", fuel_preference: "Petrol" },
     },
   },
 ];
