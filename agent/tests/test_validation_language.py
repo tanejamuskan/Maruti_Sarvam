@@ -142,7 +142,7 @@ def test_caller_language(text, expected):
 
 def test_reply_language_hint():
     assert "Devanagari" in reply_language_hint("hi")
-    assert "चाहेंगी" in reply_language_hint("hi")
+    assert "चाहेंगी" in reply_language_hint("hi") and "चाहेंगी" in reply_language_hint("deva")
     assert "Hindi" not in reply_language_hint("deva")
     assert "Tamil" in reply_language_hint("taml")
     assert "not in Hindi" in reply_language_hint("latin-indic")

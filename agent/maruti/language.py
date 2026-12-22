@@ -97,7 +97,9 @@ def reply_language_hint(language: str | None) -> str:
     if language == "hi":
         return f"Reply in Hindi written in Devanagari script; {car_words}. {neutral}. Don't mention the language."
     if language == "deva":
-        return f"Reply in the caller's language in Devanagari script; {car_words}. Don't mention the language."
+        return (
+            f"Reply in the caller's language in Devanagari script; {car_words}. {neutral}. Don't mention the language."
+        )
     if language in _LANG_NAMES:
         return f"Reply in {_LANG_NAMES[language]}, in its own script. Don't mention the language."
     if language == "latin-indic":
