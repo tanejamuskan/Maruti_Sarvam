@@ -32,8 +32,10 @@ jobs:
       LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
       LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      # Authenticate lk with the API key instead of an interactive browser sign-in.
+      LIVEKIT_LEGACY_AUTH: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check secrets
         id: secrets
