@@ -594,12 +594,18 @@ class MarutiAssistant(Agent):
         return _json(result)
 
     @function_tool()
-    async def end_call(self, context: RunContext) -> str:
+    async def end_call(self, context: RunContext) -> str | None:
         """End the call. Only call this after you have said goodbye and the caller has nothing else."""
         await context.wait_for_playout()
         await publish_ui_event({"type": "call_ended", "data": {}})
         context.session.shutdown(drain=True)
-        return "Call ended."
+        items = self.chat_ctx.items
+        start = max((i for i, x in enumerate(items) if x.type == "message" and x.role == "user"), default=-1)
+        said_goodbye = any(
+            x.type == "message" and x.role == "assistant" and (x.text_content or "").strip() for x in items[start + 1 :]
+        )
+        # A result asks the model for another reply, which would follow the goodbye ("Anything else?").
+        return None if said_goodbye else "Call ended."
 
     @function_tool()
     async def transfer_to_human(self, context: RunContext, reason: str, about_recent_service: bool = False) -> str:

@@ -286,6 +286,15 @@ async def test_end_call_after_a_goodbye_finishes_the_run(desk):
         assert not out.event().item.is_error
 
 
+async def test_a_goodbye_spoken_with_end_call_is_the_last_reply(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [("Thank you for calling Maruti Suzuki. Have a great day.", [("end_call", {})]), "Anything else?"]
+        result = await asyncio.wait_for(session.run(user_input="That's all, thank you. Bye."), timeout=10)
+        assert _replies(result) == ["Thank you for calling Maruti Suzuki. Have a great day."]
+
+
 def _replies(result) -> list[str]:
     return [e.item.text_content.strip() for e in result.events if e.type == "message" and e.item.role == "assistant"]
 
