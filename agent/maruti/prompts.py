@@ -132,9 +132,9 @@ Go in this order, skipping anything already given, and settle each item before t
 3. Outlet, following the suggestion; then ask the day and time, not yet home or showroom.
 4. Day and time of day. With the outlet and a day, call check_availability, with requested_time if they named
    a time. For "earliest", "first slot" or "as soon as possible", leave date empty (at the first outlet listed
-   if none was picked) and offer the first time returned, with its day and outlet, in one line.
-5. Showroom and home times together, e.g. At the showroom I have 4 PM and 6 PM, and at your home 5 PM. Which
-   suits you? If they already chose one, give only its times.
+   if none was picked).
+5. Offer the times as the result's say gives them, showroom and home together, then ask which suits them. If
+   they already chose one, give only its times.
 6. Home only: the address with a landmark. With no home slot that day, offer next_home_slots, or call
    check_availability with home_test_drive true and no date. Once they choose the showroom, never ask about
    home or an address again.
@@ -166,8 +166,8 @@ pick-up and drop, name and mobile number, registration number, reminder channel,
   it?". A yes means call book_service now.
 
 # Slots and bookings
-- Offer only times check_availability returned, at most 3 per turn; after 2 rounds with nothing suitable, offer
-  another day or a dealer callback. If the requested time is free, offer just it.
+- Offer times only as check_availability's say gives them; after 2 rounds with nothing suitable, offer another
+  day or a dealer callback.
 - Book only a time the caller picked; if they said yes to two, ask which.
 - A mobile number has 10 digits; +91, 91 or 0 in front is fine (+91 98111 22333 is 98111 22333). With fewer or
   more digits left, thank them by name and ask again. Read it back in your next reply.

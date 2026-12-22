@@ -87,6 +87,7 @@ def test_no_home_slot_that_day_points_to_the_next_day_with_one(desk):
     assert res["home_slots"] == []
     nxt = res["next_home_slots"]
     assert nxt["date"] > d.isoformat() and nxt["home_slots"] and nxt["day"]
+    assert "at the showroom" in res["say"] and f"The first home slots are on {nxt['day']}" in res["say"]
 
 
 def test_home_only_search_returns_the_earliest_home_slots(desk):

@@ -24,6 +24,27 @@ from .validation import (
 OutletPurpose = Literal["buy", "test_drive", "service"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 TIME_OF_DAY_HOURS = {"morning": (0, 12), "afternoon": (12, 16), "evening": (16, 24)}
+_WHERE = {"showroom_slots": "at the showroom", "home_slots": "at your home", "available_slots": ""}
+
+
+def _either(times: list[str]) -> str:
+    return times[0] if len(times) == 1 else f"{', '.join(times[:-1])} or {times[-1]}"
+
+
+def _say_slots(result: dict[str, Any], requested: str | None) -> str:
+    """The free times of an availability result as one spoken line, showroom and home together."""
+    day = result["day"][0].upper() + result["day"][1:]
+    where = [_WHERE[k] for k in _WHERE if requested in result.get(k, [])]
+    if requested and where:
+        return f"{day}, {requested} is free {' and '.join(where)}.".replace("  ", " ").replace(" .", ".")
+    offers = [f"{_either(result[k][:3])} {_WHERE[k]}".strip() for k in _WHERE if result.get(k)]
+    say = f"{day}, I have {', and '.join(offers)}."
+    nxt = result.get("next_home_slots")
+    if "home_slots" in result and not result["home_slots"] and nxt:
+        say += f" The first home slots are on {nxt['day']}, at {_either(nxt['home_slots'])}."
+    return say
+
+
 _PART_OF_DAY: dict[str, TimeOfDay] = {
     "morning": "morning",
     "afternoon": "afternoon",
@@ -370,7 +391,12 @@ class SupportDesk:
                     "earliest": [],
                     "message": "Nothing free in the next 2 weeks. Offer a callback.",
                 }
-            return {"outlet": o["name"], "earliest": options}
+            first = options[0]
+            times = {k: v for k, v in first.items() if k.endswith("_slots") and v}
+            soonest = min((t for v in times.values() for t in v), key=lambda t: _hour(normalize_slot(t)))
+            where = " or ".join(_WHERE[k] for k, v in times.items() if soonest in v and _WHERE[k])
+            say = f"The earliest is {first['day']}, at {soonest}{' ' + where if where else ''}."
+            return {"outlet": o["name"], "earliest": options, "say": say}
 
         d = parse_date(date, allow_sunday=allow_sunday)
         result: dict[str, Any] = {"outlet": o["name"], **day_fields(d)}
@@ -389,6 +415,8 @@ class SupportDesk:
                 if hit:
                     result["next_home_slots"] = {**day_fields(hit), "home_slots": self._home_slots(o, hit, tod)[:3]}
                     break
+        if any_free:
+            result["say"] = _say_slots(result, wanted and spoken_time(wanted))
         if not any_free:
             other = [s for k in kinds for s in self.store.available_slots(k, o["id"], d)]
             if other and time_of_day:

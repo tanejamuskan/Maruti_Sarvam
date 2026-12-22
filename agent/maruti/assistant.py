@@ -309,9 +309,10 @@ class MarutiAssistant(Agent):
         model_name: str | None = None,
         home_test_drive: bool = False,
     ) -> str:
-        """Check free time slots at an outlet. Each result has `day`, the date as Riya should say it. For test
-        drives it returns both showroom_slots (at the showroom) and home_slots (the car comes to the customer),
-        and next_home_slots when that day has no home slot.
+        """Check free time slots at an outlet. Each result has `day`, the date as Riya should say it, and `say`,
+        the times to offer, as one line to say as given. For test drives it returns both showroom_slots (at the
+        showroom) and home_slots (the car comes to the customer), and next_home_slots when that day has no home
+        slot.
 
         Args:
             outlet_id: Outlet ID returned by find_outlets, e.g. "S-19NJ-19-000A".

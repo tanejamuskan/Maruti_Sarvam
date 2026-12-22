@@ -422,6 +422,23 @@ def test_car_info_is_speakable_and_suggests_models(desk):
     assert desk.suggest_models(3, "Electric", 9)["matches"] == []
 
 
+def test_availability_says_showroom_and_home_times_together(desk):
+    outlet = next(o["id"] for o in kb.outlets() if o["type"] == "showroom" and o["city"] == "Pune")
+    d = today_ist() + timedelta(days=3)
+    res = desk.availability(outlet, d.isoformat(), "test_drive")
+    showroom, home = res["showroom_slots"][:3], res["home_slots"][:3]
+    assert res["say"].startswith(f"{d.strftime('%A')}, {d.day} {d.strftime('%B')}, I have {showroom[0]}")
+    assert f"{showroom[-1]} at the showroom, and" in res["say"] and res["say"].endswith(f"{home[-1]} at your home.")
+    free = desk.availability(outlet, d.isoformat(), "test_drive", requested_time=showroom[0])
+    assert f"{showroom[0]} is free at the showroom" in free["say"]
+    earliest = desk.availability(outlet, None, "test_drive")
+    first = earliest["earliest"][0]
+    assert earliest["say"].startswith(f"The earliest is {first['day']}, at ")
+    workshop = next(o["id"] for o in kb.outlets() if o["type"] == "workshop" and o["city"] == "Pune")
+    weekday = d + timedelta(days=1) if d.weekday() == 6 else d
+    assert "showroom" not in desk.availability(workshop, weekday.isoformat(), "service")["say"]
+
+
 def test_a_part_of_day_passed_as_the_requested_time_filters_by_it(desk):
     outlet = next(o["id"] for o in kb.outlets() if o["type"] == "showroom" and o["city"] == "Pune")
     d = (today_ist() + timedelta(days=3)).isoformat()
