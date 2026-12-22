@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 # Unicode block ranges for scripts Bulbul can speak.
 _SCRIPTS: list[tuple[str, int, int]] = [
     ("deva", 0x0900, 0x097F),
@@ -25,6 +27,64 @@ _SCRIPT_TO_LANG = {
 }
 
 TTS_LANGUAGES = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+
+
+_LANG_NAMES = {
+    "beng": "Bengali",
+    "guru": "Punjabi",
+    "gujr": "Gujarati",
+    "orya": "Odia",
+    "taml": "Tamil",
+    "telu": "Telugu",
+    "knda": "Kannada",
+    "mlym": "Malayalam",
+}
+
+# Common Hindi words as callers type or STT romanises them. None of them is an English word, so two hits in one
+# message reliably mean Hinglish.
+_ROMAN_HINDI = {
+    "hai", "hain", "kya", "kyun", "mujhe", "mujhko", "humko", "hume", "chahiye", "kitni", "kitna", "kitne",
+    "kaise", "kahan", "kab", "nahi", "nahin", "haan", "aap", "aapka", "aapki", "aapke", "mera", "meri", "mere",
+    "karna", "karni", "karo", "kijiye", "karwana", "ki", "ka", "ke", "ko", "mein", "se", "kal", "shaam", "subah",
+    "parso", "gaadi", "gadi", "theek", "thik", "accha", "achha", "bhi", "aur", "koi", "paas", "wala", "wali",
+    "batao", "bataiye", "chalega", "raha", "rahi", "rahe", "hoga", "sakta", "sakte", "sakti", "dijiye", "abhi",
+    "kaunsa", "kaun", "yeh", "woh", "hum", "tum", "bahut", "zyada", "kam", "kuch", "lekin", "matlab", "bhai",
+}  # fmt: skip
+_ENGLISH_MARKERS = {
+    "the", "is", "are", "i", "my", "want", "to", "of", "please", "can", "what", "how", "when", "need", "and",
+    "you", "it", "for", "this", "that", "with", "book", "would", "like", "have", "do", "does",
+}  # fmt: skip
+
+
+def caller_language(text: str) -> str | None:
+    """Language of one caller message: "hi" (Hindi or Hinglish in Latin letters), "en", an Indic script name such
+    as "deva" or "taml", or None when the message is too short to tell (a name, a number, "ok")."""
+    counts: dict[str, int] = {}
+    for ch in text:
+        s = _script_of(ch)
+        if s:
+            counts[s] = counts.get(s, 0) + 1
+    indic = {k: v for k, v in counts.items() if k != "latn"}
+    if indic:
+        return max(indic, key=lambda k: indic[k])
+    words = [w.lower() for w in re.findall(r"[A-Za-z]+", text)]
+    if len({w for w in words if w in _ROMAN_HINDI}) >= 2:
+        return "hi"
+    if len({w for w in words if w in _ENGLISH_MARKERS}) >= 2:
+        return "en"
+    return None
+
+
+def reply_language_hint(language: str | None) -> str | None:
+    """Per-turn reminder for the LLM, so it replies in the script Bulbul speaks best."""
+    car_words = "keep English car words such as Swift, test drive, showroom and CNG in Latin letters"
+    if language == "hi":
+        return f"Reply in Hindi written in Devanagari script; {car_words}. Don't mention the language."
+    if language == "deva":
+        return f"Reply in the caller's language in Devanagari script; {car_words}. Don't mention the language."
+    if language in _LANG_NAMES:
+        return f"Reply in {_LANG_NAMES[language]}, in its own script. Don't mention the language."
+    return None
 
 
 def _script_of(ch: str) -> str | None:

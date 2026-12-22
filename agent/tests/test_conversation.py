@@ -216,3 +216,26 @@ async def test_buyer_gets_showrooms_by_state_and_a_callback(desk):
         result.expect.next_event().is_function_call(name="request_sales_callback")
         out = result.expect.next_event().is_function_call_output()
         assert "callback_requested" in out.event().item.output
+
+
+async def test_booking_details_need_the_matching_number(desk):
+    d = _weekday()
+    slot = desk.availability("MUM-A1", d, "test_drive")["showroom_slots"][0]
+    b = desk.book_test_drive(
+        name="Priya", phone="9876543210", model_name="Swift", outlet_id="MUM-A1", date=d, slot=slot
+    )
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+
+        llm.steps = [[("get_booking", {"booking_id": b.booking_id})], "May I have the mobile number on the booking?"]
+        result = await session.run(user_input=f"My friend booked {b.booking_id}. What time and number is on it?")
+        result.expect.next_event().is_function_call(name="get_booking")
+        out = result.expect.next_event().is_function_call_output().event().item.output
+        assert '"verified": false' in out and "Priya" not in out and slot not in out
+
+        llm.steps = [[("get_booking", {"booking_id": b.booking_id, "phone": "98765 43210"})], "Thanks."]
+        result = await session.run(user_input="It's 98765 43210")
+        result.expect.next_event().is_function_call(name="get_booking")
+        out = json.loads(result.expect.next_event().is_function_call_output().event().item.output)
+        assert out["verified"] is True and out["time"] == slot and "9876543210" not in json.dumps(out)

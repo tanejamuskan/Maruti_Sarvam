@@ -36,30 +36,30 @@ export const PREVIEW_ITEMS: ActivityItem[] = [
       "outlets": [
         {
           "outlet_id": "MUM-A1",
-          "name": "Maruti Suzuki Arena, Andheri",
+          "name": "Maruti Suzuki Arena Sai Service, Andheri East",
           "city": "Mumbai",
-          "address": "Andheri Kurla Road, Andheri East, Mumbai",
+          "address": "Arvind Chambers, Western Express Highway, Opposite Bisleri Factory, Andheri East, Mumbai",
           "sells": "Arena models"
         },
         {
           "outlet_id": "MUM-N1",
-          "name": "Nexa, Worli",
+          "name": "Nexa Sai Service, Lower Parel",
           "city": "Mumbai",
-          "address": "Dr Annie Besant Road, Worli, Mumbai",
+          "address": "Phoenix Mill Compound, Next To Big Bazar, 462, Senapati Bapat Marg, Lower Parel, Mumbai",
           "sells": "Nexa models"
         },
         {
           "outlet_id": "PUN-A1",
-          "name": "Maruti Suzuki Arena, Wakad",
+          "name": "Maruti Suzuki Arena My Car, Wakad",
           "city": "Pune",
-          "address": "Wakad, Pune",
+          "address": "Sr No. 131, Mbi - Blr Highway, Near Wakad Police Station, Pune",
           "sells": "Arena models"
         },
         {
           "outlet_id": "PUN-N1",
-          "name": "Nexa, Baner",
+          "name": "Nexa Excell Autovista, Baner",
           "city": "Pune",
-          "address": "Baner Road, Pune",
+          "address": "Survey No.98/2/A, Mauje Baner, Taluka Haveli, Pune",
           "sells": "Nexa models"
         }
       ],

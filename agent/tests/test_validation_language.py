@@ -2,12 +2,15 @@ from datetime import timedelta
 
 import pytest
 
-from maruti.language import detect_tts_language
+from maruti.language import caller_language, detect_tts_language, reply_language_hint
 from maruti.validation import (
     ValidationError,
     normalize_phone,
     normalize_registration,
+    normalize_slot,
     parse_date,
+    spoken_date,
+    spoken_time,
     today_ist,
 )
 
@@ -85,3 +88,82 @@ def test_prompt_keeps_caller_on_topic():
     assert "# Staying on topic" in text
     assert "after 3 redirects" in text
     assert "one one two" not in text
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("16:00", "16:00"),
+        ("9:00", "09:00"),
+        ("4 PM", "16:00"),
+        ("4pm", "16:00"),
+        ("10:30 a.m.", "10:30"),
+        ("12 PM", "12:00"),
+    ],
+)
+def test_normalize_slot(raw, expected):
+    assert normalize_slot(raw) == expected
+    with pytest.raises(ValidationError):
+        normalize_slot("evening")
+
+
+def test_spoken_date_and_time():
+    today = today_ist()
+    assert spoken_date(today).startswith("today, ")
+    assert spoken_date(today + timedelta(days=1)).startswith("tomorrow, ")
+    later = today + timedelta(days=5)
+    assert spoken_date(later) == f"{later.strftime('%A')}, {later.day} {later.strftime('%B')}"
+    assert (spoken_time("16:00"), spoken_time("10:30"), spoken_time("12:00")) == ("4 PM", "10:30 AM", "12 PM")
+    assert spoken_time("tomorrow evening") == "tomorrow evening"
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Brezza CNG ki mileage kitni hai?", "hi"),
+        ("Mujhe kal shaam Swift ki test drive chahiye, Andheri ke paas koi showroom hai?", "hi"),
+        ("मुझे स्विफ्ट की टेस्ट ड्राइव बुक करनी है।", "deva"),
+        ("நான் தமிழில் பேசலாமா?", "taml"),
+        ("Okay fine, I want to service my Alto in Lucknow.", "en"),
+        ("Can you speak in English please?", "en"),
+        ("Kiran, 9876543210, WhatsApp please.", None),
+        ("Yes.", None),
+    ],
+)
+def test_caller_language(text, expected):
+    assert caller_language(text) == expected
+
+
+def test_reply_language_hint():
+    assert "Devanagari" in reply_language_hint("hi")
+    assert "Hindi" not in reply_language_hint("deva")
+    assert "Tamil" in reply_language_hint("taml")
+    assert reply_language_hint("en") is None and reply_language_hint(None) is None
+
+
+def test_language_hint_rides_on_a_copy_of_the_last_caller_message():
+    from livekit.agents.llm import ChatContext
+
+    from maruti.assistant import with_language_hint
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="system", content="instructions")
+    ctx.add_message(role="user", content="Mujhe kal Swift ki test drive chahiye")
+    ctx.add_message(role="assistant", content="ठीक है।")
+    ctx.add_message(role="user", content="Haan")
+    hinted = with_language_hint(ctx)
+    assert "Devanagari" in hinted.items[-1].text_content
+    assert ctx.items[-1].text_content == "Haan"
+    english = ChatContext.empty()
+    english.add_message(role="user", content="I want to book a test drive")
+    assert with_language_hint(english) is english
+
+
+def test_prompt_has_a_calendar_and_stays_short():
+    from maruti.prompts import build_instructions
+
+    text = build_instructions("Riya")
+    for offset in (0, 1, 3, 13):
+        d = today_ist() + timedelta(days=offset)
+        assert f"{d.strftime('%A')}, {d.day} {d.strftime('%B')} = {d.isoformat()}" in text
+    assert len(text.split()) < 3400

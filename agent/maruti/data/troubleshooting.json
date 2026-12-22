@@ -78,8 +78,10 @@
       "severity": "critical",
       "symptoms": ["brakes not working", "brake failure", "brake pedal soft", "brake warning light", "brake noise", "car pulling when braking", "brake nahi lag rahe"],
       "steps": [
-        "If braking feels weak or the pedal sinks, slow down using lower gears and stop safely away from traffic.",
-        "Check whether the parking brake is fully released; the brake warning light can stay on if it is engaged.",
+        "If the pedal sinks or braking feels weak while driving: switch on the hazard lights, pump the brake pedal quickly, and shift down one gear at a time to slow the car.",
+        "Pull the handbrake up slowly and steadily, never sharply, and steer to the side of the road away from traffic. Keep the engine running until the car has stopped so the steering stays light.",
+        "Once stopped, switch off the engine and do not drive further. Call roadside assistance for towing.",
+        "If only the brake warning light is on, check whether the parking brake is fully released; the light stays on if it is engaged.",
         "A squealing sound when braking usually means worn brake pads that need replacement soon."
       ],
       "escalate_if": "always for a soft pedal, brake failure or warning light. Do not drive; call roadside assistance for towing.",
@@ -98,6 +100,33 @@
       ],
       "escalate_if": "you are on a highway or unsafe location, or the tyre has burst. Call roadside assistance.",
       "recommended_service": "Wheel alignment and balancing"
+    },
+    {
+      "id": "breakdown-on-road",
+      "title": "Car stopped or broke down on a road or highway",
+      "severity": "critical",
+      "symptoms": ["car died on highway", "car stopped in the middle of the road", "breakdown on highway", "car stalled in traffic", "engine died while driving", "stuck on expressway", "gaadi beech raste mein band ho gayi"],
+      "steps": [
+        "Switch on the hazard lights at once. If the car is still rolling, steer it onto the shoulder or as far left as you can.",
+        "Get everyone out on the side away from traffic and wait behind the barrier or well off the road, not in or in front of the car.",
+        "If it is safe to walk there, place the warning triangle about 50 metres behind the car.",
+        "Call roadside assistance for towing. If you feel unsafe or anyone is hurt, call 112."
+      ],
+      "escalate_if": "always. Do not try repairs on a live highway; wait for roadside assistance.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "waterlogged",
+      "title": "Car stalled in water or flooded",
+      "severity": "critical",
+      "symptoms": ["stuck in water", "car stopped in rainwater", "flooded car", "waterlogged", "water entered engine", "car drowned in flood", "paani mein band ho gayi"],
+      "steps": [
+        "Do not try to start the engine again; water drawn into the engine can cause severe damage.",
+        "If the water is rising or flowing, get everyone out and move to higher ground. Call 112 if anyone is in danger.",
+        "Call roadside assistance to tow the car to a workshop, and inform your insurer before any repair."
+      ],
+      "escalate_if": "always. The car must be towed and checked before it is started.",
+      "recommended_service": "Insurance claim repair"
     },
     {
       "id": "low-mileage",
@@ -158,13 +187,39 @@
       "id": "strange-noise",
       "title": "Strange noise or vibration",
       "severity": "medium",
-      "symptoms": ["noise", "vibration", "rattling", "knocking", "steering vibration", "car shaking", "awaaz aa rahi hai"],
+      "symptoms": ["noise", "vibration", "rattling", "steering vibration", "car shaking", "awaaz aa rahi hai"],
       "steps": [
         "Note when the noise happens: while braking, turning, accelerating or over bumps. This helps the technician diagnose quickly.",
         "Steering vibration at highway speed usually means wheel balancing is needed.",
         "Clunking over bumps may indicate worn suspension parts."
       ],
       "escalate_if": "the noise is loud and grinding, or the car pulls strongly to one side.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "interior-rattle",
+      "title": "Click or rattle from the glovebox, dashboard or cabin",
+      "severity": "low",
+      "symptoms": ["glovebox noise", "glovebox clicking", "glove box rattle", "dashboard rattle", "clicking from dashboard", "rattle inside the cabin", "interior rattle", "door pad rattle"],
+      "steps": [
+        "Empty the glovebox, or the door pocket the sound comes from; loose coins, keys, pens and papers often click over bumps.",
+        "Close the glovebox firmly and check that the latch clicks shut and the lid doesn't move when pressed.",
+        "If the click continues with it empty and latched, a technician can tighten the hinge or dashboard trim in a short visit."
+      ],
+      "escalate_if": "the sound continues with the glovebox empty and latched.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "engine-knocking",
+      "title": "Engine knocking or pinging",
+      "severity": "high",
+      "symptoms": ["engine knocking", "knocking sound from engine", "pinging", "engine knock", "tapping from engine", "engine noise"],
+      "steps": [
+        "Drive gently and avoid hard acceleration, heavy loads and climbing in a high gear until the car has been inspected.",
+        "With the engine off and cool, check the engine oil level on the dipstick; low oil can cause knocking.",
+        "Use the fuel grade given in the owner's manual; poor or wrong fuel can cause pinging."
+      ],
+      "escalate_if": "the knock is loud or metallic, gets worse, or a red oil or temperature light comes on. Stop driving and call roadside assistance.",
       "recommended_service": "Running repair"
     },
     {

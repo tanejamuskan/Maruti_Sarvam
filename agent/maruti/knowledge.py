@@ -244,6 +244,38 @@ def resolve_location(text: str) -> tuple[str | None, list[str]]:
     return None, []
 
 
+_GENERIC_PLACE_WORDS = {"maruti", "suzuki", "arena", "nexa", "service", "road", "main", "new", "west", "east", "near"}
+
+
+@lru_cache(maxsize=1)
+def _place_noise() -> frozenset[str]:
+    """Words that say nothing about where in a city an outlet is: city, state and brand names. An alias that is also
+    an outlet's area (Thane) still counts as a place."""
+    outlet_words = {w for o in _dealers()["outlets"] for w in re.findall(r"\w+", o["address"].lower())}
+    names = set(supported_cities()) | set(regions())
+    aliases = {w for a in _dealers()["city_aliases"] for w in re.findall(r"\w+", a.lower())} - outlet_words
+    return frozenset(_GENERIC_PLACE_WORDS | aliases | {w for n in names for w in re.findall(r"\w+", n.lower())})
+
+
+def proximity_score(outlet: dict[str, Any], near: str | None) -> float:
+    """1.0 when the caller's area or PIN code is the outlet's own, 0.8 for a fuzzy area match, else 0."""
+    if not near or not near.strip():
+        return 0.0
+    digits = re.sub(r"\D", "", near)
+    if len(digits) == 6:
+        return 1.0 if outlet.get("pincode") == digits else 0.0
+    noise = _place_noise()
+    words = [w for w in re.findall(r"\w+", near.lower()) if len(w) > 2 and w not in noise]
+    tokens = [t for t in re.findall(r"\w+", f"{outlet['name']} {outlet['address']}".lower()) if t not in noise]
+    best = 0.0
+    for w in words:
+        if w in tokens:
+            best = 1.0
+        elif difflib.get_close_matches(w, tokens, n=1, cutoff=0.8):
+            best = max(best, 0.8)
+    return best
+
+
 def rank_by_proximity(outlets: list[dict[str, Any]], near: str | None) -> list[dict[str, Any]]:
     """Closest first: by PIN code distance for a PIN code, else by how well the area name matches the address."""
     if not near or not near.strip():
@@ -251,22 +283,33 @@ def rank_by_proximity(outlets: list[dict[str, Any]], near: str | None) -> list[d
     digits = re.sub(r"\D", "", near)
     if len(digits) == 6:
         return sorted(outlets, key=lambda o: abs(int(o.get("pincode", "0")) - int(digits)))
-    words = [w for w in re.findall(r"\w+", near.lower()) if len(w) > 2]
+    return sorted(outlets, key=lambda o: proximity_score(o, near), reverse=True)
 
-    def score(o: dict[str, Any]) -> float:
-        text = f"{o['name']} {o['address']}".lower()
-        tokens = re.findall(r"\w+", text)
-        best = 0.0
-        for w in words:
-            if w in tokens:
-                best = max(best, 1.0)
-            else:
-                close = difflib.get_close_matches(w, tokens, n=1, cutoff=0.8)
-                if close:
-                    best = max(best, 0.8)
-        return best
 
-    return sorted(outlets, key=score, reverse=True)
+def recommend_models(
+    budget_lakh: float | None = None,
+    fuel: str | None = None,
+    seats: int | None = None,
+    limit: int = 3,
+) -> list[dict[str, Any]]:
+    """Models that fit a buyer's needs, best fit first.
+
+    A model fits the budget when most of its price range is within it. Cars with far more seats than needed are left
+    out, and the roomiest car that still fits the budget is ranked first.
+    """
+    fuel_key = _norm(fuel or "")
+    picks = []
+    for m in catalog():
+        lo, hi = m["price_lakh"]
+        if budget_lakh and (lo + hi) / 2 > budget_lakh:
+            continue
+        if fuel_key and not any(fuel_key in _norm(f) or _norm(f) in fuel_key for f in m["fuels"]):
+            continue
+        if seats and not (seats <= m["seats"] <= seats + 1):
+            continue
+        picks.append(m)
+    picks.sort(key=lambda m: (m["price_lakh"][0], m["price_lakh"][1]), reverse=True)
+    return picks[:limit]
 
 
 def outlet_hours(outlet_type: str) -> str:

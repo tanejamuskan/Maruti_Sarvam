@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from typing import Any, Literal
 
@@ -12,15 +13,20 @@ from .validation import (
     clean_name,
     normalize_phone,
     normalize_registration,
+    normalize_slot,
     parse_date,
+    spoken_date,
+    spoken_time,
     today_ist,
 )
 
 OutletPurpose = Literal["buy", "test_drive", "service"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 TIME_OF_DAY_HOURS = {"morning": (0, 12), "afternoon": (12, 16), "evening": (16, 24)}
+OPEN_HOURS = {"showroom": (10, 20), "workshop": (9, 18)}
 
 ROADSIDE_ASSISTANCE = "1800 102 1800"
+HELPLINE = "1800 102 1800"
 REMINDER_CHANNELS = {"sms": "SMS", "whatsapp": "WhatsApp", "both": "SMS and WhatsApp"}
 
 
@@ -47,6 +53,24 @@ def _filter_slots(slots: list[str], time_of_day: str | None) -> list[str]:
 
 def _hour(slot: str) -> int:
     return int(slot.split(":")[0])
+
+
+def _lakh(x: float) -> str:
+    return f"{x:g}"
+
+
+def _model_summary(m: dict[str, Any]) -> dict[str, Any]:
+    lo, hi = m["price_lakh"]
+    return {
+        "model": m["name"],
+        "sold_at": m["channel"],
+        "body_type": m["body"],
+        "fuel_options": m["fuels"],
+        "indicative_ex_showroom_price": f"{_lakh(lo)} to {_lakh(hi)} lakh rupees",
+        "seats": m["seats"],
+        "mileage": m["mileage"],
+        "highlights": m["highlights"],
+    }
 
 
 def _match_service_type(raw: str) -> str:
@@ -77,35 +101,70 @@ class SupportDesk:
         if not m:
             names = ", ".join(x["name"] for x in kb.catalog())
             raise ValidationError(f"No Maruti Suzuki model matches '{model_name}'. Current models: {names}.")
-        lo, hi = m["price_lakh"]
         return {
-            "model": m["name"],
-            "sold_at": m["channel"],
-            "body_type": m["body"],
-            "fuel_options": m["fuels"],
-            "indicative_ex_showroom_price": f"{lo} to {hi} lakh rupees",
-            "seats": m["seats"],
-            "mileage": m["mileage"],
-            "highlights": m["highlights"],
+            **_model_summary(m),
             "note": "Indicative sample prices. On-road price varies by city and variant.",
         }
+
+    def suggest_models(
+        self, budget_lakh: float | None = None, fuel: str | None = None, seats: int | None = None
+    ) -> dict[str, Any]:
+        picks = kb.recommend_models(budget_lakh, fuel, seats)
+        if not picks:
+            return {"matches": [], "message": "No model fits all of these needs. Ask which need matters most."}
+        return {
+            "matches": [_model_summary(m) for m in picks],
+            "message": "Best fit first. Suggest at most 2, with one reason each.",
+        }
+
+    @staticmethod
+    def _outlet_suggestion(
+        found: list[dict[str, Any]], cities: list[str], near: str | None, label: str, by_pincode: bool
+    ) -> str:
+        if len(cities) > 1:
+            return (
+                f"Outlets are in {', '.join(cities[:-1])} and {cities[-1]}. Name these cities and ask which one suits "
+                "the caller before naming outlets."
+            )
+        if len(found) == 1:
+            return f"{found[0]['name']} is the only {label} in {cities[0]}. Use it; don't ask the caller to choose."
+        top = kb.proximity_score(found[0], near)
+        if by_pincode or (top > 0 and top > kb.proximity_score(found[1], near)):
+            return f"{found[0]['name']} is the closest to {near}. Suggest it and move on to the next step."
+        return (
+            f"Name these {label}s and ask which is nearer for the caller. If they said any is fine, use "
+            f"{found[0]['name']}."
+        )
 
     def outlets(
         self, location: str, purpose: OutletPurpose, model_name: str | None = None, near: str | None = None
     ) -> dict[str, Any]:
         if not near and kb.city_for_pincode(location):
             near = location
+        if location.strip().lower() in ("india", "bharat", "hindustan", "all india"):
+            raise ValidationError("That is the whole country, not a place. Ask which city the caller is in.")
         region, cities = kb.resolve_location(location)
         if not cities:
-            raise ValidationError(f"'{location}' is not covered by this line yet. Covered: {coverage_summary()}.")
+            offer = (
+                f"the helpline {HELPLINE}" if purpose == "service" else f"a sales callback or the helpline {HELPLINE}"
+            )
+            raise ValidationError(
+                f"'{location}' is not covered by this line yet, so name no outlet there. Say so, name a few covered "
+                f"cities, and offer {offer}. Covered: {coverage_summary()}."
+            )
         outlet_type = "workshop" if purpose == "service" else "showroom"
         channel = None
         if model_name and outlet_type == "showroom":
-            m = kb.find_model(model_name)
-            channel = m["channel"] if m else None
+            if model_name.strip().lower() in ("arena", "nexa"):
+                channel = model_name.strip().title()
+            else:
+                m = kb.find_model(model_name)
+                channel = m["channel"] if m else None
         found = kb.rank_by_proximity([o for city in cities for o in kb.find_outlets(city, outlet_type, channel)], near)
         if near:
             found = found[:3]
+        label = f"{channel} {outlet_type}" if channel else outlet_type
+        by_pincode = len(re.sub(r"\D", "", near or "")) == 6
         result: dict[str, Any] = {
             "cities": cities,
             "hours": kb.outlet_hours(outlet_type),
@@ -126,6 +185,7 @@ class SupportDesk:
             result["closest_first_to"] = near
         if outlet_type == "showroom" and purpose == "test_drive":
             result["home_test_drive"] = "Available from every showroom: the car comes to the customer's home or office."
+        result["suggestion"] = self._outlet_suggestion(found, cities, near, label, by_pincode)
         return result
 
     def _outlet(self, outlet_id: str, purpose: BookingKind) -> dict[str, Any]:
@@ -141,19 +201,39 @@ class SupportDesk:
         date: str | None,
         purpose: BookingKind,
         time_of_day: TimeOfDay | None = None,
+        requested_time: str | None = None,
+        model_name: str | None = None,
     ) -> dict[str, Any]:
-        """Free slots. For test drives, returns both showroom slots and home test drive slots."""
+        """Free slots, as spoken times ("4 PM"). For test drives, returns both showroom and home test drive slots.
+
+        With requested_time, each list holds the free times closest to it, and the result says whether that exact
+        time is free and whether it is outside opening hours.
+        """
         o = self._outlet(outlet_id, purpose)
+        if model_name and purpose != "service":
+            m = kb.find_model(model_name)
+            if m and m["channel"] != o["channel"]:
+                raise ValidationError(
+                    f"{m['name']} is sold only at {m['channel']} showrooms, and {o['name']} is an {o['channel']} "
+                    f"showroom. Tell the caller, then call find_outlets with model_name {m['name']}."
+                )
         kinds: list[BookingKind] = (
             ["test_drive", "home_test_drive"] if purpose in ("test_drive", "home_test_drive") else [purpose]
         )
         allow_sunday = purpose != "service"
+        wanted = normalize_slot(requested_time) if requested_time else None
 
         def free(kind: BookingKind, d: Any) -> list[str]:
-            return _filter_slots(self.store.available_slots(kind, o["id"], d), time_of_day)
+            slots = _filter_slots(self.store.available_slots(kind, o["id"], d), time_of_day)
+            if wanted:
+                slots = sorted(sorted(slots, key=lambda s: abs(_hour(s) - _hour(wanted)))[:3])
+            return [spoken_time(s) for s in slots]
 
         def label(kind: BookingKind) -> str:
-            return {"test_drive": "showroom_slots", "home_test_drive": "home_slots"}.get(kind, "slots")
+            return {"test_drive": "showroom_slots", "home_test_drive": "home_slots"}.get(kind, "available_slots")
+
+        def day_fields(d: Any) -> dict[str, str]:
+            return {"date": d.isoformat(), "day": spoken_date(d)}
 
         if not date or date.strip().lower() in ("earliest", "any", "anytime", "asap", "soonest"):
             options = []
@@ -164,7 +244,7 @@ class SupportDesk:
                     continue
                 day = {label(k): free(k, d)[:3] for k in kinds}
                 if any(day.values()):
-                    options.append({"date": d.isoformat(), "weekday": d.strftime("%A"), **day})
+                    options.append({**day_fields(d), **day})
                 if len(options) == 2:
                     break
             if not options:
@@ -176,18 +256,19 @@ class SupportDesk:
             return {"outlet": o["name"], "earliest": options}
 
         d = parse_date(date, allow_sunday=allow_sunday)
-        result: dict[str, Any] = {"outlet": o["name"], "date": d.isoformat(), "weekday": d.strftime("%A")}
+        result: dict[str, Any] = {"outlet": o["name"], **day_fields(d)}
         any_free = False
         for k in kinds:
             slots = free(k, d)
             any_free = any_free or bool(slots)
-            result["available_slots" if k == "service" else label(k)] = slots
+            result[label(k)] = slots
+        if wanted:
+            result["requested_time"] = self._requested_time_note(o, d, kinds, wanted)
         if not any_free:
             other = [s for k in kinds for s in self.store.available_slots(k, o["id"], d)]
             if other and time_of_day:
-                result["message"] = (
-                    f"No {time_of_day} slots on this date. Other times that day: {', '.join(sorted(set(other))[:3])}."
-                )
+                times = ", ".join(spoken_time(s) for s in sorted(set(other))[:3])
+                result["message"] = f"No {time_of_day} slots on this date. Other times that day: {times}."
             else:
                 nxt = self.availability(o["id"], None, purpose, time_of_day)["earliest"]
                 result["message"] = "Fully booked on this date."
@@ -195,21 +276,31 @@ class SupportDesk:
                     result["next_available"] = nxt[0]
         return result
 
+    def _requested_time_note(self, o: dict[str, Any], d: Any, kinds: list[BookingKind], wanted: str) -> str:
+        said = spoken_time(wanted)
+        free = [k for k in kinds if wanted in self.store.available_slots(k, o["id"], d)]
+        if free:
+            where = " and ".join("at the showroom" if k == "test_drive" else "at home" for k in free)
+            return f"{said} is free{'' if kinds == ['service'] else ' ' + where}."
+        open_h, close_h = OPEN_HOURS[o["type"]]
+        if not open_h <= _hour(wanted) < close_h:
+            return (
+                f"{said} is outside opening hours ({kb.outlet_hours(o['type'])}). Say so, then offer the closest "
+                "times listed."
+            )
+        return f"{said} is not free. Offer the closest times listed."
+
     def _reserve(self, kind: BookingKind, outlet: dict[str, Any], date: str, slot: str) -> tuple[str, str]:
         d = parse_date(date, allow_sunday=kind != "service")
-        slot = slot.strip()
-        if len(slot) == 4 and slot[1] == ":":
-            slot = "0" + slot
+        slot = normalize_slot(slot)
         available = self.store.available_slots(kind, outlet["id"], d)
         if slot not in available:
             if not available:
-                raise ValidationError(f"No slots are left on {d.isoformat()}. Ask the customer for another date.")
-            try:
-                nearest = sorted(available, key=lambda s: abs(_hour(s) - _hour(slot)))[:2]
-            except ValueError:
-                nearest = available[:2]
+                raise ValidationError(f"No slots are left on {spoken_date(d)}. Ask the customer for another date.")
+            nearest = sorted(available, key=lambda s: abs(_hour(s) - _hour(slot)))[:2]
             raise ValidationError(
-                f"The {slot} slot on {d.isoformat()} is not available. Offer the nearest: {', '.join(nearest)}."
+                f"{spoken_time(slot)} on {spoken_date(d)} is not available. Offer the nearest: "
+                f"{', '.join(spoken_time(s) for s in nearest)}."
             )
         return d.isoformat(), slot
 
@@ -309,6 +400,23 @@ class SupportDesk:
             raise ValidationError(f"No booking found with ID '{booking_id}'. Ask the customer to repeat it.")
         return b
 
+    def lookup_booking(self, booking_id: str, phone: str | None) -> dict[str, Any]:
+        """Booking details, only for a caller who gives the mobile number the booking was made with."""
+        b = self.get_booking(booking_id)
+        if not (phone or "").strip():
+            return {
+                "booking_id": b.booking_id,
+                "verified": False,
+                "message": "This booking exists. Ask for the mobile number it was made with, and share no detail "
+                "of it (name, model, day, time, outlet) until that number matches.",
+            }
+        if normalize_phone(phone or "") != b.phone:
+            raise ValidationError(
+                "The mobile number does not match this booking. Share no details of it. Ask the caller to check the "
+                "number, or ask the person who made the booking to call."
+            )
+        return {**b.to_public(), "verified": True}
+
     def cancel_booking(self, booking_id: str, phone: str) -> Booking:
         b = self.get_booking(booking_id)
         if normalize_phone(phone) != b.phone:
@@ -343,16 +451,22 @@ class SupportDesk:
         outlet_id: str | None = None,
         notes: str | None = None,
     ) -> Booking:
+        m = kb.find_model(model_name) if model_name else None
         if outlet_id:
             o = self._outlet(outlet_id, "callback")
         else:
             _, cities = kb.resolve_location(location)
             showrooms = [o for city in cities for o in kb.find_outlets(city, "showroom")]
-            if not showrooms:
-                raise ValidationError(f"'{location}' is not covered by this line yet. Covered: {coverage_summary()}.")
-            m = kb.find_model(model_name) if model_name else None
-            o = next((s for s in showrooms if m and s["channel"] == m["channel"]), showrooms[0])
-        m = kb.find_model(model_name) if model_name else None
+            if showrooms:
+                o = next((s for s in showrooms if m and s["channel"] == m["channel"]), showrooms[0])
+            else:
+                # Places this line doesn't cover yet go to the national sales desk instead of a local showroom.
+                o = {
+                    "id": "NATIONAL",
+                    "city": location.strip().title(),
+                    "name": "Maruti Suzuki sales team",
+                    "address": "",
+                }
         booking = Booking(
             booking_id=new_booking_id("callback"),
             kind="callback",

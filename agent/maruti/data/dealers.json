@@ -6,18 +6,22 @@
       "city": "Ahmedabad",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, SG Highway",
-      "address": "SG Highway, Ahmedabad",
-      "pincode": "380054"
+      "name": "Maruti Suzuki Arena Kiran Motors, SG Highway",
+      "address": "Opp. Rajpath Club, Sarkhej-Gandhinagar Highway, Ahmedabad",
+      "pincode": "380015",
+      "phone": "9824014114",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "AMD-N1",
       "city": "Ahmedabad",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Prahlad Nagar",
-      "address": "Prahlad Nagar, Ahmedabad",
-      "pincode": "380015"
+      "name": "Nexa Kataria Automobiles, Prahlad Nagar",
+      "address": "G.F. Mondeal Square, Nr. Prahladnagar Garden, S.G. Highway, Ahmedabad",
+      "pincode": "380015",
+      "phone": "7572900000",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "AMD-W1",
@@ -87,36 +91,44 @@
       "city": "Chennai",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Anna Nagar",
-      "address": "2nd Avenue, Anna Nagar, Chennai",
-      "pincode": "600040"
+      "name": "Maruti Suzuki Arena Popular Vehicles, Anna Nagar",
+      "address": "No. 43(2), \"A\" Block, 2Nd Avenue, Annanagar East Chennai",
+      "pincode": "600102",
+      "phone": "8939815506",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "CHE-A2",
       "city": "Chennai",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Velachery",
-      "address": "Velachery Main Road, Chennai",
-      "pincode": "600042"
+      "name": "Maruti Suzuki Arena Popular Vehicles, Pallikaranai",
+      "address": "No 9 &10, Velachery Main Road, Balaji Nagar, Pallakaranai, Chennai",
+      "pincode": "600100",
+      "phone": "9176220202",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "CHE-N1",
       "city": "Chennai",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, OMR",
-      "address": "Old Mahabalipuram Road, Thoraipakkam, Chennai",
-      "pincode": "600097"
+      "name": "Nexa Pillai and Sons, OMR Perungudi",
+      "address": "No.74, Old Mahabalipuram Road, Perungudi, Chennai",
+      "pincode": "600096",
+      "phone": "9994714068",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "CHE-N2",
       "city": "Chennai",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Ambattur",
-      "address": "CTH Road, Ambattur, Chennai",
-      "pincode": "600053"
+      "name": "Nexa Khivraj Motors, Ambattur",
+      "address": "Flat No.-85, Fb4, South Avenue Road, Sidco Industrial Complex, Ambattur, Chennai, Tamilnadu",
+      "pincode": "600058",
+      "phone": "9841440526",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "CHE-W1",
@@ -132,36 +144,53 @@
       "city": "Delhi",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Karol Bagh",
-      "address": "Pusa Road, Karol Bagh, New Delhi",
-      "pincode": "110005"
+      "name": "Maruti Suzuki Arena Competent Automobiles, Moti Nagar",
+      "address": "19 Shivaji Marg, Moti Nagar, New Delhi",
+      "pincode": "110015",
+      "phone": "8700377562",
+      "nearby_areas": [
+        "Karol Bagh"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "DEL-A2",
       "city": "Delhi",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Rohini",
-      "address": "Sector 9, Rohini, New Delhi",
-      "pincode": "110085"
+      "name": "Maruti Suzuki Arena TR Sawhney Motors, Rohini",
+      "address": "B-6, Badli Industrial Area, Phase - 1, Rohini, New Delhi",
+      "pincode": "110085",
+      "phone": "8287981790",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "DEL-N1",
       "city": "Delhi",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Saket",
-      "address": "Press Enclave Marg, Saket, New Delhi",
-      "pincode": "110017"
+      "name": "Nexa TR Sawhney Automobiles, Green Park",
+      "address": "A4, Green Park Extension, New Delhi",
+      "pincode": "110093",
+      "phone": "8802129187",
+      "nearby_areas": [
+        "Saket"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "DEL-N2",
       "city": "Delhi",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Rajouri Garden",
-      "address": "Najafgarh Road, Rajouri Garden, New Delhi",
-      "pincode": "110027"
+      "name": "Nexa Swastik Motocorp, Najafgarh Road",
+      "address": "Plot No.16, Shivaji Marg, Najafgarh Road, Industrail Area, New Delhi",
+      "pincode": "110015",
+      "phone": "8885556047",
+      "nearby_areas": [
+        "Rajouri Garden"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "DEL-W1",
@@ -213,36 +242,44 @@
       "city": "Hyderabad",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Kukatpally",
-      "address": "KPHB Colony, Kukatpally, Hyderabad",
-      "pincode": "500072"
+      "name": "Maruti Suzuki Arena Varun Motors, Kukatpally",
+      "address": "Plot No.:4, Kk House, Kukatpally, Hyderabad",
+      "pincode": "500072",
+      "phone": "9052655000",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "HYD-A2",
       "city": "Hyderabad",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, LB Nagar",
-      "address": "Sagar Ring Road, LB Nagar, Hyderabad",
-      "pincode": "500074"
+      "name": "Maruti Suzuki Arena Kalyani Motors, LB Nagar",
+      "address": "3-12-65, Laxmi Nagar, Sn Cly, Balaji Nagar, Mansoorabad, Lb Nagar, Hyderabad",
+      "pincode": "500068",
+      "phone": "9100222410",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "HYD-N1",
       "city": "Hyderabad",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Gachibowli",
-      "address": "Gachibowli, Hyderabad",
-      "pincode": "500032"
+      "name": "Nexa Jayabheri Automotives, Gachibowli",
+      "address": "Plot No.-1, Jayabheri Enclave, Gachibowli, Hyderabad",
+      "pincode": "500032",
+      "phone": "8886011153",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "HYD-N2",
       "city": "Hyderabad",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Banjara Hills",
-      "address": "Road No 12, Banjara Hills, Hyderabad",
-      "pincode": "500034"
+      "name": "Nexa Varun Motors, Banjara Hills",
+      "address": "D. No. 8-2-120/117/A/2, Road No-2, Near Jubille Hills Check, Post, Banjara Hills, Hyderabad",
+      "pincode": "500034",
+      "phone": "8712601560",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "HYD-W1",
@@ -258,18 +295,22 @@
       "city": "Jaipur",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Malviya Nagar",
-      "address": "Malviya Nagar, Jaipur",
-      "pincode": "302017"
+      "name": "Maruti Suzuki Arena Satnam Motocorp, Malviya Nagar",
+      "address": "20-21, Usha Colony, Apex Circle, Malviya Nagar, Jaipur, Rajasthan",
+      "pincode": "302015",
+      "phone": "7230029996",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "JAI-N1",
       "city": "Jaipur",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Tonk Road",
-      "address": "Tonk Road, Jaipur",
-      "pincode": "302015"
+      "name": "Nexa Prem Motors, Tonk Road",
+      "address": "Khasra No.54/207, Village-Manpur Devri, Gopalpur Bypass, Tonk Road, Jaipur, Rajasthan",
+      "pincode": "302015",
+      "phone": "8058999713",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "JAI-W1",
@@ -285,18 +326,25 @@
       "city": "Kolkata",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Salt Lake",
-      "address": "Sector V, Salt Lake, Kolkata",
-      "pincode": "700091"
+      "name": "Maruti Suzuki Arena Aamaar Auto, Salt Lake Sector 5",
+      "address": "Plot No.-5, Block Bn, Adventzinfinity@5, Office No.1A, Sector-V, Salt Lake, Kolkata, West Bengal",
+      "pincode": "700091",
+      "phone": "6290703367",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "KOL-N1",
       "city": "Kolkata",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Park Street",
-      "address": "Park Street, Kolkata",
-      "pincode": "700016"
+      "name": "Nexa Sanei Motors, Science City",
+      "address": "Ideal Unique Center, 10, East Topsia Road, Near Science City, Beside Atmosphere Building, Kolkata",
+      "pincode": "700046",
+      "phone": "7605099939",
+      "nearby_areas": [
+        "Park Street"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "KOL-W1",
@@ -312,18 +360,22 @@
       "city": "Lucknow",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Gomti Nagar",
-      "address": "Vibhuti Khand, Gomti Nagar, Lucknow",
-      "pincode": "226010"
+      "name": "Maruti Suzuki Arena Mega Motors, Gomti Nagar",
+      "address": "Tc.12, Vibhuti Khand, Gomtinagar, Lucknow, Uttar Pradesh",
+      "pincode": "226010",
+      "phone": "8874900900",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "LKO-N1",
       "city": "Lucknow",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Hazratganj",
-      "address": "Hazratganj, Lucknow",
-      "pincode": "226001"
+      "name": "Nexa Anand Motors, Hazratganj",
+      "address": "12-Rani Laxmi Bai Marg, Tulsi Complex, Hazratganj, Lucknow",
+      "pincode": "226001",
+      "phone": "6388366439",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "LKO-W1",
@@ -339,9 +391,11 @@
       "city": "Mumbai",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Andheri",
-      "address": "Andheri Kurla Road, Andheri East, Mumbai",
-      "pincode": "400069"
+      "name": "Maruti Suzuki Arena Sai Service, Andheri East",
+      "address": "Arvind Chambers, Western Express Highway, Opposite Bisleri Factory, Andheri East, Mumbai",
+      "pincode": "400069",
+      "phone": "8879610413",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "MUM-A2",
@@ -357,18 +411,27 @@
       "city": "Mumbai",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Worli",
-      "address": "Dr Annie Besant Road, Worli, Mumbai",
-      "pincode": "400018"
+      "name": "Nexa Sai Service, Lower Parel",
+      "address": "Phoenix Mill Compound, Next To Big Bazar, 462, Senapati Bapat Marg, Lower Parel, Mumbai",
+      "pincode": "400013",
+      "phone": "7506704714",
+      "nearby_areas": [
+        "Worli"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "MUM-N2",
       "city": "Mumbai",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Powai",
-      "address": "Saki Vihar Road, Powai, Mumbai",
-      "pincode": "400072"
+      "name": "Nexa My Car, Bhandup",
+      "address": "Shop No.E-01, Milkat No.S-3945(6G), Ground Floor, Neptune Magnet Mall, Eastern Business Dist., Maharashtra, Mumbai",
+      "pincode": "400078",
+      "nearby_areas": [
+        "Powai"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "MUM-W1",
@@ -393,18 +456,22 @@
       "city": "Noida",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Sector 18",
-      "address": "Sector 18, Noida",
-      "pincode": "201301"
+      "name": "Maruti Suzuki Arena Vipul Motors, Sector 18",
+      "address": "P-6 Ocean Complex, Sector-18, Noida",
+      "pincode": "201301",
+      "phone": "9990236328",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "NOI-N1",
       "city": "Noida",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Sector 63",
-      "address": "Sector 63, Noida",
-      "pincode": "201309"
+      "name": "Nexa Vipul Motors, Sector 63",
+      "address": "Plot No.: H-153, Sector-63, Noida",
+      "pincode": "201309",
+      "phone": "7836919102",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "NOI-W1",
@@ -420,36 +487,50 @@
       "city": "Pune",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Wakad",
-      "address": "Wakad, Pune",
-      "pincode": "411057"
+      "name": "Maruti Suzuki Arena My Car, Wakad",
+      "address": "Sr No. 131, Mbi - Blr Highway, Near Wakad Police Station, Pune",
+      "pincode": "411057",
+      "phone": "9326530004",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "PUN-A2",
       "city": "Pune",
       "type": "showroom",
       "channel": "Arena",
-      "name": "Maruti Suzuki Arena, Kharadi",
-      "address": "Nagar Road, Kharadi, Pune",
-      "pincode": "411014"
+      "name": "Maruti Suzuki Arena Kothari Auto Wheels, Nagar Road",
+      "address": "2, Trade Net, 33/2B/1, Nagar Road, Pune, Maharashtra",
+      "pincode": "411014",
+      "phone": "8411002082",
+      "nearby_areas": [
+        "Kharadi"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "PUN-N1",
       "city": "Pune",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Baner",
-      "address": "Baner Road, Pune",
-      "pincode": "411045"
+      "name": "Nexa Excell Autovista, Baner",
+      "address": "Survey No.98/2/A, Mauje Baner, Taluka Haveli, Pune",
+      "pincode": "411045",
+      "phone": "8291960365",
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "PUN-N2",
       "city": "Pune",
       "type": "showroom",
       "channel": "Nexa",
-      "name": "Nexa, Kothrud",
-      "address": "Paud Road, Kothrud, Pune",
-      "pincode": "411038"
+      "name": "Nexa Wonder Cars, Sinhagad Road",
+      "address": "Guardian Cityscapes, Sinhagad Road, Near Rajaram Bridge, Pune, Maharashtra, (Showroom No.2, Building No.F)",
+      "pincode": "411030",
+      "phone": "7447420204",
+      "nearby_areas": [
+        "Kothrud"
+      ],
+      "source": "Maruti Suzuki dealer locator, October 2026"
     },
     {
       "id": "PUN-W1",

@@ -4,7 +4,11 @@ import pytest
 
 from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
-from maruti.validation import ValidationError, today_ist
+from maruti.validation import ValidationError, normalize_slot, today_ist
+
+
+def _hour(spoken: str) -> int:
+    return int(normalize_slot(spoken)[:2])
 
 
 def next_weekday(days_ahead: int = 2) -> str:
@@ -164,9 +168,9 @@ def test_reschedule_booking(desk):
     with pytest.raises(ValidationError, match="does not match"):
         desk.reschedule_booking(b.booking_id, "9123456789", new_date, new_slot)
     moved = desk.reschedule_booking(b.booking_id, "98765 01234", new_date, new_slot)
-    assert (moved.booking_id, moved.date, moved.slot) == (b.booking_id, new_date, new_slot)
+    assert (moved.booking_id, moved.date, moved.slot) == (b.booking_id, new_date, normalize_slot(new_slot))
     stored = desk.get_booking(b.booking_id)
-    assert (stored.date, stored.slot, stored.status) == (new_date, new_slot, "confirmed")
+    assert (stored.date, stored.slot, stored.status) == (new_date, normalize_slot(new_slot), "confirmed")
 
 
 def test_unavailable_slot_suggests_nearest(desk):
@@ -210,8 +214,8 @@ def test_sales_callback(desk):
     assert (b.kind, b.city, b.model, b.slot) == ("callback", "Pune", "Grand Vitara", "tomorrow evening")
     assert b.outlet_id == "PUN-N1"
     assert desk.get_booking(b.booking_id).status == "confirmed"
-    with pytest.raises(ValidationError):
-        desk.request_callback(name="Neha", phone="98200 12345", location="Kerala")
+    elsewhere = desk.request_callback(name="Neha", phone="98200 12345", location="Kerala")
+    assert (elsewhere.city, elsewhere.outlet_name) == ("Kerala", "Maruti Suzuki sales team")
 
 
 def test_earliest_availability_and_time_of_day(desk):
@@ -219,12 +223,12 @@ def test_earliest_availability_and_time_of_day(desk):
     assert 1 <= len(res["earliest"]) <= 2
     for day in res["earliest"]:
         slots = day["showroom_slots"] + day["home_slots"]
-        assert slots and all(int(s[:2]) >= 16 for s in slots) and len(day["showroom_slots"]) <= 3
+        assert slots and all(_hour(s) >= 16 for s in slots) and len(day["showroom_slots"]) <= 3
     service = desk.availability("DEL-W1", "earliest", "service")
     assert all(date.fromisoformat(d["date"]).weekday() != 6 for d in service["earliest"])
     d = next_weekday()
     morning = desk.availability("DEL-W1", d, "service", "morning")["available_slots"]
-    assert all(int(s[:2]) < 12 for s in morning)
+    assert all(_hour(s) < 12 for s in morning)
 
 
 def test_home_test_drive_needs_address_and_reg_number_is_optional(desk):
@@ -292,3 +296,97 @@ def test_home_test_drive_uses_its_own_capacity(desk):
     )
     assert b.kind == "home_test_drive" and b.booking_id.startswith("TD-")
     assert slot not in desk.availability("PUN-A1", d, "test_drive")["home_slots"]
+
+
+def test_availability_gives_spoken_day_and_times(desk):
+    d = today_ist() + timedelta(days=1)
+    res = desk.availability("PUN-A2", d.isoformat(), "test_drive")
+    assert res["day"] == f"tomorrow, {d.strftime('%A')}, {d.day} {d.strftime('%B')}"
+    assert all(s.endswith(("AM", "PM")) for s in res["showroom_slots"] + res["home_slots"])
+    earliest = desk.availability("PUN-A2", None, "test_drive")["earliest"][0]
+    assert earliest["day"].split(", ")[-1] == f"{date.fromisoformat(earliest['date']).day} " + date.fromisoformat(
+        earliest["date"]
+    ).strftime("%B")
+
+
+def test_sunday_service_offers_saturday_and_monday(desk):
+    d = today_ist() + timedelta(days=2)
+    while d.weekday() != 6:
+        d += timedelta(days=1)
+    with pytest.raises(ValidationError) as e:
+        desk.availability("MUM-W1", d.isoformat(), "service")
+    msg = str(e.value)
+    sat, mon = d - timedelta(days=1), d + timedelta(days=1)
+    assert f"Saturday, {sat.day} {sat.strftime('%B')} ({sat.isoformat()})" in msg
+    assert f"Monday, {mon.day} {mon.strftime('%B')} ({mon.isoformat()})" in msg
+
+
+def test_requested_time_outside_hours_offers_closest(desk):
+    d = next_weekday()
+    res = desk.availability("BLR-N2", d, "test_drive", requested_time="9 PM")
+    assert "outside opening hours" in res["requested_time"] and "10 AM to 8 PM" in res["requested_time"]
+    assert res["showroom_slots"] == desk.availability("BLR-N2", d, "test_drive")["showroom_slots"][-3:]
+    free = res["showroom_slots"][0]
+    assert (
+        "is free at the showroom" in desk.availability("BLR-N2", d, "test_drive", requested_time=free)["requested_time"]
+    )
+
+
+def test_availability_catches_wrong_channel_for_model(desk):
+    with pytest.raises(ValidationError, match="Nexa"):
+        desk.availability("PUN-A1", next_weekday(), "test_drive", model_name="Baleno")
+
+
+def test_booking_accepts_spoken_slot_and_reports_spoken_time(desk):
+    d = next_weekday()
+    slot = desk.availability("JAI-A1", d, "test_drive")["showroom_slots"][0]
+    b = desk.book_test_drive(name="Ravi", phone="9876543210", model_name="Swift", outlet_id="JAI-A1", date=d, slot=slot)
+    assert b.slot == normalize_slot(slot)
+    public = b.to_public()
+    assert public["time"] == slot and public["day"].endswith(date.fromisoformat(d).strftime("%B"))
+
+
+def test_outlet_suggestions(desk):
+    assert "only Arena showroom in Gurugram" in desk.outlets("Gurgaon", "test_drive", "Swift")["suggestion"]
+    assert "only workshop in Lucknow" in desk.outlets("Lucknow", "service")["suggestion"]
+    by_pin = desk.outlets("Bangalore", "test_drive", "Fronx", near="560034")
+    assert by_pin["outlets"][0]["outlet_id"] == "BLR-N2" and "closest" in by_pin["suggestion"]
+    by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Andheri")
+    assert by_area["outlets"][0]["outlet_id"] == "MUM-A1" and "closest" in by_area["suggestion"]
+    city_only = desk.outlets("Delhi", "service", near="Delhi")
+    assert "closest" not in city_only["suggestion"] and "any is fine" in city_only["suggestion"]
+    assert "Mumbai and Pune" in desk.outlets("Maharashtra", "buy")["suggestion"]
+    assert {o["sells"] for o in desk.outlets("Bangalore", "buy", "Nexa")["outlets"]} == {"Nexa models"}
+
+
+def test_uncovered_place_and_country(desk):
+    with pytest.raises(ValidationError) as e:
+        desk.outlets("Guwahati", "test_drive", "Fronx")
+    assert "not covered" in str(e.value) and "1800 102 1800" in str(e.value) and "name no outlet" in str(e.value)
+    with pytest.raises(ValidationError, match="which city"):
+        desk.outlets("India", "test_drive", "Swift")
+
+
+def test_booking_lookup_needs_matching_phone(desk):
+    d = next_weekday()
+    slot = desk.availability("MUM-A1", d, "test_drive")["showroom_slots"][0]
+    b = desk.book_test_drive(
+        name="Priya", phone="9876543210", model_name="Swift", outlet_id="MUM-A1", date=d, slot=slot
+    )
+    unverified = desk.lookup_booking(b.booking_id, None)
+    assert unverified["verified"] is False
+    assert not {"name", "phone", "slot", "outlet_name", "model"} & set(unverified)
+    with pytest.raises(ValidationError, match="does not match"):
+        desk.lookup_booking(b.booking_id, "9123456789")
+    verified = desk.lookup_booking(b.booking_id, "98765 43210")
+    assert verified["verified"] is True and verified["name"] == "Priya"
+
+
+def test_car_info_is_speakable_and_suggests_models(desk):
+    fronx = desk.car_info("Fronx")
+    assert fronx["indicative_ex_showroom_price"] == "7.5 to 13 lakh rupees"
+    assert "km/" not in fronx["mileage"] and "~" not in fronx["mileage"]
+    picks = [m["model"] for m in desk.suggest_models(10, "CNG", 5)["matches"]]
+    assert picks and "Ertiga" not in picks and "Brezza" not in picks
+    assert {"Dzire", "Swift"} <= set(picks)
+    assert desk.suggest_models(3, "Electric", 9)["matches"] == []

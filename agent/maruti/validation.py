@@ -46,6 +46,40 @@ def today_ist() -> date:
     return datetime.now(IST).date()
 
 
+def spoken_date(d: date) -> str:
+    """How Riya should say a date, e.g. "tomorrow, Thursday, 24 December"."""
+    label = f"{d.strftime('%A')}, {d.day} {d.strftime('%B')}"
+    offset = (d - today_ist()).days
+    return {0: f"today, {label}", 1: f"tomorrow, {label}"}.get(offset, label)
+
+
+def spoken_time(slot: str) -> str:
+    """'16:00' -> '4 PM', '10:30' -> '10:30 AM'. Free text (e.g. a callback window) is returned as is."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", slot.strip())
+    if not m:
+        return slot
+    h, mins = int(m.group(1)), m.group(2)
+    suffix = "AM" if h < 12 else "PM"
+    h12 = h % 12 or 12
+    return f"{h12} {suffix}" if mins == "00" else f"{h12}:{mins} {suffix}"
+
+
+def normalize_slot(raw: str) -> str:
+    """Accept '16:00', '4:00', '4 PM', '4pm', '4:30 p.m.' and return 'HH:MM' (24-hour)."""
+    s = raw.strip().lower().replace(".", "")
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", s)
+    if not m:
+        raise ValidationError(f"Could not understand the time '{raw}'. Pass a slot from check_availability.")
+    h, mins, ampm = int(m.group(1)), m.group(2) or "00", m.group(3)
+    if ampm == "pm" and h < 12:
+        h += 12
+    elif ampm == "am" and h == 12:
+        h = 0
+    if not (0 <= h <= 23 and 0 <= int(mins) <= 59):
+        raise ValidationError(f"Could not understand the time '{raw}'. Pass a slot from check_availability.")
+    return f"{h:02d}:{mins}"
+
+
 def normalize_phone(raw: str) -> str:
     """Accept spoken/transcribed Indian mobile numbers ("98765 43210", "+91-98765-43210", "nine eight ...")."""
     text = raw.translate(_DEVANAGARI_DIGITS).lower()
@@ -94,11 +128,15 @@ def parse_date(raw: str, *, allow_sunday: bool = True) -> date:
         except ValueError as e:
             raise ValidationError(f"Could not understand the date '{raw}'. Pass it as YYYY-MM-DD.") from e
     if d < today:
-        raise ValidationError(f"{d.isoformat()} is in the past. Today is {today.isoformat()}. Ask for a future date.")
+        raise ValidationError(
+            f"{spoken_date(d)} ({d.isoformat()}) is in the past. Today is {spoken_date(today)}. Ask for a future date."
+        )
     if d > today + timedelta(days=MAX_DAYS_AHEAD):
         raise ValidationError(f"Bookings can only be made up to {MAX_DAYS_AHEAD} days ahead. Ask for an earlier date.")
     if not allow_sunday and d.weekday() == 6:
-        raise ValidationError("Workshops are closed on Sundays. Ask the customer to pick another day.")
+        options = [x for x in (d - timedelta(days=1), d + timedelta(days=1)) if x >= today]
+        offer = " or ".join(f"{spoken_date(x)} ({x.isoformat()})" for x in options)
+        raise ValidationError(f"Workshops are closed on Sundays ({spoken_date(d)}). Offer {offer} instead.")
     return d
 
 

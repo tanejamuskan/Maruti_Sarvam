@@ -13,7 +13,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from .validation import IST
+from .validation import IST, spoken_date, spoken_time
 
 logger = logging.getLogger("maruti.bookings")
 
@@ -59,6 +59,9 @@ class Booking:
     def to_public(self) -> dict[str, Any]:
         data = asdict(self)
         data["phone"] = f"{self.phone[:2]}XXXXXX{self.phone[-2:]}"
+        if self.kind != "callback":
+            data["day"] = spoken_date(date.fromisoformat(self.date))
+        data["time"] = spoken_time(self.slot)
         return data
 
 
