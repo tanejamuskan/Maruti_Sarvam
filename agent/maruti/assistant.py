@@ -241,8 +241,8 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         )
     if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
         return (
-            " The caller wants the earliest slot, so don't ask their area: call check_availability now, with no date "
-            "unless they named a day, at the outlet they chose or else the first one listed."
+            " The caller wants the earliest slot, so don't ask their area or whether to check: call check_availability "
+            "now, with no date unless they named a day, at the outlet they chose or else the first one listed."
         )
     outlets_found = any(
         i.type == "function_call_output" and i.name == "find_outlets" and '"outlet_id"' in i.output for i in items
