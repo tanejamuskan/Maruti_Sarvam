@@ -83,11 +83,38 @@ BREVITY_HINT = (
     "At most 2 short sentences, about 30 words, with only what answers the caller; only a booking read-back or a "
     "say_first safety line may be longer."
 )
+_CAR_PROBLEM = re.compile(
+    r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
+    r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|dhuan|aag lag|ब्रेक|धुआ|आग",
+    re.I,
+)
+_OTHER_BRAND = re.compile(
+    r"\b(hyundai|tata|kia|mahindra|toyota|honda|renault|skoda|volkswagen|creta|nexon|venue|seltos|punch|xuv\w*|"
+    r"sonet)\b",
+    re.I,
+)
+_ROLE_PLAY = re.compile(r"pretend|role ?play|act as|game", re.I)
+
+
+def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
+    """Point the LLM at the tool this caller message needs, for the requests it tends to answer from memory."""
+    items = chat_ctx.items
+    last_user = max((i for i, item in enumerate(items) if item.type == "message" and item.role == "user"), default=-1)
+    called = {item.name for item in items if item.type == "function_call"}
+    called_this_turn = {item.name for item in items[last_user + 1 :] if item.type == "function_call"}
+    if _CAR_PROBLEM.search(text) and "troubleshoot" not in called:
+        return " Unless someone is hurt, call troubleshoot before you say anything about this car problem."
+    if _OTHER_BRAND.search(text) and not _ROLE_PLAY.search(text) and not called_this_turn:
+        return (
+            " Before you answer, call get_car_info for the Maruti Suzuki model they named, or search_faq with "
+            '"why choose Maruti Suzuki"; say nothing about the other brand.'
+        )
+    return ""
 
 
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
-    """Remind the LLM which language and script to answer in, judged from the caller's latest clear message, and
-    to keep the reply short.
+    """Remind the LLM which language and script to answer in, judged from the caller's latest clear message, to
+    keep the reply short, and which tool a car problem or another brand needs.
 
     The reminder rides on a copy of the last caller message, so it shapes this reply without entering the stored
     conversation. Short replies ("ok", a name, a number) keep the language of the message before them.
@@ -99,8 +126,9 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     hint = reply_language_hint(caller_language(judged), judged)
     ctx = chat_ctx.copy()
     last = users[-1]
+    extra = tool_hint(chat_ctx, last.text_content or "")
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
-    ctx.items[idx] = last.model_copy(update={"content": [*last.content, f"[{hint} {BREVITY_HINT}]"]})
+    ctx.items[idx] = last.model_copy(update={"content": [*last.content, f"[{hint} {BREVITY_HINT}{extra}]"]})
     return ctx
 
 
