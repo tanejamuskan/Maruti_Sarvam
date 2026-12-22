@@ -24,6 +24,14 @@ jobs:
           wc -l /tmp/geo/IN.txt
           head -5 /tmp/geo/IN.txt
           gzip -c /tmp/geo/IN.txt > data_raw/geonames_IN_postal.txt.gz
+      - name: Download GeoNames places in India (CC BY 4.0), populated places and roads only
+        run: |
+          curl -sSfL -o /tmp/INdump.zip https://download.geonames.org/export/dump/IN.zip
+          unzip -o /tmp/INdump.zip -d /tmp/geodump
+          wc -l /tmp/geodump/IN.txt
+          awk -F'\t' '$7=="P" || $7=="R" || ($7=="S" && ($8=="MALL" || $8=="RSTN" || $8=="AIRP")) || ($7=="L" && ($8=="INDS" || $8=="CTRB"))' /tmp/geodump/IN.txt | cut -f1-3,5-8,11,15 | gzip -c > data_raw/geonames_IN_places.txt.gz
+          zcat data_raw/geonames_IN_places.txt.gz | wc -l
+          zcat data_raw/geonames_IN_places.txt.gz | grep -iE "\b(Madhapur|Kharadi|Marathahalli|Velachery|Lajpat Nagar)\b" | head -20
       - name: Commit gazetteer
         run: |
           git config user.name "github-actions[bot]"
