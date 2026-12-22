@@ -207,8 +207,22 @@ def city_name(raw: str) -> str:
     return RENAMED.get(key) or smart_title(key)
 
 
-ACRONYMS = {"Abt": "ABT", "Msa": "MSA"}
-RESPELT = {"Kormangla": "Koramangala", "Marbleacrh": "Marble Arch"}
+ACRONYMS = {
+    w.title(): w
+    for w in "ABT MSA MIDC GIDC VIP ITI NIT VKI OMR ECR FCI BRTS CCIL TCI IGI IDC IMT DND IIM MIE II IV".split()
+}
+RESPELT = {
+    "Kormangla": "Koramangala",
+    "Marbleacrh": "Marble Arch",
+    "Bhroad": "BH Road",
+    "Cthroadthirumullaivoyal": "CTH Road Thirumullaivoyal",
+    "Pimpari": "Pimpri",
+    "Extn": "Extension",
+    "Indl": "Industrial",
+    "Nr": "Near",
+    "Rd": "Road",
+    "Est": "Estate",
+}
 
 
 def joined_initials(s: str) -> str:

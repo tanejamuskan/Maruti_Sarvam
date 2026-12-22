@@ -309,10 +309,16 @@ def test_closest_outlets_by_pincode_and_area(desk):
     assert by_pin["searched_near"] == "PIN code 411045"
     distances = [o["distance_km"] for o in by_pin["outlets"]]
     assert distances == sorted(distances) and distances[0] < 5 and len(distances) <= 4
-    by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Lower Parel")
-    assert by_area["searched_near"] == "Lower Parel, Mumbai" and by_area["outlets"][0]["distance_km"] < 5
-    assert by_area["outlets"][0]["distance"] == "under a kilometre away"
+    by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Dadar")
+    assert by_area["searched_near"] == "Dadar, Mumbai" and by_area["outlets"][0]["distance_km"] < 5
+    assert by_area["outlets"][0]["distance"].startswith("about ")
     assert "home_test_drive" in by_area
+
+
+def test_an_outlet_in_the_area_searched_is_in_it_not_a_distance_from_its_middle(desk):
+    res = desk.outlets("Pune", "test_drive", near="Baner")
+    first = res["outlets"][0]
+    assert "Baner" in first["name"] and first["distance"] == "in Baner" and "distance_km" not in first
 
 
 def test_two_named_towns_get_one_outlet_each(desk):

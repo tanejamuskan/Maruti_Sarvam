@@ -52,10 +52,19 @@ def _distance(d: float) -> float:
     return round(d, 1) if d < 10 else float(round(d))
 
 
-def _how_far(d: float, o: dict[str, Any] | None = None) -> str:
+def _how_far(d: float, o: dict[str, Any] | None = None, place: kb.Place | None = None) -> str:
     if o and o.get("approximate"):
         return f"somewhere in {o['city']} (its exact spot isn't listed)"
+    if o and place and place.kind == "area" and _in_area(o, place):
+        return f"in {place.name.split(',')[0]}"
     return "under a kilometre away" if d < 1 else f"about {_distance(d):g} km away"
+
+
+def _in_area(o: dict[str, Any], place: kb.Place) -> bool:
+    """An outlet in the very area searched (the Baner showroom for Baner): a distance from the area's middle means
+    nothing to the caller."""
+    area = re.sub(r"[^a-z]", "", place.name.split(",")[0].lower())
+    return len(area) >= 4 and area in re.sub(r"[^a-z]", "", o["area"].lower())
 
 
 def _spoken_phone(phone: str) -> str:
@@ -228,8 +237,9 @@ class SupportDesk:
                 "away. Say how far it is, then offer it or a callback."
             )
         mixed = len({o["channel"] for o, _ in picks}) > 1 and label == "showroom"
-        return f"{first['name']} is the closest to {place.name}, {_how_far(d, first)}. Suggest it and move on" + (
-            "; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else "."
+        return (
+            f"{first['name']} is the closest to {place.name}, {_how_far(d, first, place)}. Suggest it and move on"
+            + ("; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else ".")
         )
 
     def outlets(
@@ -284,8 +294,12 @@ class SupportDesk:
                 "name": o["name"],
                 "city": o["city"],
                 "address": o["address"],
-                **({"distance": _how_far(d, o)} if measured else {}),
-                **({"distance_km": _distance(d)} if measured and not o.get("approximate") else {}),
+                **({"distance": _how_far(d, o, place)} if measured else {}),
+                **(
+                    {"distance_km": _distance(d)}
+                    if measured and not o.get("approximate") and not _in_area(o, place)
+                    else {}
+                ),
                 **({"phone": _spoken_phone(o["phone"])} if o.get("phone") else {}),
                 **({"hours": kb.outlet_hours(o)} if outlet_type == "showroom" else {}),
                 **({"sells": f"{o['channel']} models"} if outlet_type == "showroom" else {}),
