@@ -76,6 +76,9 @@ def clean_tool_arguments(tool: Any, arguments: str) -> str:
     return json.dumps(cleaned, ensure_ascii=False)
 
 
+_SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
+
+
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     """Remind the LLM which language and script to answer in, judged from the caller's latest clear message.
 
@@ -137,12 +140,24 @@ class MarutiAssistant(Agent):
     async def llm_node(
         self, chat_ctx: llm.ChatContext, tools: list[llm.Tool], model_settings: ModelSettings
     ) -> AsyncIterator[llm.ChatChunk | str]:
+        """Text the model writes in the same response as a lookup ("let me check", or a guess at the answer) is
+        dropped, so the caller only hears the reply built on the tool result. A goodbye or an apology written with
+        end_call or transfer_to_human is kept."""
         by_name = {t.info.name: t for t in tools if isinstance(t, llm.FunctionTool)}
+        held: list[llm.ChatChunk | str] = []
+        looks_up = False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
             if isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.tool_calls:
                 for call in chunk.delta.tool_calls:
                     if call.name in by_name:
                         call.arguments = clean_tool_arguments(by_name[call.name], call.arguments)
+                    looks_up = looks_up or call.name not in _SPOKEN_WITH_TOOL
+            held.append(chunk)
+        for chunk in held:
+            if looks_up and isinstance(chunk, str):
+                continue
+            if looks_up and isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.content:
+                chunk = chunk.model_copy(update={"delta": chunk.delta.model_copy(update={"content": None})})
             yield chunk
 
     async def _call(self, fn, *args, **kwargs):
