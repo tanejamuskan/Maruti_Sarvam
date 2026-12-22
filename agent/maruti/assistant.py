@@ -48,8 +48,8 @@ _ASKS_PHONE = re.compile(
 
 def _for_llm(result: dict[str, Any], asked: str) -> dict[str, Any]:
     """The outlet list as the LLM hears it. Hours and phone numbers come only when the caller asked for them (it
-    reads out whatever it is given), and never a "sells" line, since every showroom name starts with Arena or
-    Nexa. The web card gets the full result."""
+    reads out whatever it is given), never a "sells" line, since every showroom name starts with Arena or Nexa,
+    and one example for a city whose closest outlet isn't known yet. The web card gets the full result."""
     drop = {"sells"} | ({"hours"} if not _ASKS_HOURS.search(asked) else set())
     drop |= {"phone"} if not _ASKS_PHONE.search(asked) else set()
 
@@ -57,7 +57,7 @@ def _for_llm(result: dict[str, Any], asked: str) -> dict[str, Any]:
         return [{k: v for k, v in o.items() if k not in drop} for o in outlets]
 
     view = {k: v for k, v in result.items() if k not in drop}
-    view["outlets"] = strip(result.get("outlets", []))
+    view["outlets"] = strip(result.get("outlets", [])[: 1 if "outlets_in_city" in result else None])
     if "also_near" in result:
         view["also_near"] = {**result["also_near"], "outlets": strip(result["also_near"]["outlets"])}
     return view

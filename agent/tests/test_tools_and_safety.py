@@ -100,6 +100,7 @@ async def test_the_llm_hears_hours_and_phones_only_when_asked_but_the_card_keeps
     agent.recent_caller_text = "Which showrooms are in Pune? What are their timings and phone numbers?"
     asked = json.loads(await agent.find_outlets(None, "Pune", "buy"))
     assert asked["hours"] and all(o["phone"] for o in asked["outlets"])
+    assert len(asked["outlets"]) == 1 and len(cards[-1]["data"]["outlets"]) > 1
 
 
 def test_a_find_outlets_call_without_a_model_gets_the_channel_the_caller_named():

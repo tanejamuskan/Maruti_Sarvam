@@ -288,7 +288,8 @@ class SupportDesk:
         if place.kind == "area" and _in_area(first, place) and not first.get("approximate"):
             area = place.name.split(",")[0]
             return f"{first['name']} is in {area} itself. Say it is in {area} and suggest it{which}"
-        return f"{first['name']} is the closest to {place.name}, {_how_far(d, first, place)}. Suggest it and move on{which}"
+        say = f"Say how far it is from {place.name.split(',')[0]}, suggest it" if place.kind == "area" else "Suggest it"
+        return f"{first['name']} is the closest to {place.name}, {_how_far(d, first, place)}. {say} and move on{which}"
 
     def outlets(
         self, location: str, purpose: OutletPurpose, model_name: str | None = None, near: str | None = None
@@ -371,6 +372,8 @@ class SupportDesk:
             result["note"] = f"{place.name} is placed approximately, from neighbouring PIN codes."
         if outlet_type == "showroom" and purpose == "test_drive":
             result["home_test_drive"] = "Available from every showroom: the car comes to the customer's home or office."
+        if place.kind == "city" and sum(in_city.values()) > len(picks):
+            result["outlets_in_city"] = sum(in_city.values())
         result["suggestion"] = self._outlet_suggestion(picks, place, found.unplaced, label, in_city)
         result["suggestion"] += " Reply in at most 30 words, with hours or phone numbers only if asked."
         if found.also and (other := self._pick(found.also, outlet_type, channel)):

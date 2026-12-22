@@ -442,11 +442,14 @@ def test_troubleshooting_goes_one_step_at_a_time_and_offers_a_repair_when_severe
 
 def test_outlet_suggestions(desk):
     city_only = desk.outlets("Bengaluru", "buy")
-    assert "area or PIN code" in city_only["suggestion"]
+    assert "area or PIN code" in city_only["suggestion"] and city_only["outlets_in_city"] > 3
     assert all("distance_km" not in o for o in city_only["outlets"])
     assert {o["sells"] for o in city_only["outlets"]} == {"Arena models", "Nexa models"}
     by_pin = desk.outlets("Bangalore", "test_drive", "Fronx", near="560034")
     assert "closest" in by_pin["suggestion"] and by_pin["outlets"][0]["distance_km"] < 5
+    assert "how far" not in by_pin["suggestion"] and "outlets_in_city" not in by_pin
+    kharadi = desk.outlets("Pune", "test_drive", "Brezza", near="Kharadi")
+    assert "Say how far it is from Kharadi" in kharadi["suggestion"]
     by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Andheri")
     assert "is in Andheri itself" in by_area["suggestion"] and by_area["searched_near"] == "Andheri, Mumbai"
     unknown = desk.outlets("Pune", "buy", near="Zzyzx Colony")
