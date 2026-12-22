@@ -15,6 +15,18 @@ from .validation import (
 )
 
 ROADSIDE_ASSISTANCE = "1800 102 1800"
+REMINDER_CHANNELS = {"sms": "SMS", "whatsapp": "WhatsApp", "both": "SMS and WhatsApp"}
+
+
+def _reminder(channel: str | None) -> str:
+    key = (channel or "sms").strip().lower().replace(" ", "")
+    if key in ("smsandwhatsapp", "whatsappandsms"):
+        key = "both"
+    return REMINDER_CHANNELS.get(key, "SMS")
+
+
+def _hour(slot: str) -> int:
+    return int(slot.split(":")[0])
 
 
 def _match_service_type(raw: str) -> str:
@@ -105,8 +117,14 @@ class SupportDesk:
             slot = "0" + slot
         available = self.store.available_slots(kind, outlet["id"], d)
         if slot not in available:
+            if not available:
+                raise ValidationError(f"No slots are left on {d.isoformat()}. Ask the customer for another date.")
+            try:
+                nearest = sorted(available, key=lambda s: abs(_hour(s) - _hour(slot)))[:2]
+            except ValueError:
+                nearest = available[:2]
             raise ValidationError(
-                f"The {slot} slot on {d.isoformat()} is not available. Available slots: {', '.join(available) or 'none'}."
+                f"The {slot} slot on {d.isoformat()} is not available. Offer the nearest: {', '.join(nearest)}."
             )
         return d.isoformat(), slot
 
@@ -121,6 +139,7 @@ class SupportDesk:
         slot: str,
         home_test_drive: bool = False,
         fuel_preference: str | None = None,
+        reminder_channel: str | None = None,
     ) -> Booking:
         m = kb.find_model(model_name)
         if not m:
@@ -143,7 +162,11 @@ class SupportDesk:
             outlet_address=o["address"],
             date=d,
             slot=s,
-            details={"home_test_drive": home_test_drive, "fuel_preference": fuel_preference},
+            details={
+                "home_test_drive": home_test_drive,
+                "fuel_preference": fuel_preference,
+                "reminder_channel": _reminder(reminder_channel),
+            },
         )
         return self.store.create(booking)
 
@@ -160,6 +183,7 @@ class SupportDesk:
         slot: str,
         pickup_drop: bool = False,
         issue_description: str | None = None,
+        reminder_channel: str | None = None,
     ) -> Booking:
         m = kb.find_model(model_name)
         model = m["name"] if m else model_name.strip().title()
@@ -182,6 +206,7 @@ class SupportDesk:
                 "service_type": _match_service_type(service_type),
                 "pickup_drop": pickup_drop,
                 "issue_description": issue_description or "",
+                "reminder_channel": _reminder(reminder_channel),
             },
         )
         return self.store.create(booking)
@@ -201,6 +226,19 @@ class SupportDesk:
         cancelled = self.store.cancel(b.booking_id)
         assert cancelled is not None
         return cancelled
+
+    def reschedule_booking(self, booking_id: str, phone: str, new_date: str, new_slot: str) -> Booking:
+        b = self.get_booking(booking_id)
+        if normalize_phone(phone) != b.phone:
+            raise ValidationError("The mobile number does not match this booking. Cannot reschedule.")
+        if b.status != "confirmed":
+            raise ValidationError(f"This booking is {b.status} and cannot be rescheduled. Offer a new booking.")
+        outlet = kb.get_outlet(b.outlet_id)
+        assert outlet is not None
+        d, s = self._reserve(b.kind, outlet, new_date, new_slot)
+        updated = self.store.reschedule(b.booking_id, d, s)
+        assert updated is not None
+        return updated
 
     def troubleshoot(self, issue: str) -> dict[str, Any]:
         hits = kb.search_troubleshooting(issue)

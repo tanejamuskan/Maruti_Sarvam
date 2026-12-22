@@ -130,6 +130,21 @@ class BookingStore:
         data["status"] = row[1]
         return Booking(**data)
 
+    def reschedule(self, booking_id: str, new_date: str, new_slot: str) -> Booking | None:
+        booking = self.get(booking_id)
+        if not booking:
+            return None
+        booking.date = new_date
+        booking.slot = new_slot
+        with self._lock:
+            self._conn.execute(
+                "UPDATE bookings SET date=?, slot=?, payload=? WHERE booking_id=?",
+                (new_date, new_slot, json.dumps(asdict(booking), ensure_ascii=False), booking.booking_id),
+            )
+            self._conn.commit()
+        _post_webhook(booking)
+        return booking
+
     def cancel(self, booking_id: str) -> Booking | None:
         booking = self.get(booking_id)
         if not booking or booking.status != "confirmed":

@@ -50,6 +50,7 @@ function BookingCard({ b }: { b: Booking }) {
         {isService && <Field label="Service" value={String(b.details.service_type ?? "")} />}
         {isService && b.details.pickup_drop && <Field label="Pick-up" value="Doorstep pick-up & drop" />}
         {!isService && b.details.home_test_drive && <Field label="Where" value="At your home / office" />}
+        {b.details.reminder_channel && <Field label="Reminders" value={String(b.details.reminder_channel)} />}
       </div>
       <div className="mt-3 border-t border-white/10 pt-3 text-sm">
         <div className="font-medium">{b.outlet_name}</div>

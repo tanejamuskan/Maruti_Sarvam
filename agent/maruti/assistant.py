@@ -139,6 +139,7 @@ class MarutiAssistant(Agent):
         slot: str,
         home_test_drive: bool = False,
         fuel_preference: str | None = None,
+        reminder_channel: Literal["SMS", "WhatsApp", "both"] = "SMS",
     ) -> str:
         """Book a test drive. Only call after the customer has confirmed all details.
 
@@ -151,6 +152,7 @@ class MarutiAssistant(Agent):
             slot: Time slot from check_availability, e.g. "11:00".
             home_test_drive: True if the customer wants the car brought to their home or office.
             fuel_preference: Optional fuel type, e.g. "Petrol", "CNG", "Strong Hybrid".
+            reminder_channel: How the customer wants confirmation and reminders: "SMS", "WhatsApp" or "both".
         """
         booking: Booking = await self._call(
             self.desk.book_test_drive,
@@ -162,6 +164,7 @@ class MarutiAssistant(Agent):
             slot=slot,
             home_test_drive=home_test_drive,
             fuel_preference=fuel_preference,
+            reminder_channel=reminder_channel,
         )
         await publish_ui_event({"type": "booking", "data": booking.to_public()})
         return _json({"status": "confirmed", "booking_id": booking.booking_id, **booking.to_public()})
@@ -180,6 +183,7 @@ class MarutiAssistant(Agent):
         slot: str,
         pickup_drop: bool = False,
         issue_description: str | None = None,
+        reminder_channel: Literal["SMS", "WhatsApp", "both"] = "SMS",
     ) -> str:
         """Book a vehicle service. Only call after the customer has confirmed all details.
 
@@ -194,6 +198,7 @@ class MarutiAssistant(Agent):
             slot: Drop-off time slot from check_availability, e.g. "10:00".
             pickup_drop: True if the customer wants doorstep pick-up and drop.
             issue_description: Any specific problem to check, in English.
+            reminder_channel: How the customer wants confirmation and reminders: "SMS", "WhatsApp" or "both".
         """
         booking: Booking = await self._call(
             self.desk.book_service,
@@ -207,6 +212,7 @@ class MarutiAssistant(Agent):
             slot=slot,
             pickup_drop=pickup_drop,
             issue_description=issue_description,
+            reminder_channel=reminder_channel,
         )
         await publish_ui_event({"type": "booking", "data": booking.to_public()})
         return _json({"status": "confirmed", "booking_id": booking.booking_id, **booking.to_public()})
@@ -233,6 +239,23 @@ class MarutiAssistant(Agent):
         booking: Booking = await self._call(self.desk.cancel_booking, booking_id, phone)
         await publish_ui_event({"type": "booking", "data": booking.to_public()})
         return _json({"status": "cancelled", "booking_id": booking.booking_id})
+
+    @function_tool()
+    async def reschedule_booking(
+        self, context: RunContext, booking_id: str, phone: str, new_date: str, new_slot: str
+    ) -> str:
+        """Move an existing booking to a new date and slot at the same outlet, after verifying the mobile number.
+        Check availability first and confirm the new slot with the customer before calling.
+
+        Args:
+            booking_id: Booking ID to move.
+            phone: Mobile number the booking was made with.
+            new_date: New date as YYYY-MM-DD.
+            new_slot: New time slot from check_availability, e.g. "15:00".
+        """
+        booking: Booking = await self._call(self.desk.reschedule_booking, booking_id, phone, new_date, new_slot)
+        await publish_ui_event({"type": "booking", "data": booking.to_public()})
+        return _json({"status": "rescheduled", **booking.to_public()})
 
     @function_tool()
     async def troubleshoot(self, context: RunContext, issue_description: str) -> str:

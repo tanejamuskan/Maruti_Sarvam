@@ -63,6 +63,7 @@ def build_tts(language: str):
         speaker=os.getenv("SARVAM_TTS_SPEAKER", "ritu"),
         target_language_code=language,
         pace=float(os.getenv("SARVAM_TTS_PACE", "1.05")),
+        enable_preprocessing=True,
         speech_sample_rate=24000,
     )
 

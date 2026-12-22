@@ -75,7 +75,7 @@ flowchart LR
 | **Service booking** | Model, registration number (validated, incl. BH series), service type (free services, periodic maintenance, AC, alignment, body shop...), workshop, slot (closed Sundays), pick-up and drop, issue notes. |
 | **Troubleshooting** | 14 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
 | **FAQ** | 40 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
-| **Manage bookings** | Look up a booking, or cancel it after verifying the mobile number. |
+| **Manage bookings** | Look up a booking, or reschedule or cancel it after verifying the mobile number. Customers choose SMS, WhatsApp or both for reminders. |
 | **Human handoff** | Escalates when the caller is upset, asks for a person, or the request is out of scope. |
 
 Bookings are stored in SQLite, with masked phone numbers in anything sent to the browser. Set
