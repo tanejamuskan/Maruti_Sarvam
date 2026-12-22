@@ -1,0 +1,6 @@
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+# long user-facing strings (prompts, docstrings for tool schemas) are clearer unwrapped
+ignore = ["E501"]

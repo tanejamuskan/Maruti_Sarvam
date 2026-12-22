@@ -1,0 +1,144 @@
+from datetime import timedelta
+
+import pytest
+
+from maruti.bookings import BookingStore
+from maruti.desk import SupportDesk
+from maruti.validation import ValidationError, today_ist
+
+
+def next_weekday(days_ahead: int = 2) -> str:
+    d = today_ist() + timedelta(days=days_ahead)
+    while d.weekday() == 6:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+@pytest.fixture
+def desk(tmp_path):
+    return SupportDesk(BookingStore(tmp_path / "test.db"))
+
+
+def test_car_info_fuzzy(desk):
+    assert desk.car_info("grand vitara")["model"] == "Grand Vitara"
+    assert desk.car_info("wagon r")["model"] == "WagonR"
+    assert desk.car_info("Maruti Brezza")["sold_at"] == "Arena"
+    with pytest.raises(ValidationError):
+        desk.car_info("Creta")
+
+
+def test_outlets_route_to_right_channel(desk):
+    nexa = desk.outlets("Bangalore", "test_drive", "Fronx")
+    assert nexa["city"] == "Bengaluru"
+    assert [o["outlet_id"] for o in nexa["outlets"]] == ["BLR-N1"]
+    arena = desk.outlets("gurgaon", "test_drive", "Swift")
+    assert [o["outlet_id"] for o in arena["outlets"]] == ["GGN-A1"]
+    assert all(o["outlet_id"].split("-")[1].startswith("W") for o in desk.outlets("Mumbai", "service")["outlets"])
+    with pytest.raises(ValidationError):
+        desk.outlets("Timbuktu", "service")
+
+
+def test_book_test_drive_end_to_end(desk):
+    date = next_weekday()
+    slots = desk.availability("DEL-N1", date, "test_drive")["available_slots"]
+    assert slots
+    b = desk.book_test_drive(
+        name="muskan sharma",
+        phone="+91 98765 43210",
+        model_name="baleno",
+        outlet_id="DEL-N1",
+        date=date,
+        slot=slots[0],
+    )
+    assert b.booking_id.startswith("TD-")
+    assert b.name == "Muskan Sharma" and b.phone == "9876543210" and b.model == "Baleno"
+    assert desk.get_booking(b.booking_id.lower()).status == "confirmed"
+    assert b.to_public()["phone"] == "98XXXXXX10"
+
+
+def test_test_drive_rejects_wrong_channel(desk):
+    with pytest.raises(ValidationError, match="Arena"):
+        desk.book_test_drive(
+            name="A B",
+            phone="9876543210",
+            model_name="Swift",
+            outlet_id="DEL-N1",
+            date=next_weekday(),
+            slot="11:00",
+        )
+
+
+def test_slots_fill_up(desk):
+    date = next_weekday(3)
+    slot = desk.availability("PUN-A1", date, "test_drive")["available_slots"][0]
+    for _ in range(3):
+        try:
+            desk.book_test_drive(
+                name="X Y", phone="9876543210", model_name="Dzire", outlet_id="PUN-A1", date=date, slot=slot
+            )
+        except ValidationError:
+            break
+    assert slot not in desk.availability("PUN-A1", date, "test_drive")["available_slots"]
+
+
+def test_book_service_and_cancel(desk):
+    date = next_weekday()
+    slot = desk.availability("BLR-W1", date, "service")["available_slots"][0]
+    b = desk.book_service(
+        name="Ravi",
+        phone="nine eight seven six five four three two one zero",
+        model_name="swift",
+        registration_number="ka 01 mj 4521",
+        service_type="regular service",
+        outlet_id="BLR-W1",
+        date=date,
+        slot=slot,
+        pickup_drop=True,
+        issue_description="brake noise",
+    )
+    assert b.booking_id.startswith("SV-")
+    assert b.details["registration_number"] == "KA01MJ4521"
+    assert b.details["service_type"] == "Periodic maintenance service"
+    with pytest.raises(ValidationError, match="does not match"):
+        desk.cancel_booking(b.booking_id, "9123456789")
+    assert desk.cancel_booking(b.booking_id, "9876543210").status == "cancelled"
+    with pytest.raises(ValidationError, match="already cancelled"):
+        desk.cancel_booking(b.booking_id, "9876543210")
+
+
+def test_service_closed_on_sunday(desk):
+    d = today_ist() + timedelta(days=1)
+    while d.weekday() != 6:
+        d += timedelta(days=1)
+    with pytest.raises(ValidationError, match="Sunday"):
+        desk.availability("DEL-W1", d.isoformat(), "service")
+
+
+def test_troubleshoot(desk):
+    r = desk.troubleshoot("my AC is blowing warm air")
+    assert r["guide_id"] == "ac-not-cooling" and r["severity"] == "low"
+    r = desk.troubleshoot("brakes feel soft and the pedal goes down")
+    assert r["guide_id"] == "brake-issue" and r["severity"] == "critical"
+    assert desk.troubleshoot("car is not starting, clicking sound")["guide_id"] == "car-wont-start"
+    assert desk.troubleshoot("check engine light came on")["guide_id"] == "check-engine-light"
+
+
+@pytest.mark.parametrize(
+    "question,expected",
+    [
+        ("how many free services do I get", "service-free"),
+        ("what is the warranty on a new car", "warranty-standard"),
+        ("difference between arena and nexa", "arena-vs-nexa"),
+        ("is CNG safe", "cng-safety"),
+        ("can I exchange my old car", "exchange"),
+        ("roadside assistance number", "rsa"),
+        ("how do I charge the e vitara", "ev-charging"),
+    ],
+)
+def test_faq_retrieval(desk, question, expected):
+    r = desk.faq(question)
+    assert r["found"] and r["results"][0]["id"] == expected
+
+
+def test_faq_no_answer(desk):
+    assert desk.faq("who won the cricket world cup")["found"] is False

@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+
+from dotenv import load_dotenv
+from livekit.agents import (
+    AgentServer,
+    AgentSession,
+    ConversationItemAddedEvent,
+    JobContext,
+    JobProcess,
+    UserInputTranscribedEvent,
+    cli,
+    room_io,
+)
+from livekit.agents.inference import TurnDetector
+from livekit.plugins import openai, sarvam, silero
+
+from maruti.assistant import MarutiAssistant, publish_ui_event
+from maruti.knowledge import stt_keyterms
+from maruti.language import TTS_LANGUAGES
+from maruti.prompts import greeting_for
+
+load_dotenv(".env.local")
+load_dotenv()
+
+logger = logging.getLogger("maruti.agent")
+
+AGENT_NAME = os.getenv("AGENT_NAME", "maruti-assistant")
+ASSISTANT_NAME = os.getenv("ASSISTANT_NAME", "Riya")
+
+
+def build_llm():
+    provider = os.getenv("LLM_PROVIDER", "sarvam").lower()
+    if provider == "sarvam":
+        return sarvam.LLM(model=os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"), temperature=0.3)
+    if provider == "openai":
+        kwargs = {}
+        if os.getenv("OPENAI_BASE_URL"):
+            kwargs["base_url"] = os.environ["OPENAI_BASE_URL"]
+        return openai.LLM(model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"), temperature=0.3, **kwargs)
+    raise ValueError(f"Unknown LLM_PROVIDER '{provider}' (use 'sarvam' or 'openai')")
+
+
+def build_stt():
+    model = os.getenv("SARVAM_STT_MODEL", "saaras:v3-realtime")
+    return sarvam.STTRealtime(
+        language="auto",
+        model=model,
+        stream_type="fast",
+        mode="codemix",
+        keyterms=stt_keyterms()[:20] if model == "saaras:v4" else None,
+        prompt="Maruti Suzuki customer support call about cars, test drives, service and bookings.",
+    )
+
+
+def build_tts(language: str):
+    return sarvam.TTS(
+        model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
+        speaker=os.getenv("SARVAM_TTS_SPEAKER", "ritu"),
+        target_language_code=language,
+        pace=float(os.getenv("SARVAM_TTS_PACE", "1.05")),
+        speech_sample_rate=24000,
+    )
+
+
+def prewarm(proc: JobProcess) -> None:
+    proc.userdata["vad"] = silero.VAD.load()
+
+
+server = AgentServer()
+server.setup_fnc = prewarm
+
+
+@server.rtc_session(agent_name=AGENT_NAME)
+async def entrypoint(ctx: JobContext) -> None:
+    ctx.log_context_fields = {"room": ctx.room.name}
+
+    try:
+        metadata = json.loads(ctx.job.metadata or "{}")
+    except json.JSONDecodeError:
+        metadata = {}
+    language = metadata.get("language", "en-IN")
+    if language not in TTS_LANGUAGES:
+        language = "en-IN"
+
+    session = AgentSession(
+        stt=build_stt(),
+        llm=build_llm(),
+        tts=build_tts(language),
+        vad=ctx.proc.userdata["vad"],
+        turn_handling={
+            "turn_detection": TurnDetector(),
+            "endpointing": {"min_delay": 0.4, "max_delay": 3.0},
+            "preemptive_generation": {"enabled": True},
+        },
+        max_tool_steps=5,
+    )
+
+    assistant = MarutiAssistant(assistant_name=ASSISTANT_NAME, initial_language=language)
+    background_tasks: set[asyncio.Task[None]] = set()
+
+    @session.on("user_input_transcribed")
+    def _on_transcript(ev: UserInputTranscribedEvent) -> None:
+        if ev.is_final and ev.language:
+            assistant.stt_language = str(ev.language)
+
+    @session.on("conversation_item_added")
+    def _on_item(ev: ConversationItemAddedEvent) -> None:
+        item = ev.item
+        if getattr(item, "role", None) != "assistant":
+            return
+        m = item.metrics
+        latency = {
+            k: round(m[k] * 1000)
+            for k in ("e2e_latency", "llm_node_ttft", "tts_node_ttfb")
+            if k in m and m[k] is not None
+        }
+        if latency:
+            task = asyncio.create_task(publish_ui_event({"type": "latency", "data": latency}))
+            background_tasks.add(task)
+            task.add_done_callback(background_tasks.discard)
+
+    room_options = room_io.RoomOptions()
+    try:
+        from livekit.plugins import noise_cancellation
+
+        room_options = room_io.RoomOptions(
+            audio_input=room_io.AudioInputOptions(noise_cancellation=noise_cancellation.BVC())
+        )
+    except ImportError:
+        pass
+
+    await session.start(agent=assistant, room=ctx.room, room_options=room_options)
+
+    await session.say(greeting_for(language, ASSISTANT_NAME), allow_interruptions=True)
+
+
+if __name__ == "__main__":
+    cli.run_app(server)

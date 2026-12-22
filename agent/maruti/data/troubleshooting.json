@@ -1,0 +1,197 @@
+{
+  "_note": "Sample troubleshooting guides for a demo. Severity drives escalation: 'critical' means stop driving and get help, 'high' means visit a workshop soon, 'low' can usually be self-resolved.",
+  "guides": [
+    {
+      "id": "car-wont-start",
+      "title": "Car does not start",
+      "severity": "medium",
+      "symptoms": ["car not starting", "engine won't crank", "clicking sound when starting", "starter not working", "gaadi start nahi ho rahi", "self nahi le rahi"],
+      "steps": [
+        "Make sure the gear is in neutral, or in Park for an automatic, and press the clutch or brake fully while starting.",
+        "Check whether the dashboard lights and headlamps come on. If they are dim or off, the battery is likely discharged.",
+        "If you hear rapid clicking, the battery is weak. Try a jump start with jumper cables from another car.",
+        "For push-button start, if the key fob battery is weak, hold the fob close to the start button and press it.",
+        "Check that there is fuel, or for CNG, switch to petrol mode and try again."
+      ],
+      "escalate_if": "the car still does not start after a jump start, or you smell fuel.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "battery-drain",
+      "title": "Battery keeps draining",
+      "severity": "medium",
+      "symptoms": ["battery dead", "battery drain", "battery discharged", "battery weak", "battery down"],
+      "steps": [
+        "Check that headlamps, cabin lights and the music system were switched off when the car was parked.",
+        "If the car is not driven for more than a week, drive it for at least 20 minutes every few days.",
+        "Look for white or green powder on the battery terminals; clean it carefully with a dry cloth while wearing gloves.",
+        "Car batteries usually last 3 to 4 years. If yours is older, it may need replacement."
+      ],
+      "escalate_if": "the battery drains overnight even when nothing is left on.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "ac-not-cooling",
+      "title": "AC not cooling",
+      "severity": "low",
+      "symptoms": ["AC not cooling", "AC warm air", "air conditioner weak", "AC smell", "AC thanda nahi kar raha"],
+      "steps": [
+        "Make sure the AC button light is on and the temperature is set to the lowest.",
+        "Switch to recirculation mode, the button with a car and curved arrow, for faster cooling.",
+        "Increase the fan speed and check whether air comes out strongly from the vents. Weak airflow usually means a clogged cabin air filter.",
+        "Park in shade and drive with windows slightly open for the first minute to release hot air."
+      ],
+      "escalate_if": "the AC blows warm air even at full settings, or there is a burning smell.",
+      "recommended_service": "AC service"
+    },
+    {
+      "id": "check-engine-light",
+      "title": "Check engine light is on",
+      "severity": "high",
+      "symptoms": ["check engine light", "engine light on", "malfunction indicator", "MIL", "engine warning light", "yellow engine symbol"],
+      "steps": [
+        "If the light is steady, the car is usually safe to drive gently to a workshop soon.",
+        "If the light is blinking, reduce speed and avoid hard acceleration; this can indicate an engine misfire.",
+        "Check that the fuel cap is closed tightly. A loose cap can trigger the light.",
+        "Note any change in engine sound, power or mileage to tell the service advisor."
+      ],
+      "escalate_if": "the light is blinking, or the car loses power or shakes.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "engine-overheating",
+      "title": "Engine overheating or temperature warning",
+      "severity": "critical",
+      "symptoms": ["overheating", "temperature warning", "steam from bonnet", "coolant light", "engine hot", "red temperature light"],
+      "steps": [
+        "Pull over safely as soon as possible and switch off the engine.",
+        "Do not open the radiator or coolant cap while the engine is hot; it can cause serious burns.",
+        "Wait at least 30 minutes for the engine to cool down.",
+        "Once cool, check the coolant level in the reservoir and look for leaks under the car."
+      ],
+      "escalate_if": "always. Do not continue driving with an overheating engine; call roadside assistance.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "brake-issue",
+      "title": "Brake problem",
+      "severity": "critical",
+      "symptoms": ["brakes not working", "brake failure", "brake pedal soft", "brake warning light", "brake noise", "car pulling when braking", "brake nahi lag rahe"],
+      "steps": [
+        "If braking feels weak or the pedal sinks, slow down using lower gears and stop safely away from traffic.",
+        "Check whether the parking brake is fully released; the brake warning light can stay on if it is engaged.",
+        "A squealing sound when braking usually means worn brake pads that need replacement soon."
+      ],
+      "escalate_if": "always for a soft pedal, brake failure or warning light. Do not drive; call roadside assistance for towing.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "flat-tyre",
+      "title": "Flat or punctured tyre",
+      "severity": "medium",
+      "symptoms": ["flat tyre", "puncture", "tyre pressure warning", "tyre burst", "tyre low air"],
+      "steps": [
+        "Turn on hazard lights and stop on a flat, safe surface away from traffic.",
+        "The spare wheel, jack and wheel spanner are under the boot floor.",
+        "Loosen the wheel nuts slightly before jacking up the car, then lift, replace the wheel and tighten nuts in a criss-cross pattern.",
+        "If your car has a tyre repair kit instead of a spare, follow the instructions on the kit for a temporary fix."
+      ],
+      "escalate_if": "you are on a highway or unsafe location, or the tyre has burst. Call roadside assistance.",
+      "recommended_service": "Wheel alignment and balancing"
+    },
+    {
+      "id": "low-mileage",
+      "title": "Mileage has dropped",
+      "severity": "low",
+      "symptoms": ["low mileage", "poor fuel efficiency", "average dropped", "fuel consumption high", "mileage kam"],
+      "steps": [
+        "Check tyre pressure; under-inflated tyres can reduce mileage by up to 10 percent.",
+        "Avoid hard acceleration and long idling; use the gear shift indicator on the dashboard.",
+        "Remove unnecessary weight from the boot and roof.",
+        "Check when the last service was done. A clogged air filter or old engine oil reduces efficiency."
+      ],
+      "escalate_if": "mileage stays low after these checks; book a periodic service.",
+      "recommended_service": "Periodic maintenance service"
+    },
+    {
+      "id": "infotainment",
+      "title": "Infotainment, Bluetooth, Android Auto or Apple CarPlay not working",
+      "severity": "low",
+      "symptoms": ["bluetooth not connecting", "android auto not working", "carplay not working", "touchscreen frozen", "music system", "smartplay"],
+      "steps": [
+        "Restart the system by turning the car off, opening and closing the driver door, and starting again.",
+        "On your phone, forget the car in Bluetooth settings and pair again.",
+        "For Android Auto or CarPlay, use a good-quality data cable and make sure the app is allowed when the phone is locked.",
+        "Check for a SmartPlay software update at your next service."
+      ],
+      "escalate_if": "the screen stays blank or keeps rebooting.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "warning-lights",
+      "title": "What dashboard warning lights mean",
+      "severity": "medium",
+      "symptoms": ["warning light", "dashboard light", "red light on dashboard", "oil light", "airbag light", "ABS light", "battery light"],
+      "steps": [
+        "Red lights such as oil pressure, battery charging, brake or temperature mean stop safely and switch off the engine as soon as possible.",
+        "Yellow or amber lights such as check engine, ABS or tyre pressure mean the car can be driven carefully but needs a check soon.",
+        "Green or blue lights are informational, like headlamp or cruise control indicators.",
+        "Your owner's manual has a full list of symbols."
+      ],
+      "escalate_if": "any red warning light stays on while driving.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "cng-not-switching",
+      "title": "CNG mode not switching or CNG smell",
+      "severity": "high",
+      "symptoms": ["CNG not switching", "CNG smell", "gas smell", "CNG not working", "CNG kit problem"],
+      "steps": [
+        "If you smell gas, stop the car, switch off the engine, do not use any lighter or switch, and move away from the vehicle.",
+        "The car always starts on petrol and switches to CNG automatically after the engine warms up; make sure there is some petrol in the tank.",
+        "Check the CNG level indicator; if the cylinder is empty, the car stays in petrol mode."
+      ],
+      "escalate_if": "you smell gas. Treat it as an emergency and call roadside assistance.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "strange-noise",
+      "title": "Strange noise or vibration",
+      "severity": "medium",
+      "symptoms": ["noise", "vibration", "rattling", "knocking", "steering vibration", "car shaking", "awaaz aa rahi hai"],
+      "steps": [
+        "Note when the noise happens: while braking, turning, accelerating or over bumps. This helps the technician diagnose quickly.",
+        "Steering vibration at highway speed usually means wheel balancing is needed.",
+        "Clunking over bumps may indicate worn suspension parts."
+      ],
+      "escalate_if": "the noise is loud and grinding, or the car pulls strongly to one side.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "key-fob",
+      "title": "Key fob or remote not working",
+      "severity": "low",
+      "symptoms": ["key not working", "remote not working", "smart key", "key fob battery", "car not unlocking"],
+      "steps": [
+        "Replace the key fob battery, usually a CR2032 coin cell.",
+        "Use the mechanical key hidden inside the fob to unlock the driver door.",
+        "For push-button start, hold the fob against the start button while pressing it."
+      ],
+      "escalate_if": "the spare key also does not work.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "ags-amt-jerk",
+      "title": "AGS or automatic gearbox feels jerky",
+      "severity": "low",
+      "symptoms": ["AGS jerk", "AMT jerky", "automatic gear shift", "gear shifting slow", "head nod"],
+      "steps": [
+        "A slight pause during upshifts is normal for AGS. Lifting off the accelerator a little during shifts makes it smoother.",
+        "Use manual mode for overtaking or climbing hills.",
+        "Always come to a full stop before shifting to reverse."
+      ],
+      "escalate_if": "gears do not engage, or a gearbox warning light appears.",
+      "recommended_service": "Running repair"
+    }
+  ]
+}
