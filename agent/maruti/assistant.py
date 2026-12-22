@@ -507,7 +507,8 @@ class MarutiAssistant(Agent):
         )
         return (
             f"Callback request logged; the call is not transferred. Tell the caller a Maruti Suzuki {who} will call "
-            "them back shortly. Never say you are connecting or transferring them now."
+            "them back shortly, without repeating an apology or promise you already made this turn. Never say you "
+            "are connecting or transferring them now."
             + follow_up
             + " If you don't have their name and 10-digit mobile number yet, ask for them now, in one question."
         )
