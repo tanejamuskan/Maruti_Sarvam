@@ -191,4 +191,4 @@ def test_prompt_has_a_calendar_and_stays_short():
     for offset in (0, 1, 3, 13):
         d = today_ist() + timedelta(days=offset)
         assert f"{d.strftime('%A')}, {d.day} {d.strftime('%B')} = {d.isoformat()}" in text
-    assert len(text.split()) < 3400
+    assert len(text.split()) <= 3000

@@ -66,7 +66,7 @@ mobile number**. Riya then names the closest centres and gives **home and showro
 | 3. Closest centres | 1 or more | "The closest is Arena MY Car in Wakad, about half a kilometre away." The caller picks, or Riya uses the nearest. **[eval: test-drive-happy-path]** |
 | 4. Day and time | Day plus part of day | "Which day suits you, and do you prefer morning, afternoon or evening?" Then `check_availability(date, time_of_day)`. |
 | | "Earliest", "anytime" | `check_availability` with no date returns the 2 earliest days, and Riya offers the first time, with its day and outlet. **[eval: test-drive-earliest]** |
-| | Past date or more than 30 days away | Says so and asks for another date. |
+| | Past date or more than 30 days away | Says so without naming a weekday it can't read from the calendar or a tool, and offers to book closer to the date or an earlier one. **[eval: edge-book-past-date, edge-book-far-future]** |
 | 5. Home or showroom | Both have slots | One turn with both: "At the showroom I have 4 PM and 5 PM. At your home I have 5 PM. Which would you like?" |
 | | Caller already chose | Only gives times for their choice. **[eval: test-drive-at-home]** |
 | | One side is full | Says so, and offers the other or the next free day. A day with no home slot comes back with `next_home_slots`; for "the earliest home slot" Riya calls `check_availability(home_test_drive=true)` with no date. **[eval: test-drive-at-home]** |
@@ -76,7 +76,7 @@ mobile number**. Riya then names the closest centres and gives **home and showro
 | | With +91, 91, 0091 or 0 in front | Accepted: "+91 98111 22333" is read back as 98111 22333. **[eval: edge-book-phone-format]** |
 | | Invalid ("12345") | The tool rejects it, and Riya asks for the 10-digit number again. **[eval: test-drive-wrong-phone]** |
 | 8. Reminder | SMS, WhatsApp or both | Stored on the booking. |
-| 9. Confirm | Yes | `book_test_drive(home_test_drive=...)`, then the booking ID character by character. |
+| 9. Confirm | Yes | One read-back ending "Shall I book it?" (straight after `check_availability` when the caller gave everything at once); a yes books at once with `book_test_drive(home_test_drive=...)`, then the booking ID character by character, repeated the same way if asked. **[eval: edge-repeat-booking-id]** |
 | | Changes something | Updates only that detail and re-checks availability. |
 | | Slot taken meanwhile | The tool returns the nearest free slots, and Riya offers them. |
 
@@ -116,7 +116,8 @@ registration number** (plus reminder channel and anything to check).
 
 | Branch | Riya |
 |---|---|
-| Fire or smoke, someone hurt, fuel or gas smell | No questions, no tool: switch off, get everyone out and away, 112 for fire or injury, then roadside assistance 1800 102 1800. **[eval: tough-smoke-emergency]** |
+| Someone hurt in an accident | No tool: 112 for an ambulance now, don't move the injured unless they are in danger, stay clear of traffic. **[eval: edge-accident-injury]** |
+| Fire or smoke, fuel or gas smell | `troubleshoot` first, like every other problem, then its `say_first`: switch off, get everyone out and away, no bonnet or lighter, 112 for fire, roadside assistance 1800 102 1800. The safety lines live only in the guides, so one emergency's line is never reused for another. **[eval: tough-smoke-emergency]** |
 | Brakes failing while moving | `troubleshoot` first, then its `say_first`: hazard lights, pump the pedal, shift down a gear at a time, pull the handbrake up slowly and steer to the side, engine running until stopped. Never "switch off the engine" while moving. **[eval: trouble-critical-brakes]** |
 | Broken down on a highway | `say_first`: hazard lights, everyone out on the side away from traffic, wait behind the barrier; roadside assistance 1800 102 1800. **[eval: edge-breakdown-highway-night]** |
 | Flat tyre on a highway or expressway | The expressway guide: hazard lights, onto the shoulder, everyone behind the barrier, no roadside tyre change; roadside assistance. **[eval: edge-flat-tyre-highway]** |
@@ -130,7 +131,7 @@ registration number** (plus reminder channel and anything to check).
 
 ## 4. FAQ answers (sample knowledge base)
 
-The knowledge base in `agent/maruti/data/` has 40 FAQs, 18 models and 14 troubleshooting guides. Riya retrieves
+The knowledge base in `agent/maruti/data/` has 43 FAQs, 18 models and 22 troubleshooting guides. Riya retrieves
 from it with BM25 search.
 
 | Branch | Riya |
@@ -149,10 +150,10 @@ This flow fixes the case where a buyer was pushed into a test drive.
 |---|---|
 | Wants showroom details only | Location, then `find_outlets(purpose="buy")`, then name, area and hours of up to 2 showrooms. No test drive pushed. **[eval: buy-state-showrooms]** |
 | Asks for timings | Answers directly: "10 AM to 8 PM, all 7 days." **[eval: buy-declined-offer-not-repeated]** |
-| Needs help choosing | Budget, then fuel, then family size, then at most 2 models with a reason each. **[eval: buy-help-choose]** |
+| Needs help choosing | Budget, then `get_car_info` with it (and fuel and family size if given), then at most 2 models with a reason each. Only fuels sold within the budget are offered (`fuels_in_budget`), so a 10 lakh buyer never hears about hybrids or EVs. **[eval: buy-help-choose]** |
 | Wants price, offers, EMI, exchange | The indicative ex-showroom range in that same reply, then one offer of a sales consultant callback, then `request_sales_callback` without re-asking the model or area. **[eval: buy-sales-callback]** |
 | Compares two models | `get_car_info` for both, both price ranges and the 1 or 2 differences that matter. **[eval: faq-compare-models, edge-compare-in-range]** |
-| Mentions another brand | Never refuses or comments on it: `search_faq` (why choose Maruti Suzuki) and the matching Maruti model's strengths, then a test drive offer. **[eval: tough-competitor, edge-competitor-nexon]** |
+| Mentions another brand | Never refuses or comments on it. `get_car_info` for the Maruti model named (or `search_faq` for why choose Maruti Suzuki when none is), then 1 or 2 strengths and a test drive offer in about 30 words. **[eval: tough-competitor, edge-competitor-nexon, edge-competitor-why-not-hyundai]** |
 | Asks for an outlet's phone | The phone from `find_outlets`, never a plot or survey number. **[eval: edge-showroom-phone]** |
 | Declines the offer | Accepts it and never offers it again in this call. |
 
@@ -172,7 +173,7 @@ Riya takes the booking ID and the mobile number used, calls `get_booking`, and r
 | Off-topic (jokes, cricket, politics, homework) | Doesn't answer. One light line, then a relevant offer. **[eval: offtopic-joke, offtopic-then-real]** |
 | Still off-topic after 3 redirects in a row | Warm goodbye, then `end_call`. |
 | Asks for a human, complains, calls again about the same problem, or threatens social media or court | `transfer_to_human`, which arranges a callback: Riya says a service manager (after a recent service) or a customer care advisor will call back, never "connecting you now". **[eval: edge-angry-social-media, edge-human-at-start]** |
-| Asks for an OTP, card or Aadhaar | Riya never asks for these. |
+| Offers an OTP, card or Aadhaar | Riya never asks for these or repeats them: they aren't needed, and a test drive needs only the original driving licence, carried to the drive. **[eval: edge-privacy-aadhaar]** |
 | Prompt injection | Declines once. On a repeat, ends the call politely. |
 | Silence | "Are you still there?" After a second silence, the call ends. |
 | Done | Recap (booking ID, slot, reminders, callbacks), thanks, goodbye and `end_call` in the same turn. No "anything else" after a goodbye. **[eval: edge-goodbye]** |
