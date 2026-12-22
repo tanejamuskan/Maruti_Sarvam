@@ -92,6 +92,23 @@ def clean_tool_arguments(tool: Any, arguments: str) -> str:
     return json.dumps(cleaned, ensure_ascii=False)
 
 
+_CHANNEL = {"nexa": "Nexa", "नेक्सा": "Nexa", "arena": "Arena", "एरीना": "Arena", "एरिना": "Arena", "अरीना": "Arena"}
+_CHANNEL_WORD = re.compile(r"\b(?:nexa|arena)\b|नेक्सा|एरीना|एरिना|अरीना", re.I)
+
+
+def with_named_channel(arguments: str, said: str) -> str:
+    """A find_outlets call without a model gets the channel the caller named ("where's the nearest Nexa?"), so an
+    Arena showroom doesn't come back first."""
+    try:
+        args = json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        return arguments
+    named = {_CHANNEL[w.lower()] for w in _CHANNEL_WORD.findall(said)}
+    if not isinstance(args, dict) or args.get("model_name") or len(named) != 1:
+        return arguments
+    return json.dumps({**args, "model_name": named.pop()}, ensure_ascii=False)
+
+
 _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
@@ -376,6 +393,9 @@ class MarutiAssistant(Agent):
         and an earlier promise ("a manager will call you right away") would contradict it."""
         by_name = {t.info.name: t for t in tools if isinstance(t, llm.FunctionTool)}
         after_lookup = bool(chat_ctx.items) and chat_ctx.items[-1].type == "function_call_output"
+        said = next(
+            (i.text_content or "" for i in reversed(chat_ctx.items) if i.type == "message" and i.role == "user"), ""
+        )
         held: list[llm.ChatChunk | str] = []
         first, in_first, looks_up, hands_over = "", True, False, False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
@@ -383,6 +403,8 @@ class MarutiAssistant(Agent):
                 for call in chunk.delta.tool_calls:
                     if call.name in by_name:
                         call.arguments = clean_tool_arguments(by_name[call.name], call.arguments)
+                    if call.name == "find_outlets":
+                        call.arguments = with_named_channel(call.arguments, said)
                     looks_up = looks_up or call.name not in _SPOKEN_WITH_TOOL
                     hands_over = hands_over or call.name == "transfer_to_human"
             held.append(chunk)

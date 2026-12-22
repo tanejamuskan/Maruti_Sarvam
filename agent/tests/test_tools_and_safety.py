@@ -5,7 +5,7 @@ import pydantic
 import pytest
 
 from maruti import knowledge as kb
-from maruti.assistant import MarutiAssistant, clean_tool_arguments
+from maruti.assistant import MarutiAssistant, clean_tool_arguments, with_named_channel
 from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
 from maruti.validation import normalize_phone, today_ist
@@ -96,6 +96,18 @@ async def test_the_llm_hears_outlet_names_without_a_sells_line_but_the_card_keep
     assert all(o["sells"] for o in cards[0]["data"]["outlets"])
     two = json.loads(await agent.find_outlets(None, "Noida", "test_drive", "Dzire", "Gurgaon"))
     assert "sells" not in two["also_near"]["outlets"][0] and cards[1]["data"]["also_near"]["outlets"][0]["sells"]
+
+
+def test_a_find_outlets_call_without_a_model_gets_the_channel_the_caller_named():
+    def model(raw: dict, said: str):
+        return json.loads(with_named_channel(json.dumps(raw), said)).get("model_name")
+
+    near = {"location": "Lower Parel, Mumbai", "purpose": "buy", "near": "Phoenix Mills"}
+    assert model(near, "I'm near Phoenix Mills in Lower Parel. Where's the nearest Nexa?") == "Nexa"
+    assert model(near, "पुण्यात नेक्सा शोरूम कुठे आहे?") == "Nexa"
+    assert model({**near, "model_name": "Swift"}, "Where's the nearest Nexa?") == "Swift"
+    assert model(near, "Is the Arena or the Nexa showroom closer?") is None
+    assert model(near, "Where's the nearest showroom?") is None
 
 
 @pytest.mark.parametrize(
