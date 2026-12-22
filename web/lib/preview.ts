@@ -80,6 +80,7 @@ export const PREVIEW_ITEMS: ActivityItem[] = [
       seats: 5,
       mileage: "20-22 km/l petrol, ~28 km/kg CNG",
       highlights: "Coupe-SUV styling, 1.0L turbo Boosterjet option",
+      page_url: "https://www.nexaexperience.com/fronx",
     },
   },
   {

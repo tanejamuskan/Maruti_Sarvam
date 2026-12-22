@@ -22,6 +22,18 @@ const SEVERITY: Record<TroubleshootingGuide["severity"], { label: string; classN
   critical: { label: "Urgent", className: "bg-red-50 text-red-700 ring-red-600/25" },
 };
 
+function directions(name: string, address: string) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${address}`)}`;
+}
+
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-navy-700 underline-offset-2 hover:underline">
+      {children}
+    </a>
+  );
+}
+
 function formatDate(iso: string) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", {
     weekday: "short",
@@ -118,6 +130,9 @@ function BookingCard({ b }: { b: Booking }) {
           <div>
             <div className="font-medium text-slate-900">{b.outlet_name}</div>
             <div className="text-slate-600">{b.outlet_address}</div>
+            <div className="mt-1 text-xs">
+              <ExternalLink href={directions(b.outlet_name, b.outlet_address)}>Get directions</ExternalLink>
+            </div>
           </div>
         </div>
       </div>
@@ -179,6 +194,9 @@ function OutletsCard({ o }: { o: OutletList }) {
               )}
             </div>
             <div className="mt-0.5 text-sm text-slate-600">{x.address}</div>
+            <div className="mt-1 text-xs">
+              <ExternalLink href={directions(x.name, x.address)}>Get directions</ExternalLink>
+            </div>
           </li>
         ))}
       </ul>
@@ -215,6 +233,11 @@ function CarCard({ c }: { c: CarInfo }) {
         </div>
       </dl>
       <p className="mt-3 text-sm text-slate-600">{c.highlights}</p>
+      {c.page_url && (
+        <div className="mt-3 text-sm">
+          <ExternalLink href={c.page_url}>See the {c.model} on the official website</ExternalLink>
+        </div>
+      )}
     </Card>
   );
 }

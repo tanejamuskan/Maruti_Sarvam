@@ -42,6 +42,7 @@ export type CarInfo = {
   seats: number;
   mileage: string;
   highlights: string;
+  page_url?: string;
 };
 
 export type UiEvent =

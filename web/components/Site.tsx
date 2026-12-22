@@ -22,6 +22,26 @@ import {
 } from "@/components/icons";
 
 const HELPLINE = "1800 102 1800";
+const MS = "https://www.marutisuzuki.com";
+const NEXA = "https://www.nexaexperience.com";
+const LINKS: Record<string, string> = {
+  Cars: MS,
+  Arena: `${MS}/arena`,
+  Nexa: NEXA,
+  Service: `${MS}/service/book-service-appointment`,
+  "Book a service": `${MS}/service/book-service-appointment`,
+  "Book a Service": `${MS}/service/book-service-appointment`,
+  "Locate a Dealer": `${MS}/arena/connect-to-dealer`,
+  "Locate a workshop": `${MS}/service/service-centre-locator`,
+  "Book a test drive": `${MS}/arena/book-a-test-drive`,
+  "Nexa test drive": `${NEXA}/book-test-drive`,
+  "Raise a complaint": `${MS}/service/onlineccp`,
+};
+
+export function siteLink(label: string): { href: string; target?: string; rel?: string } {
+  if (label === "Customer Care") return { href: "#" };
+  return { href: LINKS[label] ?? MS, target: "_blank", rel: "noopener noreferrer" };
+}
 const NAV_LINKS = ["Cars", "Arena", "Nexa", "Service", "Finance", "Insurance", "Customer Care"];
 
 export function Wordmark({ inverted = false }: { inverted?: boolean }) {
@@ -43,9 +63,9 @@ export function SiteHeader() {
       <div className="hidden bg-navy-900 text-xs text-white/80 md:block">
         <div className="mx-auto flex h-9 max-w-7xl items-center justify-between px-6">
           <div className="flex items-center gap-5">
-            <a href="#" className="hover:text-white">Locate a Dealer</a>
-            <a href="#" className="hover:text-white">Book a Service</a>
-            <a href="#" className="hover:text-white">Corporate</a>
+            <a {...siteLink("Locate a Dealer")} className="hover:text-white">Locate a Dealer</a>
+            <a {...siteLink("Book a Service")} className="hover:text-white">Book a Service</a>
+            <a {...siteLink("Corporate")} className="hover:text-white">Corporate</a>
           </div>
           <a href={`tel:${HELPLINE.replace(/\s/g, "")}`} className="flex items-center gap-1.5 hover:text-white">
             <PhoneIcon className="h-3.5 w-3.5" />
@@ -54,7 +74,7 @@ export function SiteHeader() {
         </div>
       </div>
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
-        <a href="#" aria-label="Maruti Suzuki home" className="rounded-sm">
+        <a {...siteLink("Home")} aria-label="Maruti Suzuki home" className="rounded-sm">
           <Wordmark />
         </a>
         <nav aria-label="Primary" className="hidden h-full lg:block">
@@ -64,7 +84,7 @@ export function SiteHeader() {
               return (
                 <li key={l} className="h-full">
                   <a
-                    href="#"
+                    {...siteLink(l)}
                     aria-current={active ? "page" : undefined}
                     className={`relative flex h-full items-center px-3 text-sm font-medium transition-colors ${
                       active ? "text-navy-800" : "text-slate-600 hover:text-navy-800"
@@ -103,7 +123,7 @@ export function SiteHeader() {
             {NAV_LINKS.map((l) => (
               <li key={l}>
                 <a
-                  href="#"
+                  {...siteLink(l)}
                   onClick={() => setMenuOpen(false)}
                   className="flex items-center justify-between border-b border-slate-100 py-3 text-[15px] font-medium text-slate-800 last:border-0"
                 >
@@ -169,7 +189,7 @@ export function Hero({ onTalk, busy }: { onTalk: () => void; busy: boolean }) {
         <div>
           <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
             <ol className="flex items-center gap-1.5">
-              <li><a href="#" className="hover:text-navy-800">Home</a></li>
+              <li><a {...siteLink("Home")} className="hover:text-navy-800">Home</a></li>
               <li aria-hidden="true"><ChevronRightIcon className="h-3.5 w-3.5" /></li>
               <li aria-current="page" className="font-medium text-slate-700">Customer Care</li>
             </ol>
@@ -424,7 +444,7 @@ export function SiteFooter() {
                 <ul className="mt-4 space-y-2.5 text-sm">
                   {c.links.map((l) => (
                     <li key={l}>
-                      <a href="#" className="text-white/60 transition-colors hover:text-white">{l}</a>
+                      <a {...siteLink(l)} className="text-white/60 transition-colors hover:text-white">{l}</a>
                     </li>
                   ))}
                 </ul>
@@ -435,10 +455,10 @@ export function SiteFooter() {
         <div className="mt-12 flex flex-col gap-4 border-t border-white/10 pt-6 text-xs text-white/50 md:flex-row md:items-center md:justify-between">
           <ul className="flex flex-wrap gap-x-5 gap-y-2">
             {["Privacy policy", "Terms of use", "Cookie settings", "Sitemap"].map((l) => (
-              <li key={l}><a href="#" className="hover:text-white">{l}</a></li>
+              <li key={l}><a {...siteLink(l)} className="hover:text-white">{l}</a></li>
             ))}
           </ul>
-          <p>Riya is a demo voice assistant running on sample data. Not an official Maruti Suzuki service.</p>
+          <p>Riya is an independent voice assistant built on public Maruti Suzuki information. Not an official Maruti Suzuki service.</p>
         </div>
       </div>
     </footer>
