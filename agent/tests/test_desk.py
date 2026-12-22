@@ -436,6 +436,13 @@ def test_car_info_is_speakable_and_suggests_models(desk):
         ("बेंगलुरु", None, "Bengaluru"),
         ("Bombay", None, "Mumbai"),
         ("Aurangabad, Bihar", None, "Aurangabad"),
+        ("Noida", "Sec 62", "Sector 62, Noida"),
+        ("Mohali", "Phase 7", "Phase 7, Mohali"),
+        ("Gurgaon", "Cyber City", "Cyber City, Gurugram"),
+        ("Delhi", "Dwarka Sector 10", "Dwarka, Delhi"),
+        ("Bangalore", "near the airport", "Bengaluru Airport, Bengaluru"),
+        ("Whitefield", None, "Whitefield, Bengaluru"),
+        ("Raipur", None, "Raipur"),
     ],
 )
 def test_locate_reads_cities_areas_and_pin_codes(location, near, expected):
@@ -448,3 +455,14 @@ def test_locate_keeps_areas_inside_the_named_city():
     assert bihar is not None and bihar.state == "Bihar"
     madhapur = kb.locate("Hyderabad", "Madhapur").place
     assert madhapur is not None and kb.km(madhapur.point, (17.448, 78.391)) < 3
+    raipur = kb.locate("Raipur").place
+    assert raipur is not None and raipur.state == "Chhattisgarh" and kb.km(raipur.point, (21.25, 81.63)) < 15
+    kharadi = kb.locate("Kharadi, Pune").place
+    assert kharadi is not None and kharadi.name == "Kharadi, Pune"
+
+
+def test_locate_does_not_guess_sector_numbers_or_long_roads():
+    assert kb.locate("Noida", "Sector 15").place is None or "Rohini" not in kb.locate("Noida", "Sector 15").place.name
+    assert kb.locate("Mohali", "Sector 70").place is None or "Sundargarh" not in str(kb.locate("Mohali", "Sector 70"))
+    road = kb.locate("Bangalore", "Outer Ring Road")
+    assert road.place is None or road.place.kind == "city"

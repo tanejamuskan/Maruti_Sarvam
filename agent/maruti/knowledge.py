@@ -229,6 +229,8 @@ _AREA_ALIASES = {
     "bkc": "bandra kurla complex",
 }
 # Abbreviations callers use inside area names.
+# Roads too long to stand for one place.
+_TOO_LONG = re.compile(r"(?:outer |inner )?ring road|orr")
 _EXPANSIONS = {"mg": "mahatma gandhi", "sg": "sarkhej gandhinagar", "cg": "chimanlal girdharlal"}
 # Words that end many locality names and are also the names of small towns ("T Nagar", "Model Town").
 _PLACE_SUFFIXES = {"nagar", "road", "colony", "town", "city", "layout", "extension", "puram", "pur", "gaon", "bagh"}
@@ -499,7 +501,7 @@ def _match_area(text: str, city: dict[str, Any] | None, state: str | None) -> li
     """Localities with this name: within 40 km of the city (nearest first) when one is given, and one per town."""
     key = _LANDMARK_WORDS.sub("", re.sub(r"^(?:(?:near|opp|opposite|behind|beside|in|at|the)\s+)+", "", _key(text)))
     key = _AREA_ALIASES.get(key, key)
-    if len(key) < 2:
+    if len(key) < 2 or _TOO_LONG.fullmatch(key):
         return []
     around = (city["lat"], city["lng"]) if city else None
     states_ok = ({city["state"]} | _NEIGHBOURS.get(city["state"], set())) if city else ({state} if state else None)
@@ -516,20 +518,42 @@ def _match_area(text: str, city: dict[str, Any] | None, state: str | None) -> li
         names = {_key(city["name"])} | {_key(a) for a, n in _dealers()["city_aliases"].items() if n == city["name"]}
         keys += [k for n in names if n not in key for k in (f"{n} {key}", f"{key} {n}")]
     rows = keep([r for k in dict.fromkeys(keys) for r in _localities(k)])
-    if not rows and (city or state) and len(key) >= 5:
+    # A sector number belongs to its own locality: Noida's Sector 15 is not Rohini Sector 15.
+    if not rows and (city or state) and len(key) >= 5 and not re.search(r"\d", key):
         # "Airport" means Kempegowda International Airport rather than Old Airport Road.
         rows = sorted(keep(_localities_containing(key)), key=lambda r: not _key(r[0]).endswith(key))
     # Numbers must match exactly: Sector 70 is not Sector 7.
     if not rows and len(key) >= 5 and not re.search(r"\d", key):
         close = difflib.get_close_matches(key, _locality_keys(key[:2]), n=5, cutoff=0.84 if len(key) >= 7 else 0.9)
         rows = keep([r for name in close for r in _localities(name)])
+    if not rows and (rest := re.sub(r"\bsector \d+\b", "", key).strip()) != key and len(rest) >= 4:
+        # Dwarka Sector 10 is somewhere in Dwarka.
+        return _match_area(rest, city, state)
     places: list[Place] = []
     for name, lat, lng, district, st in rows:
         if any(km((lat, lng), p.point) < 15 for p in places):
             continue
         town = city["name"] if city else _nearest_city((lat, lng), st) or district
-        places.append(Place(f"{name}, {town}", lat, lng, "area", town, st))
+        places.append(Place(f"{_area_name(name, town)}, {town}", lat, lng, "area", town, st))
     return places
+
+
+_NUMBERED = {"sec": "Sector", "pha": "Phase", "blo": "Block"}
+
+
+def _area_name(name: str, town: str) -> str:
+    """How to say a locality beside its town: "Sec62 Noida" is "Sector 62", "Gurgaon Sector 29" is "Sector 29"."""
+    said = re.sub(
+        r"\b(sec(?:tor)?|phase|block)[\s.-]*(\d+)",
+        lambda m: f"{_NUMBERED[m.group(1)[:3].lower()]} {m.group(2)}",
+        name,
+        flags=re.I,
+    )
+    for n in sorted({town} | {a for a, c in _dealers()["city_aliases"].items() if c == town}, key=len, reverse=True):
+        trimmed = re.sub(rf"^{re.escape(n)}\s+|\s+{re.escape(n)}$", "", said, flags=re.I)
+        if trimmed != said and re.match(r"(?:Sector|Phase|Block)\b", trimmed, re.I):
+            return trimmed
+    return said
 
 
 def _nearest_city(p: tuple[float, float], state: str) -> str | None:

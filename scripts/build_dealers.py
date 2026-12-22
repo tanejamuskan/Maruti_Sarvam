@@ -627,7 +627,8 @@ def build_places(
                 " .-"
             )
             words = part.split()
-            if not 1 <= len(words) <= 3 or re.search(r"\d|[#/@&]", part) or len(part) < 4:
+            numbered = re.fullmatch(r"(?i)([a-z]+\s+)?(?:sec(?:tor)?|phase|block)[\s.-]*\d{1,3}(\s+[a-z]+)?", part)
+            if not 1 <= len(words) <= 3 or (re.search(r"\d|[#/@&]", part) and not numbered) or len(part) < 4:
                 continue
             if re.search(
                 r"(?i)\b(floor|plot|survey|khasra|khata|shop|building|complex|tower|mall|plaza|petrol|pump|bunk|"
@@ -639,6 +640,9 @@ def build_places(
             key = smart_title(part)
             if key.lower() in (o["city"].lower(), o["state"].lower()):
                 continue
+            if numbered and not numbered.group(1) and not numbered.group(2):
+                # Every city has a Sector 15; keep the city in the name.
+                key = f"{o['city']} {key}"
             mentions[(key, o["city"], o["state"])].append((o["lat"], o["lng"], o["pincode"]))
     added = 0
     for (name, city, state), pts in mentions.items():
