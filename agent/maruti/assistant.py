@@ -171,8 +171,8 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         )
     if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
         return (
-            " For the earliest slot, call check_availability now, with no date unless the caller named a day, at the "
-            "outlet they chose or else the first one listed."
+            " For the earliest slot, call check_availability now, before asking anything else, with no date unless the "
+            "caller named a day, at the outlet they chose or else the first one listed."
         )
     if _OUTLET.search(text) and (
         "find_outlets" not in called or (_PIN.search(text) and "find_outlets" not in called_this_turn)
@@ -348,7 +348,7 @@ class MarutiAssistant(Agent):
         near: str | None = None,
     ) -> str:
         """Find the Maruti Suzuki showrooms or service workshops nearest the caller, anywhere in India, with
-        address, phone, distance and opening hours, plus a suggestion for the next step.
+        address and distance, phone and opening hours to give only when asked, and a suggestion for the next step.
 
         Args:
             location: City, state, area or 6-digit PIN code in English, e.g. "Pune", "Maharashtra",

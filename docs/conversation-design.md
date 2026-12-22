@@ -151,7 +151,7 @@ This flow fixes the case where a buyer was pushed into a test drive.
 
 | Branch | Riya |
 |---|---|
-| Wants showroom details only | Location, then `find_outlets(purpose="buy")`, then name, area and hours of up to 2 showrooms. No test drive pushed. **[eval: buy-state-showrooms]** |
+| Wants showroom details only | Location, then `find_outlets(purpose="buy")`, then the name and area of up to 2 showrooms, with hours or phone only if asked. No test drive pushed. **[eval: buy-state-showrooms]** |
 | Asks for timings | Answers directly: "10 AM to 8 PM, all 7 days." **[eval: buy-declined-offer-not-repeated]** |
 | Needs help choosing | Budget, then `get_car_info` with it (and fuel and family size if given), then at most 2 models with a reason each. Only fuels sold within the budget are offered (`fuels_in_budget`), so a 10 lakh buyer never hears about hybrids or EVs. **[eval: buy-help-choose]** |
 | Wants price, offers, EMI, exchange | The indicative ex-showroom range in that same reply, then one offer of a sales consultant callback, then `request_sales_callback` without re-asking the model or area. **[eval: buy-sales-callback]** |
