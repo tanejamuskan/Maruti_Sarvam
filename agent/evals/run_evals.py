@@ -364,7 +364,10 @@ SCENARIOS: list[Scenario] = [
                 lambda t: (
                     None
                     if any("home" in x.reply.lower() and "showroom" in x.reply.lower() for x in t[2:4])
-                    or all('"home_slots": []' in c.output for c in t[2].tools if c.name == "check_availability")
+                    or (
+                        (ok := [c for c in t[2].tools if c.name == "check_availability" and not c.is_error])
+                        and all('"home_slots": []' in c.output for c in ok)
+                    )
                     else "should offer home and showroom times together"
                 ),
                 "offers home and showroom times together (when there are home slots)",
