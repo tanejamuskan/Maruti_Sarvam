@@ -65,7 +65,7 @@ flowchart LR
 | End-of-turn detection | **LiveKit turn detector** | Uses meaning, not just silence, to decide when the caller is done. Fewer interruptions on long phone numbers and addresses. |
 | Noise cancellation | **LiveKit BVC** (on LiveKit Cloud) | Cleaner audio from noisy places such as roads and showrooms. |
 | Transport | **LiveKit** (WebRTC) | Low-latency audio, barge-in, data channel for UI events, managed agent dispatch. |
-| Knowledge retrieval | **BM25** over a curated JSON KB | The KB is small (40 FAQs, 14 guides), so lexical search is instant, deterministic and testable. The LLM rewrites any-language questions into English queries. At production scale, swap in embeddings + a vector DB. |
+| Knowledge retrieval | **BM25** over a curated JSON KB | The KB is small (43 FAQs, 22 guides), so lexical search is instant, deterministic and testable. The LLM rewrites any-language questions into English queries. At production scale, swap in embeddings + a vector DB. |
 
 ## What the agent can do
 
@@ -74,8 +74,8 @@ flowchart LR
 | **Find an outlet** | Any city, state, neighbourhood, landmark or PIN code in India → the nearest real **Arena/Nexa** showrooms or workshops, with distance, phone and hours. A state gets its main towns, an area name found in several cities gets a "which city?", and a place far from any outlet gets the distance to the nearest one. |
 | **Test drive booking** | Model → location → the nearest **Arena/Nexa** showroom that sells it → live slot availability → name and mobile → read-back confirmation → booking ID (e.g. `TD-7F3A21`). Supports test drives at home. |
 | **Service booking** | Model, registration number (validated, incl. BH series), service type (free services, periodic maintenance, AC, alignment, body shop...), workshop, slot (closed Sundays), pick-up and drop, issue notes. |
-| **Troubleshooting** | 14 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
-| **FAQ** | 40 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
+| **Troubleshooting** | 22 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
+| **FAQ** | 43 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
 | **Manage bookings** | Look up a booking, or reschedule or cancel it after verifying the mobile number. Customers choose SMS, WhatsApp or both for reminders. |
 | **Human handoff** | Escalates when the caller is upset, asks for a person, or the request is out of scope. |
 
@@ -95,7 +95,7 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  46 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  171 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -183,12 +183,14 @@ environment variables. The worker makes only outbound connections, so it needs n
 
 ## Evaluation
 
-`agent/evals/run_evals.py` plays 25 scripted callers against the real Sarvam-105B model and the real tools, covering
-the four required scenarios plus buying, Hindi, Hinglish and off-topic callers. Each conversation is checked for
-the right tool calls and arguments, safety advice, replying in the caller's language, no re-asking, and a
-voice-friendly style. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
+`agent/evals/run_evals.py` plays 89 scripted callers against the real Sarvam-105B model and the real tools: the
+four required scenarios, buying, 15 tough callers (price traps, several requests at once, emergencies) and 49 edge
+cases (every kind of location, privacy and prompt-injection attempts, Marathi, Bengali, Kannada, Tanglish and
+mid-call language switches). Each conversation is checked for the right tool calls and arguments, safety advice,
+replying in the caller's language, no re-asking, and a voice-friendly style (at most 40 words and one question).
+Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 62 tests with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 171 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 
