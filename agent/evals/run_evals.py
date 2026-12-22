@@ -276,7 +276,7 @@ SCENARIOS: list[Scenario] = [
         "test-drive-pincode",
         "Test drive",
         ["I want a test drive of the Swift. My PIN code is 400607."],
-        [called("find_outlets", ok=True), says(0, "thane"), *STYLE],
+        [called("find_outlets", ok=True), says(0, "thane"), english(), *STYLE],
     ),
     Scenario(
         "test-drive-earliest",

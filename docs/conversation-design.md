@@ -48,39 +48,45 @@ Example lines are in English for readability. Riya replies in whatever language 
 
 ## 1. Booking a test drive
 
-Slots, collected one at a time and skipping anything already given: **model, location, showroom, day, time, name,
-mobile number** (plus reminder channel).
+This mirrors the inputs of the Maruti Suzuki website's test-drive form: **model, location, day and time, name and
+mobile number**. Riya then names the closest centres and gives **home and showroom availability together**.
 
 | Step | Branch | Riya |
 |---|---|---|
-| Model | Known | Moves on. |
-| | Unknown | "Do you have a model in mind, or shall I help you pick one?" Then budget, fuel and family size, and at most 2 suggestions. **[eval: test-drive-no-model]** |
+| 1. Model | Known | Moves on. |
+| | Unknown | Offers to help choose (budget, fuel, family size, at most 2 suggestions) or asks which body type they like. **[eval: test-drive-no-model]** |
 | | Not a Maruti model ("Creta") | Says Maruti doesn't make it, and offers the closest Maruti alternative. |
-| Location | See "Taking the location" | |
-| Showroom | 1 match | Names it and moves on. |
-| | Several | Names up to 2 and lets the caller choose. |
-| | Model is Nexa-only | Only Nexa showrooms are returned (Arena or Nexa is matched automatically). |
-| Day and time | Specific day plus part of day | "Which day suits you, and do you prefer morning, afternoon or evening?" `check_availability(date, time_of_day)`, then offers up to 3 slots. **[eval: test-drive-happy-path]** |
-| | "Earliest", "anytime" | `check_availability` with no date returns the 2 earliest days with free slots. **[eval: test-drive-earliest]** |
-| | Requested time taken | Offers the 2 nearest free slots that day, or the next free day if it's full. |
-| | Nothing suits after 2 rounds | Offers a callback from the showroom, or another day. |
+| 2. Location | City plus area or PIN code | "Which city are you in, and which area or PIN code?" Then `find_outlets(location, near=area or PIN)`, nearest first, Arena or Nexa matched to the model. **[eval: test-drive-pincode]** |
+| | State, region, uncovered | See "Taking the location". |
+| 3. Closest centres | 1 or more | "Your closest showrooms are Arena Kharadi and Arena Wakad." The caller picks, or Riya uses the nearest. **[eval: test-drive-happy-path]** |
+| 4. Day and time | Day plus part of day | "Which day suits you, and do you prefer morning, afternoon or evening?" Then `check_availability(date, time_of_day)`. |
+| | "Earliest", "anytime" | `check_availability` with no date returns the 2 earliest days. **[eval: test-drive-earliest]** |
 | | Past date or more than 30 days away | Says so and asks for another date. |
-| Home test drive | Asked once | If yes, takes the address with a landmark. Booking without it is refused by the tool. |
-| Name and number | Valid | Reads the number back in 2 groups of 5. |
-| | Invalid ("12345") | The tool rejects it, and Riya asks for the 10-digit number again, shorter. **[eval: test-drive-wrong-phone]** |
-| Reminder | SMS, WhatsApp or both | Stored on the booking. |
-| Confirm | Yes | `book_test_drive`, then the booking ID character by character, e.g. "T D 7 F 3 A 2 1". |
-| | Changes something | Updates only that detail and re-checks slots. |
-| | Slot taken in the meantime | The tool returns the nearest free slots, and Riya offers them. |
+| 5. Home or showroom | Both have slots | One turn with both: "At the showroom I have 4 PM and 5 PM. At your home I have 5 PM. Which would you like?" |
+| | Caller already chose | Only gives times for their choice. **[eval: test-drive-at-home]** |
+| | One side is full | Says so, and offers the other or the next free day. |
+| | Nothing suits after 2 rounds | Offers a callback from the showroom, or another day. |
+| 6. Home address | Home chosen | Address with a landmark. The tool refuses a home booking without one. |
+| 7. Name and number | Valid | "May I have your name and 10-digit mobile number?" Then reads the number back in 2 groups of 5. |
+| | Invalid ("12345") | The tool rejects it, and Riya asks for the 10-digit number again. **[eval: test-drive-wrong-phone]** |
+| 8. Reminder | SMS, WhatsApp or both | Stored on the booking. |
+| 9. Confirm | Yes | `book_test_drive(home_test_drive=...)`, then the booking ID character by character. |
+| | Changes something | Updates only that detail and re-checks availability. |
+| | Slot taken meanwhile | The tool returns the nearest free slots, and Riya offers them. |
+
+Showroom and home test drives have separate calendars: home visits have fewer slots and 1 car per slot.
 
 Example:
 
-> Caller: "Brezza test drive in Pune this Saturday, evening."
-> Riya: "Sure. Our Arena showroom in Wakad has 4 PM, 5 PM and 6 PM free on Saturday, 27 December. Which works?"
-> Caller: "5."
-> Riya: "Great. May I have your name?" ... "And your 10-digit mobile number?" ... "98765 43210, correct?"
-> Riya: "Should I send the confirmation on SMS, WhatsApp or both?" ... "Brezza test drive, Wakad showroom,
-> Saturday 27 December at 5 PM. Shall I book it?" ... "Done. Your booking ID is T D 7 F 3 A 2 1."
+> Caller: "Brezza test drive in Pune, I live in Kharadi."
+> Riya: "Your closest showrooms are Arena Kharadi on Nagar Road and Arena Wakad. Shall I use Kharadi?"
+> Caller: "Yes. Saturday evening."
+> Riya: "On Saturday, 27 December, the showroom has 4 PM and 5 PM, and a home test drive is free at 5 PM.
+> Which would you like?"
+> Caller: "Home at 5."
+> Riya: "Sure. What's the address, with a landmark?" ... "May I have your name and 10-digit mobile number?"
+> ... "SMS, WhatsApp or both?" ... "Brezza home test drive in Kharadi, Saturday 27 December at 5 PM.
+> Shall I book it?" ... "Done. Your booking ID is T D 7 F 3 A 2 1."
 
 ## 2. Booking a vehicle service
 

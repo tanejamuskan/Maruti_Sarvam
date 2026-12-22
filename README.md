@@ -153,10 +153,19 @@ environment variables. The worker makes only outbound connections, so it needs n
    and `NEXT_PUBLIC_REPO_URL`.
 4. Deploy and share the URL.
 
+## Evaluation
+
+`agent/evals/run_evals.py` plays 25 scripted callers against the real Sarvam-105B model and the real tools, covering
+the four required scenarios plus buying, Hindi, Hinglish and off-topic callers. Each conversation is checked for
+the right tool calls and arguments, safety advice, replying in the caller's language, no re-asking, and a
+voice-friendly style. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
+appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
+it. Plain unit tests (`pytest`, 62 tests with a scripted LLM) cover the booking engine, slot rules and tools.
+
 ## Latency
 
-The call screen shows measured **end-of-speech → first audio** latency for every turn. The main levers already in
-use: streaming everywhere (STT partials, LLM tokens, TTS over WebSocket), preemptive generation (the LLM starts on
+The agent logs measured **end-of-speech to first audio** latency for every turn (LiveKit Cloud logs). The main
+levers already in use: streaming everywhere (STT partials, LLM tokens, TTS over WebSocket), preemptive generation (the LLM starts on
 the likely-final transcript), LLM reasoning off, and a fast STT profile. For a phone deployment the same agent can
 take SIP calls through LiveKit telephony.
 

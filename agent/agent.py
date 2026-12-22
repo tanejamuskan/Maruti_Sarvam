@@ -149,6 +149,7 @@ async def entrypoint(ctx: JobContext) -> None:
             if k in m and m[k] is not None
         }
         if latency:
+            logger.info("turn latency ms: %s", latency)
             task = asyncio.create_task(publish_ui_event({"type": "latency", "data": latency}))
             background_tasks.add(task)
             task.add_done_callback(background_tasks.discard)
