@@ -97,10 +97,10 @@ def normalize_phone(raw: str) -> str:
         expanded.append(_WORD_DIGITS.get(w, w if w.isdigit() else ""))
         i += 1
     digits = "".join(expanded)
-    if len(digits) == 12 and digits.startswith("91"):
-        digits = digits[2:]
-    elif len(digits) == 11 and digits.startswith("0"):
-        digits = digits[1:]
+    for prefix in ("0091", "910", "91", "0"):
+        if len(digits) == 10 + len(prefix) and digits.startswith(prefix):
+            digits = digits[len(prefix) :]
+            break
     if not re.fullmatch(r"[6-9]\d{9}", digits):
         raise ValidationError(
             "That doesn't look like a valid 10-digit Indian mobile number. Please ask the customer to repeat it digit by digit."

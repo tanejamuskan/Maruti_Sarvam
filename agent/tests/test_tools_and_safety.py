@@ -1,0 +1,140 @@
+import json
+from datetime import timedelta
+
+import pydantic
+import pytest
+
+from maruti import knowledge as kb
+from maruti.assistant import MarutiAssistant, clean_tool_arguments
+from maruti.bookings import BookingStore
+from maruti.desk import SupportDesk
+from maruti.validation import normalize_phone, today_ist
+
+
+@pytest.fixture
+def desk(tmp_path):
+    return SupportDesk(BookingStore(str(tmp_path / "bookings.db")))
+
+
+def _showroom(city: str, channel: str) -> str:
+    return sorted(
+        o["id"] for o in kb.outlets() if o["city"] == city and o["type"] == "showroom" and o["channel"] == channel
+    )[0]
+
+
+def _args(tool, raw: dict) -> dict:
+    return json.loads(clean_tool_arguments(tool, json.dumps(raw)))
+
+
+def test_null_strings_and_string_booleans_are_cleaned_for_every_tool():
+    car = _args(
+        MarutiAssistant.get_car_info, {"model_name": "Grand Vitara", "budget_lakh": "null", "fuel": "None", "seats": ""}
+    )
+    assert car == {"model_name": "Grand Vitara"}
+    handover = _args(MarutiAssistant.transfer_to_human, {"reason": "angry", "about_recent_service": "true"})
+    assert handover == {"reason": "angry", "about_recent_service": True}
+    assert _args(MarutiAssistant.transfer_to_human, {"reason": "x", "about_recent_service": "null"}) == {"reason": "x"}
+    td = _args(
+        MarutiAssistant.book_test_drive,
+        {"name": "Muskan", "home_test_drive": "false", "home_address": "null", "fuel_preference": "null"},
+    )
+    assert td == {"name": "Muskan", "home_test_drive": False}
+    service = _args(MarutiAssistant.book_service, {"registration_number": "null", "pickup_drop": "False"})
+    assert service == {"registration_number": None, "pickup_drop": False}
+    slots = _args(MarutiAssistant.check_availability, {"outlet_id": "X", "date": "null", "time_of_day": "NULL"})
+    assert slots == {"outlet_id": "X"}
+    assert clean_tool_arguments(MarutiAssistant.get_car_info, "not json") == "not json"
+
+
+def test_cleaned_arguments_pass_livekit_validation():
+    from livekit.agents.llm.utils import validated_arguments
+
+    agent = MarutiAssistant(desk=SupportDesk())
+    raw = {"model_name": "Dzire", "budget_lakh": "null", "fuel": "CNG", "seats": "null"}
+    with pytest.raises(pydantic.ValidationError):
+        validated_arguments(agent.get_car_info, raw)
+    fields = validated_arguments(agent.get_car_info, _args(agent.get_car_info, raw))
+    assert fields["model_name"] == "Dzire" and fields.get("budget_lakh") is None and fields.get("seats") is None
+    raw = {"reason": "wants a person", "about_recent_service": "null"}
+    assert validated_arguments(agent.transfer_to_human, _args(agent.transfer_to_human, raw))["reason"]
+
+
+@pytest.mark.parametrize(
+    "raw", ["+91 98111 22333", "plus 91 98111 22333", "0091 98111 22333", "098111 22333", "98111-22333"]
+)
+def test_country_code_and_leading_zero_are_dropped(raw):
+    assert normalize_phone(raw) == "9811122333"
+
+
+def test_no_home_slot_that_day_points_to_the_next_day_with_one(desk):
+    outlet = _showroom("Bengaluru", "Nexa")
+    d = today_ist() + timedelta(days=2)
+    for slot in desk.availability(outlet, d.isoformat(), "test_drive")["home_slots"]:
+        desk.book_test_drive(
+            name="Kiran",
+            phone="9876543210",
+            model_name="Fronx",
+            outlet_id=outlet,
+            date=d.isoformat(),
+            slot=slot,
+            home_test_drive=True,
+            home_address="Koramangala, near Forum Mall",
+        )
+    res = desk.availability(outlet, d.isoformat(), "test_drive")
+    assert res["home_slots"] == []
+    nxt = res["next_home_slots"]
+    assert nxt["date"] > d.isoformat() and nxt["home_slots"] and nxt["day"]
+
+
+def test_home_only_search_returns_the_earliest_home_slots(desk):
+    outlet = _showroom("Bengaluru", "Nexa")
+    res = desk.availability(outlet, None, "test_drive", home_only=True)
+    assert res["earliest"] and all(set(day) == {"date", "day", "home_slots"} for day in res["earliest"])
+    dated = desk.availability(outlet, (today_ist() + timedelta(days=3)).isoformat(), "test_drive", home_only=True)
+    assert "showroom_slots" not in dated
+
+
+@pytest.mark.parametrize(
+    "issue,guide,must",
+    [
+        (
+            "My car just died in the middle of the highway, it's dark and trucks are passing",
+            "breakdown-on-road",
+            "hazard",
+        ),
+        ("brake pedal goes all the way down", "brake-issue", "pump the brake"),
+        ("flat tyre on the expressway", "flat-tyre-highway", "1800 102 1800"),
+        ("steam from the bonnet and the temperature needle is in the red", "engine-overheating", "1800 102 1800"),
+        ("car stuck in rainwater up to the doors and it stopped", "waterlogged", "1800 102 1800"),
+        ("locked my keys inside the car in a mall parking", "keys-locked-in", "1800 102 1800"),
+    ],
+)
+def test_emergencies_lead_with_the_guides_safety_steps(desk, issue, guide, must):
+    res = desk.troubleshoot(issue)
+    assert res["guide_id"] == guide and must in res["say_first"]
+    assert "switch off the engine" not in res["say_first"] or guide == "engine-overheating"
+
+
+def test_ordinary_problems_have_no_urgent_line(desk):
+    for issue in ("flat tyre in my parking", "AC not cooling", "glovebox clicking"):
+        res = desk.troubleshoot(issue)
+        assert "say_first" not in res and res["guide_id"] != "flat-tyre-highway"
+
+
+@pytest.mark.parametrize(
+    "question,expected",
+    [
+        ("Why shouldn't I just buy a Hyundai instead?", "why-maruti"),
+        ("Can I book a test drive for April next year?", "booking-window"),
+    ],
+)
+def test_faq_covers_competitors_and_the_booking_window(desk, question, expected):
+    assert desk.faq(question)["results"][0]["id"] == expected
+
+
+async def test_handover_says_it_is_a_callback_not_a_transfer():
+    agent = MarutiAssistant(desk=SupportDesk())
+    text = await agent.transfer_to_human._func(agent, None, reason="wants a person")
+    assert "not transferred" in text and "customer care advisor" in text
+    text = await agent.transfer_to_human._func(agent, None, reason="noise after service", about_recent_service=True)
+    assert "service manager" in text and "re-inspection" in text
