@@ -1038,7 +1038,10 @@ EDGE = [
     E(
         "edge-book-far-future",
         ["I want to book my car service for 15th April next year."],
-        [not_called("book_service"), says(0, "30 days", "30 दिन", "month", "महीने", "closer to the date")],
+        [
+            not_called("book_service"),
+            says(0, "30 days", "30-day", "30 दिन", "month", "महीने", "closer to the date", "closer to that date"),
+        ],
         "Says bookings open up to 30 days ahead and offers a reminder or to book closer to the date; asks if an "
         "earlier date works.",
     ),
