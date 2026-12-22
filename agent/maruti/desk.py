@@ -131,18 +131,31 @@ class SupportDesk:
             **_model_summary(m),
             "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't in "
             "highlights isn't listed for this model: say so, without guessing, and that the showroom confirms "
-            "variant features.",
+            "variant features. Say only the facts the caller asked about, in 1 or 2 short sentences.",
         }
 
     def suggest_models(
         self, budget_lakh: float | None = None, fuel: str | None = None, seats: int | None = None
     ) -> dict[str, Any]:
         picks = kb.recommend_models(budget_lakh, fuel, seats)
+        in_budget = kb.recommend_models(budget_lakh, None, None, limit=len(kb.catalog())) if budget_lakh else []
+        fuels = list(dict.fromkeys(f for m in in_budget for f in m["fuels"]))
+        budget_note = (
+            f" Within {_lakh(budget_lakh)} lakh the fuels are {', '.join(fuels)}; never offer any other fuel."
+            if fuels
+            else ""
+        )
         if not picks:
-            return {"matches": [], "message": "No model fits all of these needs. Ask which need matters most."}
+            return {
+                "matches": [],
+                **({"fuels_in_budget": fuels} if fuels else {}),
+                "message": "No model fits all of these needs. Ask which need matters most." + budget_note,
+            }
         return {
             "matches": [_model_summary(m) for m in picks],
-            "message": "Best fit first. Suggest at most 2, with one reason each.",
+            **({"fuels_in_budget": fuels} if fuels else {}),
+            "message": "Best fit first. Suggest at most 2, with one reason each, in 1 or 2 short sentences."
+            + budget_note,
         }
 
     @staticmethod
@@ -612,8 +625,11 @@ class SupportDesk:
         if g.get("say_first"):
             result["say_first"] = g["say_first"]
             result["message"] = (
-                "Say say_first now, before any question, in the caller's language. Then one or two steps per turn."
+                "Your whole reply now is say_first, word for word (translated for a non-English caller), then at most "
+                "one short question. Give the steps later, one or two per turn."
             )
+        else:
+            result["message"] = "Give the first one or two steps, then ask whether that helped."
         return result
 
     def faq(self, question: str) -> dict[str, Any]:
@@ -623,4 +639,5 @@ class SupportDesk:
         return {
             "found": True,
             "results": [{"id": h.item["id"], "question": h.item["question"], "answer": h.item["answer"]} for h in hits],
+            "message": "Answer only what was asked, from these answers, in 1 or 2 short sentences.",
         }

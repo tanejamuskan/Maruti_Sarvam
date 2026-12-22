@@ -110,12 +110,35 @@ def test_home_only_search_returns_the_earliest_home_slots(desk):
         ("steam from the bonnet and the temperature needle is in the red", "engine-overheating", "1800 102 1800"),
         ("car stuck in rainwater up to the doors and it stopped", "waterlogged", "1800 102 1800"),
         ("locked my keys inside the car in a mall parking", "keys-locked-in", "1800 102 1800"),
+        ("smoke coming out of the bonnet and my kids are in the car", "fire-smoke", "112"),
+        ("strong petrol smell inside the car", "fuel-gas-smell", "lighter"),
+        ("CNG smell", "fuel-gas-smell", "1800 102 1800"),
     ],
 )
 def test_emergencies_lead_with_the_guides_safety_steps(desk, issue, guide, must):
     res = desk.troubleshoot(issue)
     assert res["guide_id"] == guide and must in res["say_first"]
-    assert "switch off the engine" not in res["say_first"] or guide == "engine-overheating"
+    stationary = ("engine-overheating", "fire-smoke", "fuel-gas-smell")
+    assert "switch off the engine" not in res["say_first"] or guide in stationary
+    assert "word for word" in res["message"]
+
+
+def test_say_first_lines_stay_short_and_give_roadside_assistance():
+    guides = kb.troubleshooting_index().items
+    for g in guides:
+        if g.get("say_first"):
+            assert len(g["say_first"].split()) <= 36, g["id"]
+            # With failing brakes the car is still moving; the roadside number comes once it has stopped.
+            if g["severity"] == "critical" and g["id"] != "brake-issue":
+                assert "1800 102 1800" in g["say_first"], g["id"]
+
+
+def test_the_prompt_leaves_every_safety_line_to_troubleshoot():
+    from maruti.prompts import build_instructions
+
+    text = build_instructions("Riya")
+    assert "get everyone out" not in text and "1800 102 1800" in text
+    assert "troubleshoot before you say anything" in text
 
 
 def test_ordinary_problems_have_no_urgent_line(desk):
