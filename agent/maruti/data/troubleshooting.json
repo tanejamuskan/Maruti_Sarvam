@@ -225,6 +225,7 @@
       "id": "warning-lights",
       "title": "What dashboard warning lights mean",
       "severity": "medium",
+      "say_first": "If it is red, stop safely and switch off the engine as soon as you can; if it is yellow or amber, drive carefully and get it checked soon.",
       "symptoms": ["warning light", "dashboard light", "red light on dashboard", "oil light", "airbag light", "ABS light", "battery light"],
       "steps": [
         "A red light, such as oil pressure, battery charging, brake or temperature, means stop safely and switch off the engine as soon as possible; a yellow or amber one, such as check engine, ABS or tyre pressure, means the car can be driven carefully but needs a check soon.",
