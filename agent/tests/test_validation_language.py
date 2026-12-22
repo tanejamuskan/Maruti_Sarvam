@@ -148,6 +148,9 @@ def test_reply_language_hint():
     assert "Hindi" not in reply_language_hint("deva")
     assert "Tamil" in reply_language_hint("taml")
     assert "not in Hindi" in reply_language_hint("latin-indic")
+    tanglish = "Enakku Chennai la Swift test drive venum, Anna Nagar pakkathula."
+    assert "Reply in Tamil" in reply_language_hint("latin-indic", tanglish)
+    assert "Reply in Telugu" in reply_language_hint("latin-indic", "Naaku Hyderabad lo Brezza test drive kavali")
     for lang in ("en", None):
         hint = reply_language_hint(lang)
         assert "English only" in hint and "no Devanagari" in hint

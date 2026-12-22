@@ -65,10 +65,14 @@ _MARATHI = {
 }  # fmt: skip
 _HINDI = {"है", "हैं", "मुझे", "मैं", "नहीं", "क्या", "का", "की", "के"}
 # Tamil, Telugu, Kannada, Malayalam and Marathi as callers type them in Latin letters ("Tanglish").
-_ROMAN_OTHER = {
-    "enakku", "venum", "venam", "pakkathula", "irukku", "irukka", "sollunga", "eppadi", "ungalukku", "romba",
-    "naaku", "kavali", "kavalenu", "cheyyali", "nanage", "beku", "enikku", "pahije", "pahijel",
-}  # fmt: skip
+_ROMAN_BY_LANGUAGE = {
+    "Tamil": {"enakku", "venum", "pakkathula", "irukku", "irukka", "sollunga", "eppadi", "ungalukku", "romba"},
+    "Telugu": {"naaku", "kavali", "kavalenu", "cheyyali"},
+    "Kannada": {"nanage", "beku"},
+    "Malayalam": {"enikku", "venam"},
+    "Marathi": {"pahije", "pahijel"},
+}
+_ROMAN_OTHER = set().union(*_ROMAN_BY_LANGUAGE.values())
 
 
 def caller_language(text: str) -> str | None:
@@ -100,9 +104,18 @@ def caller_language(text: str) -> str | None:
     return None
 
 
-def reply_language_hint(language: str | None) -> str:
+def roman_indic_language(text: str) -> str | None:
+    """Name of the Indian language a Latin-letter message is most likely in, e.g. "Tamil" for Tanglish."""
+    words = {w.lower() for w in re.findall(r"[A-Za-z]+", text)}
+    hits = {name: len(words & vocab) for name, vocab in _ROMAN_BY_LANGUAGE.items()}
+    best = max(hits, key=lambda name: hits[name])
+    return best if hits[best] else None
+
+
+def reply_language_hint(language: str | None, text: str = "") -> str:
     """Per-turn reminder for the LLM, so it replies in the caller's language and the script Bulbul speaks best.
-    With no clear caller message yet, the call is in English, like the greeting."""
+    With no clear caller message yet, the call is in English, like the greeting. text is the caller message the
+    language was judged from."""
     car_words = "keep English car words such as Swift, test drive, showroom and CNG in Latin letters"
     neutral = "For the caller, use forms that don't assume a gender (चाहेंगे, not चाहेंगी or चाहती हैं)"
     if language == "hi":
@@ -116,7 +129,8 @@ def reply_language_hint(language: str | None) -> str:
     if language in _LANG_NAMES:
         return f"Reply in {_LANG_NAMES[language]}, in its own script. Don't mention the language."
     if language == "latin-indic":
-        return "Reply in the caller's Indian language, in its own script, not in Hindi. Don't mention the language."
+        name = roman_indic_language(text) or "the caller's Indian language"
+        return f"Reply in {name}, in its own script, not in Hindi. Don't mention the language."
     return (
         "Reply in English only: no Hindi or other Indian-language words, no Devanagari, not even ji. "
         "Don't mention the language."
