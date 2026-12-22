@@ -29,6 +29,19 @@ def _json(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def _unbadged(result: dict[str, Any]) -> dict[str, Any]:
+    """The outlet list as the LLM sees it. Names already start with Arena or Nexa, and a separate "sells" field
+    gets read out as filler ("it sells Nexa models like..."); the web card keeps it as a badge."""
+
+    def strip(outlets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{k: v for k, v in o.items() if k != "sells"} for o in outlets]
+
+    view = {**result, "outlets": strip(result.get("outlets", []))}
+    if "also_near" in result:
+        view["also_near"] = {**result["also_near"], "outlets": strip(result["also_near"]["outlets"])}
+    return view
+
+
 async def publish_ui_event(event: dict[str, Any]) -> None:
     """Push a structured event (booking card, troubleshooting guide, ...) to the web client."""
     try:
@@ -464,7 +477,7 @@ class MarutiAssistant(Agent):
         """
         result = await self._call(self.desk.outlets, location, purpose, model_name, near)
         await publish_ui_event({"type": "outlets", "data": {**result, "purpose": purpose}})
-        return _json(result)
+        return _json(_unbadged(result))
 
     @function_tool()
     async def check_availability(

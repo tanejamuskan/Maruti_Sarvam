@@ -271,9 +271,9 @@ class SupportDesk:
                     else ""
                 )
                 return (
-                    f"{lead}{place.city} has {in_city} {label}s{split} and the caller's area isn't known yet, so call "
-                    "none of these closest and give no distances. Ask the caller's area or PIN code to find the "
-                    "closest; name at most two of these only if the caller wants names now."
+                    f"{lead}{place.city} has {in_city} {label}s{split} and the caller's area isn't known yet. Say how "
+                    "many there are, name one of these if the caller wants a name now, and ask their area or PIN code "
+                    "to find the closest. Call none of these closest and give no distances."
                 )
             if len(picks) == 1 or in_city == 1:
                 return f"{lead}{first['name']} is the only {label} in {place.city}. Use it; don't ask the caller to choose."

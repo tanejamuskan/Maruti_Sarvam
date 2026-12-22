@@ -82,6 +82,22 @@ async def test_a_lookup_that_fails_once_is_retried_but_a_booking_change_is_not(d
     assert calls == ["outlets", "outlets", "cancel"]
 
 
+async def test_the_llm_hears_outlet_names_without_a_sells_line_but_the_card_keeps_its_badge(desk, monkeypatch):
+    cards = []
+
+    async def publish(event):
+        cards.append(event)
+
+    monkeypatch.setattr("maruti.assistant.publish_ui_event", publish)
+    agent = MarutiAssistant(desk=desk)
+    heard = json.loads(await agent.find_outlets(None, "Delhi", "test_drive", near="Noida"))
+    assert heard["outlets"] and all("sells" not in o for o in heard["outlets"])
+    assert all(o["name"].startswith(("Arena ", "Nexa ")) for o in heard["outlets"])
+    assert all(o["sells"] for o in cards[0]["data"]["outlets"])
+    two = json.loads(await agent.find_outlets(None, "Noida", "test_drive", "Dzire", "Gurgaon"))
+    assert "sells" not in two["also_near"]["outlets"][0] and cards[1]["data"]["also_near"]["outlets"][0]["sells"]
+
+
 @pytest.mark.parametrize(
     "raw", ["+91 98111 22333", "plus 91 98111 22333", "0091 98111 22333", "098111 22333", "98111-22333"]
 )
