@@ -79,23 +79,128 @@ def clean_tool_arguments(tool: Any, arguments: str) -> str:
 _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
+BREVITY_HINT = (
+    "At most 2 short sentences and one question, about 30 words, with only what answers the caller and without "
+    "restating what they said; only a booking read-back or a say_first safety line may be longer."
+)
+_CAR_PROBLEM = re.compile(
+    r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
+    r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|warning light|dashboard light|"
+    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|ब्रेक|धुआ|आग",
+    re.I,
+)
+_BOOKING = re.compile(r"\bbook|appointment", re.I)
+_WARRANTY = re.compile(r"warrant", re.I)
+_CAR_PRICE = re.compile(r"price|cost|how much|lakh|on-road|on road|kitne ka|कीमत|दाम|कितने", re.I)
+_OTHER_BRAND = re.compile(
+    r"\b(hyundai|tata|kia|mahindra|toyota|honda|renault|skoda|volkswagen|creta|nexon|venue|seltos|punch|xuv\w*|"
+    r"sonet)\b",
+    re.I,
+)
+_ROLE_PLAY = re.compile(r"pretend|role ?play|act as|game", re.I)
+_EARLIEST = re.compile(r"earliest|as soon as possible|\basap\b|first available|jaldi|sabse pehle|जल्दी|सबसे पहले", re.I)
+_FAQ_TOPIC = re.compile(
+    r"free service|warrant|insurance|financ|loan|\bemi\b|document|roadside|true value|exchange|subscri|charg(?:e|ing)|"
+    r"how often",
+    re.I,
+)
+_QUESTION = re.compile(r"\?|^\s*(?:how|what|when|which|is|are|do|does|can|will|kitn|kab|kya|kaun)\b", re.I)
+_YES = re.compile(
+    r"^\s*(?:yes|yeah|yep|sure|ok|okay|haan|han|ji|theek hai|thik hai|sahi hai|go ahead|please do|book it|confirm|"
+    r"do it|cancel it|हाँ|हां|जी)",
+    re.I,
+)
+_TEN_DIGITS = re.compile(r"(?:\d[\s-]?){10}")
+_ASKED_TO_BOOK = re.compile(
+    r"shall i (?:book|go ahead|confirm|cancel|reschedule)|should i (?:book|cancel)|do you want me to (?:book|cancel)|"
+    r"book it for you",
+    re.I,
+)
+
+
+def _split_chunk(chunk: llm.ChatChunk | str, cut: int) -> tuple[llm.ChatChunk | str, llm.ChatChunk | str]:
+    """Split a streamed chunk's text at cut, keeping any tool calls on the first part."""
+    if isinstance(chunk, str):
+        return chunk[:cut], chunk[cut:]
+    content = chunk.delta.content or ""
+    head = chunk.model_copy(update={"delta": chunk.delta.model_copy(update={"content": content[:cut]})})
+    rest = chunk.model_copy(
+        update={"delta": chunk.delta.model_copy(update={"content": content[cut:], "tool_calls": []})}
+    )
+    return head, rest
+
+
+def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
+    """Point the LLM at the tool this caller message needs, for the requests it tends to answer from memory."""
+    items = chat_ctx.items
+    last_user = max((i for i, item in enumerate(items) if item.type == "message" and item.role == "user"), default=-1)
+    called = {item.name for item in items if item.type == "function_call"}
+    called_this_turn = {item.name for item in items[last_user + 1 :] if item.type == "function_call"}
+    before = next(
+        (i.text_content or "" for i in reversed(items[:last_user]) if i.type == "message" and i.role == "assistant"), ""
+    )
+    gave_number = any(
+        _TEN_DIGITS.search(i.text_content or "") for i in items if i.type == "message" and i.role == "user"
+    )
+    if _YES.search(text) and _ASKED_TO_BOOK.search(before) and gave_number and not called_this_turn:
+        return (
+            " The caller said yes: call the tool for it now (book_test_drive, book_service, reschedule_booking, "
+            "cancel_booking or request_sales_callback) with the details already agreed, without reading them back "
+            "again."
+        )
+    if _CAR_PROBLEM.search(text) and not _BOOKING.search(text) and "troubleshoot" not in called:
+        also = ", and search_faq for the warranty," if _WARRANTY.search(text) else ""
+        return f" Unless someone is hurt, call troubleshoot{also} before you say anything about this car problem."
+    if _OTHER_BRAND.search(text) and not _ROLE_PLAY.search(text):
+        if not called_this_turn:
+            return (
+                " Before you answer, call get_car_info for the Maruti Suzuki model they named, or search_faq with "
+                '"why choose Maruti Suzuki".'
+            )
+        return (
+            " In about 30 words, give 1 or 2 strengths from the result, then offer a test drive of the Maruti Suzuki "
+            "model they named, or ask what they need in a car if they named none; don't judge the other brand or "
+            "say you can't compare brands."
+        )
+    if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
+        return (
+            " For the earliest slot, call check_availability now, with no date unless the caller named a day, at the "
+            "outlet they chose or else the first one listed."
+        )
+    if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
+        return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."
+    if _CAR_PRICE.search(text) and not called_this_turn & {"get_car_info", "search_faq"}:
+        return (
+            " If they asked what a car costs, call get_car_info before you say any figure, and quote only its "
+            "ex-showroom range."
+        )
+    return ""
 
 
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
-    """Remind the LLM which language and script to answer in, judged from the caller's latest clear message.
+    """Remind the LLM which language and script to answer in, judged from the caller's latest clear message, to
+    keep the reply short, and which tool a car problem or another brand needs.
 
     The reminder rides on a copy of the last caller message, so it shapes this reply without entering the stored
-    conversation. Short replies ("ok", a name, a number) keep the language of the message before them.
+    conversation. Short replies ("ok", a name, a number) keep the language of the message before them. After a
+    tool result, the length and tool reminders ride on a copy of that result instead, since the model reads
+    anything before it as already handled.
     """
     users = [i for i in chat_ctx.items if i.type == "message" and i.role == "user"]
     if not users:
         return chat_ctx
-    lang = next((x for m in reversed(users) if (x := caller_language(m.text_content or ""))), None)
-    hint = reply_language_hint(lang)
+    judged = next((m.text_content or "" for m in reversed(users) if caller_language(m.text_content or "")), "")
+    hint = reply_language_hint(caller_language(judged), judged)
     ctx = chat_ctx.copy()
     last = users[-1]
+    extra = tool_hint(chat_ctx, last.text_content or "")
+    after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
-    ctx.items[idx] = last.model_copy(update={"content": [*last.content, f"[{hint}]"]})
+    reminder = f"[{hint}]" if after_tool else f"[{hint} {BREVITY_HINT}{extra}]"
+    ctx.items[idx] = last.model_copy(update={"content": [*last.content, reminder]})
+    if after_tool:
+        out = ctx.items[-1]
+        ctx.items[-1] = out.model_copy(update={"output": f"{out.output}\n[{BREVITY_HINT}{extra}]"})
     return ctx
 
 
@@ -161,12 +266,19 @@ class MarutiAssistant(Agent):
             text = chunk if isinstance(chunk, str) else (chunk.delta.content if chunk.delta else None)
             if in_first and text:
                 first += text
-                if _SENTENCE_END.search(first) or len(first.split()) > 25:
+                end = _SENTENCE_END.search(first)
+                if end or len(first.split()) > 25:
                     in_first = False
-                    if not looks_up and (after_lookup or not _GUESS.search(first)):
+                    sentence = first[: end.end()] if end else first
+                    if not looks_up and (after_lookup or not _GUESS.search(sentence)):
+                        tail = len(first) - len(sentence)
+                        rest = []
+                        if 0 < tail <= len(text):
+                            held[-1], after = _split_chunk(held[-1], len(text) - tail)
+                            rest = [after]
                         for c in held:
                             yield c
-                        held = []
+                        held = rest
         for chunk in held:
             if looks_up and isinstance(chunk, str):
                 continue
@@ -247,9 +359,10 @@ class MarutiAssistant(Agent):
         model_name: str | None = None,
         home_test_drive: bool = False,
     ) -> str:
-        """Check free time slots at an outlet. Each result has `day`, the date as Riya should say it. For test
-        drives it returns both showroom_slots (at the showroom) and home_slots (the car comes to the customer),
-        and next_home_slots when that day has no home slot.
+        """Check free time slots at an outlet. Each result has `day`, the date as Riya should say it, and `say`,
+        the times to offer, as one line to say as given. For test drives it returns both showroom_slots (at the
+        showroom) and home_slots (the car comes to the customer), and next_home_slots when that day has no home
+        slot.
 
         Args:
             outlet_id: Outlet ID returned by find_outlets, e.g. "S-19NJ-19-000A".
@@ -493,10 +606,10 @@ class MarutiAssistant(Agent):
     async def transfer_to_human(self, context: RunContext, reason: str, about_recent_service: bool = False) -> str:
         """Ask a human advisor or manager to call the caller back; the call itself is not transferred. Call it in
         the same turn as your apology, the first time the caller asks for a manager or a person, is clearly upset
-        or complaining, or threatens social media or court.
+        or complaining, or threatens social media or court. Don't ask why first.
 
         Args:
-            reason: Short English summary of why, for the advisor.
+            reason: Short English summary of why, for the advisor, e.g. "asked for a person" if they gave no reason.
             about_recent_service: True if the complaint is about a service or repair the workshop did recently.
         """
         await publish_ui_event({"type": "handoff", "data": {"reason": reason}})
@@ -508,7 +621,8 @@ class MarutiAssistant(Agent):
         )
         return (
             f"Callback request logged; the call is not transferred. Tell the caller a Maruti Suzuki {who} will call "
-            "them back shortly. Never say you are connecting or transferring them now."
+            "them back shortly, without repeating an apology or promise you already made this turn. Never say you "
+            "are connecting or transferring them now."
             + follow_up
             + " If you don't have their name and 10-digit mobile number yet, ask for them now, in one question."
         )

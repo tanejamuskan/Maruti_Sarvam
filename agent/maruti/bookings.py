@@ -58,6 +58,7 @@ class Booking:
 
     def to_public(self) -> dict[str, Any]:
         data = asdict(self)
+        data["booking_id_spoken"] = " ".join(self.booking_id.replace("-", ""))
         data["phone"] = f"{self.phone[:2]}XXXXXX{self.phone[-2:]}"
         if self.kind != "callback":
             data["day"] = spoken_date(date.fromisoformat(self.date))

@@ -103,7 +103,8 @@ def normalize_phone(raw: str) -> str:
             break
     if not re.fullmatch(r"[6-9]\d{9}", digits):
         raise ValidationError(
-            "That doesn't look like a valid 10-digit Indian mobile number. Please ask the customer to repeat it digit by digit."
+            "That isn't a 10-digit Indian mobile number. Thank the caller by name, without repeating what they "
+            "said, and ask for their 10-digit mobile number once more."
         )
     return digits
 
@@ -132,7 +133,10 @@ def parse_date(raw: str, *, allow_sunday: bool = True) -> date:
             f"{spoken_date(d)} ({d.isoformat()}) is in the past. Today is {spoken_date(today)}. Ask for a future date."
         )
     if d > today + timedelta(days=MAX_DAYS_AHEAD):
-        raise ValidationError(f"Bookings can only be made up to {MAX_DAYS_AHEAD} days ahead. Ask for an earlier date.")
+        raise ValidationError(
+            f"Bookings open only up to {MAX_DAYS_AHEAD} days ahead. Say so, without naming a weekday for "
+            f"{d.isoformat()}, and offer to book closer to the date or an earlier date."
+        )
     if not allow_sunday and d.weekday() == 6:
         options = [x for x in (d - timedelta(days=1), d + timedelta(days=1)) if x >= today]
         offer = " or ".join(f"{spoken_date(x)} ({x.isoformat()})" for x in options)

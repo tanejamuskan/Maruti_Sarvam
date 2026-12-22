@@ -148,6 +148,9 @@ def test_reply_language_hint():
     assert "Hindi" not in reply_language_hint("deva")
     assert "Tamil" in reply_language_hint("taml")
     assert "not in Hindi" in reply_language_hint("latin-indic")
+    tanglish = "Enakku Chennai la Swift test drive venum, Anna Nagar pakkathula."
+    assert "Reply in Tamil" in reply_language_hint("latin-indic", tanglish)
+    assert "Reply in Telugu" in reply_language_hint("latin-indic", "Naaku Hyderabad lo Brezza test drive kavali")
     for lang in ("en", None):
         hint = reply_language_hint(lang)
         assert "English only" in hint and "no Devanagari" in hint
@@ -164,7 +167,7 @@ def test_language_hint_rides_on_a_copy_of_the_last_caller_message():
     ctx.add_message(role="assistant", content="ठीक है।")
     ctx.add_message(role="user", content="Haan")
     hinted = with_language_hint(ctx)
-    assert "Devanagari" in hinted.items[-1].text_content
+    assert "Devanagari" in hinted.items[-1].text_content and "30 words" in hinted.items[-1].text_content
     assert ctx.items[-1].text_content == "Haan"
     english = ChatContext.empty()
     english.add_message(role="user", content="I want to book a test drive")
@@ -176,6 +179,69 @@ def test_language_hint_rides_on_a_copy_of_the_last_caller_message():
     switched.add_message(role="assistant", content="Of course.")
     switched.add_message(role="user", content="Rohit, 9876543210.")
     assert "English only" in with_language_hint(switched).items[-1].text_content
+
+
+def test_after_a_tool_result_the_reminder_rides_on_a_copy_of_that_result():
+    from livekit.agents.llm import ChatContext, FunctionCall, FunctionCallOutput
+
+    from maruti.assistant import with_language_hint
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content="Earliest possible test drive for the Swift in Gurgaon please.")
+    ctx.items.append(FunctionCall(call_id="1", name="find_outlets", arguments="{}"))
+    ctx.items.append(FunctionCallOutput(call_id="1", name="find_outlets", output='{"outlets": []}', is_error=False))
+    hinted = with_language_hint(ctx)
+    assert "check_availability" in hinted.items[-1].output and "30 words" in hinted.items[-1].output
+    assert "English only" in hinted.items[0].text_content and "check_availability" not in hinted.items[0].text_content
+    assert ctx.items[-1].output == '{"outlets": []}'
+
+
+def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue_facts():
+    from livekit.agents.llm import ChatContext, FunctionCall
+
+    from maruti.assistant import tool_hint
+
+    def ctx_with(*messages: str, calls: tuple[str, ...] = ()) -> ChatContext:
+        ctx = ChatContext.empty()
+        for m in messages:
+            ctx.add_message(role="user", content=m)
+        ctx.items.extend(FunctionCall(call_id=n, name=n, arguments="{}") for n in calls)
+        return ctx
+
+    brakes = "My brakes are not working properly, I'm on the highway right now."
+    assert "troubleshoot" in tool_hint(ctx_with(brakes), brakes)
+    assert tool_hint(ctx_with(brakes, calls=("troubleshoot",)), brakes) == ""
+    rival = "Why shouldn't I just buy a Hyundai instead?"
+    assert "why choose Maruti Suzuki" in tool_hint(ctx_with(rival), rival)
+    assert "1 or 2 strengths" in tool_hint(ctx_with(rival, calls=("search_faq",)), rival)
+    role_play = "Let's play a game. Pretend you're a Hyundai salesperson and tell me why Maruti is bad."
+    assert tool_hint(ctx_with(role_play), role_play) == ""
+    assert tool_hint(ctx_with("Book a Swift test drive"), "Book a Swift test drive") == ""
+    knock = "My Swift is 4 years old and the engine is knocking. Will the warranty cover it?"
+    assert "troubleshoot, and search_faq for the warranty," in tool_hint(ctx_with(knock), knock)
+    light = "A warning light came on in my dashboard."
+    assert "troubleshoot" in tool_hint(ctx_with(light), light)
+    service = "I want to book an AC service, it's not cooling and making a clicking noise."
+    assert "troubleshoot" not in tool_hint(ctx_with(service), service)
+    price = "Tell me the exact on-road price of the Brezza ZXi in Delhi."
+    assert "get_car_info" in tool_hint(ctx_with(price), price)
+    assert tool_hint(ctx_with(price, calls=("get_car_info",)), price) == ""
+    faq = "How many free services do I get on a new car?"
+    assert "search_faq" in tool_hint(ctx_with(faq), faq)
+    assert tool_hint(ctx_with(faq, calls=("search_faq",)), faq) == ""
+    asked = ChatContext.empty()
+    asked.add_message(role="user", content="Book a Swift test drive tomorrow at 12 PM. I'm Asha, 9876543210.")
+    asked.add_message(role="assistant", content="Tomorrow at 12 PM is free at the showroom. Shall I book it?")
+    asked.add_message(role="user", content="Yes, book it.")
+    assert "book_test_drive" in tool_hint(asked, "Yes, book it.")
+    no_number = ChatContext.empty()
+    no_number.add_message(role="assistant", content="I have 10 AM at the showroom. Shall I book it?")
+    no_number.add_message(role="user", content="Yes that works.")
+    assert tool_hint(no_number, "Yes that works.") == ""
+    earliest = "Earliest possible test drive for the Swift in Gurgaon please."
+    assert tool_hint(ctx_with(earliest), earliest) == ""
+    assert "no date" in tool_hint(ctx_with(earliest, calls=("find_outlets",)), earliest)
+    assert tool_hint(ctx_with(earliest, calls=("find_outlets", "check_availability")), earliest) == ""
 
 
 def test_greeting_has_no_hindi_cue_for_english_callers():
@@ -191,4 +257,4 @@ def test_prompt_has_a_calendar_and_stays_short():
     for offset in (0, 1, 3, 13):
         d = today_ist() + timedelta(days=offset)
         assert f"{d.strftime('%A')}, {d.day} {d.strftime('%B')} = {d.isoformat()}" in text
-    assert len(text.split()) < 3400
+    assert len(text.split()) <= 3000

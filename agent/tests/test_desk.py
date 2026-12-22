@@ -424,6 +424,15 @@ def test_booking_accepts_spoken_slot_and_reports_spoken_time(desk):
     assert b.slot == normalize_slot(slot)
     public = b.to_public()
     assert public["time"] == slot and public["day"].endswith(date.fromisoformat(d).strftime("%B"))
+    assert public["booking_id_spoken"] == " ".join(b.booking_id.replace("-", ""))
+    assert public["booking_id_spoken"].startswith("T D ")
+
+
+def test_troubleshooting_goes_one_step_at_a_time_and_offers_a_repair_when_severe(desk):
+    knock = desk.troubleshoot("the engine is knocking")
+    assert knock["guide_id"] == "engine-knocking" and "only the first step" in knock["message"]
+    assert "offer to book a running repair" in knock["message"]
+    assert "offer to book" not in desk.troubleshoot("AC not cooling")["message"]
 
 
 def test_outlet_suggestions(desk):
@@ -468,6 +477,42 @@ def test_car_info_is_speakable_and_suggests_models(desk):
     assert picks and "Ertiga" not in picks and "Brezza" not in picks
     assert {"Dzire", "Swift"} <= set(picks)
     assert desk.suggest_models(3, "Electric", 9)["matches"] == []
+
+
+def test_availability_says_showroom_and_home_times_together(desk):
+    outlet = next(o["id"] for o in kb.outlets() if o["type"] == "showroom" and o["city"] == "Pune")
+    d = today_ist() + timedelta(days=3)
+    res = desk.availability(outlet, d.isoformat(), "test_drive")
+    showroom, home = res["showroom_slots"][:3], res["home_slots"][:3]
+    assert res["say"].startswith(f"{d.strftime('%A')}, {d.day} {d.strftime('%B')}, I have {showroom[0]}")
+    assert f"{showroom[-1]} at the showroom, and" in res["say"] and res["say"].endswith(f"{home[-1]} at your home.")
+    free = desk.availability(outlet, d.isoformat(), "test_drive", requested_time=showroom[0])
+    assert f"{showroom[0]} is free at the showroom" in free["say"]
+    earliest = desk.availability(outlet, None, "test_drive")
+    first = earliest["earliest"][0]
+    assert earliest["say"].startswith(f"The earliest is {first['day']}, at ")
+    workshop = next(o["id"] for o in kb.outlets() if o["type"] == "workshop" and o["city"] == "Pune")
+    weekday = d + timedelta(days=1) if d.weekday() == 6 else d
+    assert "showroom" not in desk.availability(workshop, weekday.isoformat(), "service")["say"]
+
+
+def test_a_part_of_day_passed_as_the_requested_time_filters_by_it(desk):
+    outlet = next(o["id"] for o in kb.outlets() if o["type"] == "showroom" and o["city"] == "Pune")
+    d = (today_ist() + timedelta(days=3)).isoformat()
+    res = desk.availability(outlet, d, "test_drive", requested_time="evening")
+    assert "requested_time" not in res
+    assert res["showroom_slots"] == desk.availability(outlet, d, "test_drive", "evening")["showroom_slots"]
+    assert all(int(s.split()[0]) >= 4 and s.endswith("PM") for s in res["showroom_slots"])
+
+
+def test_suggestions_offer_only_fuels_that_fit_the_budget(desk):
+    ten = desk.suggest_models(10, None, 5)
+    assert ten["fuels_in_budget"] == ["Petrol", "CNG"]
+    assert "Strong Hybrid" not in ten["message"] and "Electric" not in ten["message"]
+    electric = desk.suggest_models(10, "Electric", None)
+    assert electric["matches"] == [] and "Petrol, CNG" in electric["message"]
+    assert "Strong Hybrid" in desk.suggest_models(20, None, None)["fuels_in_budget"]
+    assert "fuels_in_budget" not in desk.suggest_models(None, "CNG", 7)
 
 
 @pytest.mark.parametrize(

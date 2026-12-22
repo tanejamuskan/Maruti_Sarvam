@@ -28,7 +28,7 @@ from maruti.desk import SupportDesk
 from maruti.validation import today_ist
 
 Calls = list[tuple[str, dict[str, Any]]]
-Step = str | Calls | tuple[str, Calls]
+Step = str | Calls | tuple[str | list[str], Calls]
 
 
 class _ScriptedStream(LLMStream):
@@ -43,7 +43,7 @@ class _ScriptedStream(LLMStream):
             text, calls = self._step
         else:
             text, calls = "", self._step
-        for word in re.findall(r"\S+\s*", text):
+        for word in text if isinstance(text, list) else re.findall(r"\S+\s*", text):
             self._event_ch.send_nowait(ChatChunk(id="scripted", delta=ChoiceDelta(role="assistant", content=word)))
         if calls:
             delta = ChoiceDelta(
@@ -312,6 +312,33 @@ async def test_a_short_holding_line_before_a_lookup_is_spoken_but_a_guess_after_
         ]
         result = await session.run(user_input="What does the Swift cost?")
         assert _replies(result) == ["Let me check that for you.", "The Swift is 6.5 to 9.7 lakh rupees ex-showroom."]
+
+
+async def test_only_the_first_sentence_is_spoken_when_its_chunk_runs_into_the_next(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            (
+                ["Please stop safely and switch off", " the engine right now. Let", " me check the steps."],
+                [("troubleshoot", {"issue_description": "engine overheating"})],
+            ),
+            "Don't open the radiator cap while it's hot.",
+        ]
+        result = await session.run(user_input="Steam is coming out from under the bonnet.")
+        assert _replies(result) == [
+            "Please stop safely and switch off the engine right now.",
+            "Don't open the radiator cap while it's hot.",
+        ]
+
+
+async def test_a_plain_answer_is_spoken_whole_when_its_chunks_straddle_sentences(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [(["Workshops are closed on Sundays. Would", " Saturday suit you?"], [])]
+        result = await session.run(user_input="Can I get a service on Sunday?")
+        assert _replies(result) == ["Workshops are closed on Sundays. Would Saturday suit you?"]
 
 
 async def test_an_apology_written_with_a_handover_is_spoken(desk):

@@ -62,8 +62,8 @@
       "id": "engine-overheating",
       "title": "Engine overheating or temperature warning",
       "severity": "critical",
-      "say_first": "Please pull over safely and switch off the engine, and don't open the radiator or coolant cap while it is hot. Roadside assistance is on 1800 102 1800 if you need a tow.",
-      "symptoms": ["overheating", "temperature warning", "steam from bonnet", "coolant light", "engine hot", "red temperature light"],
+      "say_first": "Please pull over safely and switch off the engine, and don't open the radiator or coolant cap while it's hot. Roadside assistance on 1800 102 1800 can tow the car.",
+      "symptoms": ["overheating", "temperature warning", "steam from bonnet", "steam coming out from under the bonnet", "temperature needle in the red", "coolant light", "engine hot", "red temperature light"],
       "steps": [
         "Pull over safely as soon as possible and switch off the engine.",
         "Do not open the radiator or coolant cap while the engine is hot; it can cause serious burns.",
@@ -78,7 +78,7 @@
       "id": "brake-issue",
       "title": "Brake problem",
       "severity": "critical",
-      "say_first": "Switch on your hazard lights, pump the brake pedal quickly and shift down one gear at a time. Then pull the handbrake up slowly and steer to the side, away from traffic, keeping the engine running until you stop.",
+      "say_first": "Switch on your hazard lights, pump the brake pedal fast and shift down one gear at a time. Then pull the handbrake up slowly and steer to the side, keeping the engine on until you stop.",
       "symptoms": ["brakes not working", "brake failure", "brake pedal soft", "brake warning light", "brake noise", "car pulling when braking", "brake nahi lag rahe"],
       "steps": [
         "If the pedal sinks or braking feels weak while driving: switch on the hazard lights, pump the brake pedal quickly, and shift down one gear at a time to slow the car.",
@@ -124,7 +124,7 @@
       "id": "waterlogged",
       "title": "Car stalled in water or flooded",
       "severity": "critical",
-      "say_first": "Please don't try to start it again; water in the engine can cause severe damage. If the water is rising, get everyone out to higher ground, and call roadside assistance on 1800 102 1800 for a tow.",
+      "say_first": "Please don't start it again, as water in the engine can cause severe damage. Roadside assistance on 1800 102 1800 will tow it; if the water is rising, get everyone out to higher ground.",
       "symptoms": ["stuck in water", "car stopped in rainwater", "flooded car", "waterlogged", "water entered engine", "car drowned in flood", "paani mein band ho gayi"],
       "steps": [
         "Do not try to start the engine again; water drawn into the engine can cause severe damage.",
@@ -135,10 +135,39 @@
       "recommended_service": "Insurance claim repair"
     },
     {
+      "id": "fire-smoke",
+      "title": "Smoke or fire from the car",
+      "severity": "critical",
+      "say_first": "Please switch off the engine, get everyone out and well away from the car and traffic, and don't open the bonnet. If there is fire, call 112. Roadside assistance is on 1800 102 1800.",
+      "symptoms": ["smoke from the car", "smoke from the bonnet", "smoke coming out", "smoke in the cabin", "car on fire", "fire in the engine", "flames", "sparks", "dhuan nikal raha hai", "aag lag gayi"],
+      "steps": [
+        "Switch off the engine, get everyone out, children first, and move well away from the car and traffic.",
+        "Don't open the bonnet; fresh air can make a fire worse.",
+        "If there are flames, or the smoke keeps growing, call 112 and keep everyone away.",
+        "Once everyone is safe, call roadside assistance for a tow. Don't drive the car until a workshop has checked it."
+      ],
+      "escalate_if": "always. Do not drive the car; call roadside assistance, and 112 if there is fire.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "fuel-gas-smell",
+      "title": "Strong fuel or gas smell",
+      "severity": "critical",
+      "say_first": "Please switch off the engine, get everyone out and away from the car, and don't use a lighter or any switch near it. Roadside assistance is on 1800 102 1800; if there is fire, call 112.",
+      "symptoms": ["petrol smell", "fuel smell", "gas smell", "CNG smell", "CNG leak", "gas leak", "fuel leak", "petrol leaking", "smell of gas in the car", "petrol ki smell"],
+      "steps": [
+        "Switch off the engine and get everyone out and away from the car.",
+        "Don't use a lighter, match or any electrical switch near the car, and don't restart it.",
+        "Call roadside assistance for a tow. If you see fire, call 112."
+      ],
+      "escalate_if": "always. Do not drive the car until a workshop has checked it.",
+      "recommended_service": "Running repair"
+    },
+    {
       "id": "flat-tyre-highway",
       "title": "Tyre trouble on a highway or expressway",
       "severity": "critical",
-      "say_first": "Switch on your hazard lights, pull fully onto the shoulder and get everyone out on the side away from traffic, behind the barrier. Please don't change the tyre beside fast traffic; roadside assistance on 1800 102 1800 will help.",
+      "say_first": "Switch on your hazard lights, pull fully onto the shoulder and get everyone out behind the barrier, away from traffic. Don't change the tyre there; roadside assistance on 1800 102 1800 will help.",
       "symptoms": ["tyre on the highway", "tyre on the expressway", "expressway puncture", "highway burst", "stuck on the expressway with a tyre"],
       "steps": [
         "Switch on the hazard lights and pull fully onto the shoulder or as far left as you can, away from fast traffic.",
@@ -153,7 +182,7 @@
       "id": "keys-locked-in",
       "title": "Keys locked inside the car",
       "severity": "medium",
-      "say_first": "If a child or pet is locked inside, call 112 right away. Otherwise the quickest way in is your spare key, and roadside assistance on 1800 102 1800 can help; please don't force a door or window.",
+      "say_first": "If a child or pet is locked inside, call 112 right away. Otherwise your spare key is the quickest way in, and roadside assistance on 1800 102 1800 can help; don't force a door or window.",
       "symptoms": ["keys locked inside the car", "locked my keys in the car", "key locked inside", "locked out of my car", "car locked with key inside", "chabi andar reh gayi"],
       "steps": [
         "If a child or pet is locked inside, call 112 right away.",
@@ -208,9 +237,9 @@
     },
     {
       "id": "cng-not-switching",
-      "title": "CNG mode not switching or CNG smell",
+      "title": "CNG mode not switching",
       "severity": "high",
-      "symptoms": ["CNG not switching", "CNG smell", "gas smell", "CNG not working", "CNG kit problem"],
+      "symptoms": ["CNG not switching", "CNG not working", "CNG kit problem", "stuck in petrol mode"],
       "steps": [
         "If you smell gas, stop the car, switch off the engine, do not use any lighter or switch, and move away from the vehicle.",
         "The car always starts on petrol and switches to CNG automatically after the engine warms up; make sure there is some petrol in the tank.",

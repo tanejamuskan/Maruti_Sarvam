@@ -25,6 +25,35 @@ from .validation import (
 OutletPurpose = Literal["buy", "test_drive", "service"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 TIME_OF_DAY_HOURS = {"morning": (0, 12), "afternoon": (12, 16), "evening": (16, 24)}
+_WHERE = {"showroom_slots": "at the showroom", "home_slots": "at your home", "available_slots": ""}
+
+
+def _either(times: list[str]) -> str:
+    return times[0] if len(times) == 1 else f"{', '.join(times[:-1])} or {times[-1]}"
+
+
+def _say_slots(result: dict[str, Any], requested: str | None) -> str:
+    """The free times of an availability result as one spoken line, showroom and home together."""
+    day = result["day"][0].upper() + result["day"][1:]
+    where = [_WHERE[k] for k in _WHERE if requested in result.get(k, [])]
+    if requested and where:
+        return f"{day}, {requested} is free {' and '.join(where)}.".replace("  ", " ").replace(" .", ".")
+    offers = [f"{_either(result[k][:3])} {_WHERE[k]}".strip() for k in _WHERE if result.get(k)]
+    say = f"{day}, I have {', and '.join(offers)}."
+    nxt = result.get("next_home_slots")
+    if "home_slots" in result and not result["home_slots"] and nxt:
+        say += f" The first home slots are on {nxt['day']}, at {_either(nxt['home_slots'])}."
+    return say
+
+
+_PART_OF_DAY: dict[str, TimeOfDay] = {
+    "morning": "morning",
+    "afternoon": "afternoon",
+    "evening": "evening",
+    "night": "evening",
+    "shaam": "evening",
+    "subah": "morning",
+}
 OPEN_HOURS = {"showroom": (10, 21), "workshop": (9, 18)}
 
 ROADSIDE_ASSISTANCE = "1800 102 1800"
@@ -150,20 +179,34 @@ class SupportDesk:
             )
         return {
             **_model_summary(m),
-            "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't in "
-            "highlights isn't listed for this model: say so, without guessing, and that the showroom confirms "
-            "variant features.",
+            "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't listed "
+            "here isn't confirmed for this model: say so, without guessing, and that the showroom confirms variant "
+            "features. Never name these fields. Say only the facts the caller asked about, in at most 30 words, "
+            "with units in words (km per litre, not kmpl).",
         }
 
     def suggest_models(
         self, budget_lakh: float | None = None, fuel: str | None = None, seats: int | None = None
     ) -> dict[str, Any]:
         picks = kb.recommend_models(budget_lakh, fuel, seats)
+        in_budget = kb.recommend_models(budget_lakh, None, None, limit=len(kb.catalog())) if budget_lakh else []
+        fuels = list(dict.fromkeys(f for m in in_budget for f in m["fuels"]))
+        budget_note = (
+            f" Within {_lakh(budget_lakh)} lakh the fuels are {', '.join(fuels)}; never offer any other fuel."
+            if fuels
+            else ""
+        )
         if not picks:
-            return {"matches": [], "message": "No model fits all of these needs. Ask which need matters most."}
+            return {
+                "matches": [],
+                **({"fuels_in_budget": fuels} if fuels else {}),
+                "message": "No model fits all of these needs. Ask which need matters most." + budget_note,
+            }
         return {
             "matches": [_model_summary(m) for m in picks],
-            "message": "Best fit first. Suggest at most 2, with one reason each.",
+            **({"fuels_in_budget": fuels} if fuels else {}),
+            "message": "Best fit first. Suggest at most 2, with their price and one reason each, in at most 35 words."
+            + budget_note,
         }
 
     @staticmethod
@@ -323,14 +366,14 @@ class SupportDesk:
         if outlet_type == "showroom" and purpose == "test_drive":
             result["home_test_drive"] = "Available from every showroom: the car comes to the customer's home or office."
         result["suggestion"] = self._outlet_suggestion(picks, place, found.unplaced, label, in_city)
-        result["suggestion"] += " Give hours or phone numbers only if asked."
+        result["suggestion"] += " Reply in at most 30 words, with hours or phone numbers only if asked."
         if found.also and (other := self._pick(found.also, outlet_type, channel)):
             o, d = other[0]
             result["also_near"] = {"searched_near": found.also.name, "outlets": [entry(o, d, False)]}
             result["suggestion"] = (
                 f"The caller named two places. Offer one {label} in each, {picks[0][0]['name']} for "
-                f"{place.name} and {o['name']} for {found.also.name}, and ask which suits them. Give hours or phone "
-                "numbers only if asked."
+                f"{place.name} and {o['name']} for {found.also.name}, and ask which suits them. Reply in at most 30 "
+                "words, with hours or phone numbers only if asked."
             )
         return result
 
@@ -359,6 +402,10 @@ class SupportDesk:
         time is free and whether it is outside opening hours.
         """
         o = self._outlet(outlet_id, purpose)
+        time_of_day = _PART_OF_DAY.get((time_of_day or "").strip().lower(), time_of_day)
+        if requested_time and requested_time.strip().lower() in _PART_OF_DAY:
+            time_of_day = time_of_day or _PART_OF_DAY[requested_time.strip().lower()]
+            requested_time = None
         if model_name and purpose != "service":
             m = kb.find_model(model_name)
             if m and m["channel"] != o["channel"]:
@@ -404,7 +451,12 @@ class SupportDesk:
                     "earliest": [],
                     "message": "Nothing free in the next 2 weeks. Offer a callback.",
                 }
-            return {"outlet": o["name"], "earliest": options}
+            first = options[0]
+            times = {k: v for k, v in first.items() if k.endswith("_slots") and v}
+            soonest = min((t for v in times.values() for t in v), key=lambda t: _hour(normalize_slot(t)))
+            where = " or ".join(_WHERE[k] for k, v in times.items() if soonest in v and _WHERE[k])
+            say = f"The earliest is {first['day']}, at {soonest}{' ' + where if where else ''}."
+            return {"outlet": o["name"], "earliest": options, "say": say}
 
         d = parse_date(date, allow_sunday=allow_sunday)
         result: dict[str, Any] = {"outlet": o["name"], **day_fields(d)}
@@ -423,6 +475,8 @@ class SupportDesk:
                 if hit:
                     result["next_home_slots"] = {**day_fields(hit), "home_slots": self._home_slots(o, hit, tod)[:3]}
                     break
+        if any_free:
+            result["say"] = _say_slots(result, wanted and spoken_time(wanted))
         if not any_free:
             other = [s for k in kinds for s in self.store.available_slots(k, o["id"], d)]
             if other and time_of_day:
@@ -671,8 +725,16 @@ class SupportDesk:
         if g.get("say_first"):
             result["say_first"] = g["say_first"]
             result["message"] = (
-                "Say say_first now, before any question, in the caller's language. Then one or two steps per turn."
+                "Your whole reply now is say_first, word for word (translated for a non-English caller), then at most "
+                "one short question. Give the steps later, one per turn."
             )
+        else:
+            result["message"] = (
+                "Give only the first step that fits what the caller described, then ask a yes or no question about "
+                "whether it helped."
+            )
+            if g["severity"] == "high":
+                result["message"] += f" In the same reply, offer to book a {g['recommended_service'].lower()}."
         return result
 
     def faq(self, question: str) -> dict[str, Any]:
@@ -682,4 +744,5 @@ class SupportDesk:
         return {
             "found": True,
             "results": [{"id": h.item["id"], "question": h.item["question"], "answer": h.item["answer"]} for h in hits],
+            "message": "Answer only what was asked, from these answers, in at most 30 words.",
         }
