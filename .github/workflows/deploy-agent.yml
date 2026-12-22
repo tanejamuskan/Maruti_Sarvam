@@ -1,0 +1,102 @@
+name: Deploy agent to LiveKit Cloud
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: "LiveKit Cloud region (leave empty to pick the closest one to India automatically)"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "agent/**"
+      - "!agent/tests/**"
+      - "!agent/livekit.toml"
+
+concurrency:
+  group: deploy-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    env:
+      LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+      LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+      LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        id: secrets
+        run: |
+          missing=""
+          for name in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET SARVAM_API_KEY; do
+            [ -z "${!name}" ] && missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Skipping deploy. Add these repository secrets first (Settings > Secrets and variables > Actions):$missing"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install LiveKit CLI
+        if: steps.secrets.outputs.ok == 'true'
+        run: |
+          curl -sSL https://get.livekit.io/cli | bash
+          lk --version
+
+      - name: Deploy new version
+        if: steps.secrets.outputs.ok == 'true' && hashFiles('agent/livekit.toml') != ''
+        run: lk agent deploy --yes --secrets "SARVAM_API_KEY=$SARVAM_API_KEY" .
+
+      - name: Pick region
+        id: region
+        if: steps.secrets.outputs.ok == 'true' && hashFiles('agent/livekit.toml') == ''
+        env:
+          REGION_INPUT: ${{ github.event.inputs.region }}
+        run: |
+          if [ -n "$REGION_INPUT" ]; then
+            echo "region=$REGION_INPUT" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Without --region, lk stops before creating anything and lists the project's regions.
+          out=$(lk agent create --yes --secrets "SARVAM_API_KEY=$SARVAM_API_KEY" . 2>&1 || true)
+          regions=$(echo "$out" | sed -n 's/.*available regions: \[\(.*\)\].*/\1/p')
+          echo "Available regions: ${regions:-unknown}"
+          if [ -z "$regions" ]; then
+            echo "$out" | grep -v "SARVAM_API_KEY" | tail -20
+            echo "::error::Could not read the list of regions from LiveKit. Check the LIVEKIT_* secrets."
+            exit 1
+          fi
+          pick=""
+          for pattern in '^ap-south$' '^in' 'india' '^ap-south' 'mumbai' '^ap-' '^me-' '^eu-central' '^eu-' '^us-east'; do
+            pick=$(echo "$regions" | tr ' ' '\n' | grep -iE "$pattern" | head -1)
+            [ -n "$pick" ] && break
+          done
+          pick=${pick:-$(echo "$regions" | awk '{print $1}')}
+          echo "Using region: $pick"
+          echo "region=$pick" >> "$GITHUB_OUTPUT"
+
+      - name: Create agent (first deploy)
+        if: steps.secrets.outputs.ok == 'true' && hashFiles('agent/livekit.toml') == ''
+        run: lk agent create --yes --region "${{ steps.region.outputs.region }}" --secrets "SARVAM_API_KEY=$SARVAM_API_KEY" .
+
+      - name: Save agent ID so later runs update the same agent
+        if: always() && steps.secrets.outputs.ok == 'true' && hashFiles('agent/livekit.toml') != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add livekit.toml
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Save LiveKit agent ID"
+          git push

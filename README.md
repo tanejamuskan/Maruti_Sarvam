@@ -124,7 +124,16 @@ Tests: `cd agent && pip install pytest pytest-asyncio && python -m pytest -q`
 
 ## Deploy (so anyone can open the link)
 
-**Agent → LiveKit Cloud** (simplest; runs the `Dockerfile` for you)
+**Agent → LiveKit Cloud from GitHub Actions** (no local installs)
+
+1. In the GitHub repo, open **Settings → Secrets and variables → Actions** and add 4 repository secrets:
+   `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` and `SARVAM_API_KEY`.
+2. Open **Actions → Deploy agent to LiveKit Cloud → Run workflow**.
+
+The first run creates the agent in the region closest to India and commits `agent/livekit.toml` with its ID. After
+that, every push to `main` that changes `agent/` deploys a new version automatically.
+
+**Agent → LiveKit Cloud from your terminal**
 
 ```bash
 # install the LiveKit CLI: https://docs.livekit.io/home/cli/
