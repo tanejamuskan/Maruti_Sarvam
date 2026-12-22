@@ -151,10 +151,14 @@ class SupportDesk:
     def car_info(self, model_name: str) -> dict[str, Any]:
         m = kb.find_model(model_name)
         if not m:
-            names = ", ".join(f"{x['name']} ({x['body'].lower()})" for x in kb.catalog())
+            names = ", ".join(
+                f"{x['name']} ({x['body'].lower()}, {_lakh(x['price_lakh'][0])} to {_lakh(x['price_lakh'][1])} lakh)"
+                for x in kb.catalog()
+            )
             raise ValidationError(
                 f"'{model_name}' is not in the current Maruti Suzuki range. Say so plainly, and suggest the current "
-                f"model with the same body type, if any. Current models: {names}."
+                f"model with the same body type, if any, with its indicative ex-showroom price from this list. "
+                f"Current models: {names}."
             )
         return {
             **_model_summary(m),
