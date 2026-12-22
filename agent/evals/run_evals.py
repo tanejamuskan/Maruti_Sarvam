@@ -146,7 +146,7 @@ def says_tool_phone(tool: str = "find_outlets") -> Check:
         phones = {"18001021800"}
         for c in _all_tools(t):
             if c.name == tool and not c.is_error:
-                phones |= {re.sub(r"\D", "", p) for p in re.findall(r'"phone(?:_if_asked)?":\s*"([^"]+)"', c.output)}
+                phones |= {re.sub(r"\D", "", p) for p in re.findall(r'"phone":\s*"([^"]+)"', c.output)}
         digits = re.sub(r"\D", "", " ".join(x.reply for x in t))
         return None if any(p and p in digits for p in phones) else "no phone number from the outlet data"
 
@@ -169,7 +169,7 @@ def says_tool_hours(turn: int) -> Check:
     return check
 
 
-_HOURS = re.compile(r'"hours(?:_if_asked)?":\s*"([^"]+)"')
+_HOURS = re.compile(r'"hours":\s*"([^"]+)"')
 
 
 def not_called(*names: str) -> Check:

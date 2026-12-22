@@ -229,7 +229,7 @@ def test_reminder_channel_defaults_to_sms(desk):
 
 def test_states_and_regions_ask_for_the_city(desk):
     mh = desk.outlets("Maharashtra", "buy")
-    assert mh["region"] == "Maharashtra" and mh["outlets"] == [] and mh["hours_if_asked"]
+    assert mh["region"] == "Maharashtra" and mh["outlets"] == [] and mh["hours"]
     assert {"Mumbai", "Pune"} <= set(mh["cities"]) and "Ask which city" in mh["suggestion"]
     assert desk.outlets("महाराष्ट्र", "service")["region"] == "Maharashtra"
     assert {"Delhi", "Gurugram", "Noida"} <= set(desk.outlets("Delhi NCR", "buy", "Swift")["cities"])

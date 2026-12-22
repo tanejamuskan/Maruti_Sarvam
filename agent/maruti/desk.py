@@ -305,7 +305,7 @@ class SupportDesk:
             places = [p.city for p in found.options]
             return {
                 "cities": places,
-                "hours_if_asked": kb.outlet_hours(outlet_type),
+                "hours": kb.outlet_hours(outlet_type),
                 "outlets": [],
                 "suggestion": f"'{near or location}' could be in {', '.join(places[:-1])} or {places[-1]}. Ask which "
                 f"city, offering {places[0]} as the likely one, then call find_outlets again.",
@@ -315,7 +315,7 @@ class SupportDesk:
             return {
                 "region": found.state,
                 "cities": cities[:3],
-                "hours_if_asked": kb.outlet_hours(outlet_type),
+                "hours": kb.outlet_hours(outlet_type),
                 "outlets": [],
                 "suggestion": f"{found.state} has {label}s in many places. Ask which city or area the caller is in, "
                 f"naming two or three of these: {', '.join(cities[:3])}.",
@@ -353,17 +353,18 @@ class SupportDesk:
                     if measured and not o.get("approximate") and not _in_area(o, place)
                     else {}
                 ),
-                **({"phone_if_asked": _spoken_phone(o["phone"])} if o.get("phone") else {}),
-                **({"hours_if_asked": kb.outlet_hours(o)} if outlet_type == "showroom" else {}),
+                **({"phone": _spoken_phone(o["phone"])} if o.get("phone") else {}),
+                **({"hours": kb.outlet_hours(o)} if kb.outlet_hours(o) != hours else {}),
                 **({"sells": f"{o['channel']} models"} if outlet_type == "showroom" else {}),
                 **({"services": "Nexa cars"} if outlet_type == "workshop" and o["channel"] == "Nexa" else {}),
             }
 
         measured = place.kind != "city" or not in_city
+        hours = kb.outlet_hours(picks[0][0])
         result: dict[str, Any] = {
             "searched_near": place.name,
             "cities": sorted({o["city"] for o, _ in picks}),
-            "hours_if_asked": kb.outlet_hours(picks[0][0]),
+            "hours": hours,
             "outlets": [entry(o, d, measured) for o, d in picks],
         }
         if place.approximate and place.kind == "pin":
