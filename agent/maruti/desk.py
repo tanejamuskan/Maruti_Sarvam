@@ -97,7 +97,7 @@ class SupportDesk:
             near = location
         region, cities = kb.resolve_location(location)
         if not cities:
-            raise ValidationError(f"'{location}' is not covered in this demo. Covered: {coverage_summary()}.")
+            raise ValidationError(f"'{location}' is not covered by this line yet. Covered: {coverage_summary()}.")
         outlet_type = "workshop" if purpose == "service" else "showroom"
         channel = None
         if model_name and outlet_type == "showroom":
@@ -349,7 +349,7 @@ class SupportDesk:
             _, cities = kb.resolve_location(location)
             showrooms = [o for city in cities for o in kb.find_outlets(city, "showroom")]
             if not showrooms:
-                raise ValidationError(f"'{location}' is not covered in this demo. Covered: {coverage_summary()}.")
+                raise ValidationError(f"'{location}' is not covered by this line yet. Covered: {coverage_summary()}.")
             m = kb.find_model(model_name) if model_name else None
             o = next((s for s in showrooms if m and s["channel"] == m["channel"]), showrooms[0])
         m = kb.find_model(model_name) if model_name else None

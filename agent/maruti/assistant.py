@@ -367,6 +367,7 @@ class MarutiAssistant(Agent):
         """
         await publish_ui_event({"type": "handoff", "data": {"reason": reason}})
         return (
-            "Demo mode: no live advisor is connected. Tell the customer a Maruti Suzuki advisor will call them back "
-            "shortly on their registered number, and ask if there is anything else you can help with meanwhile."
+            "Handover logged. Tell the customer a Maruti Suzuki advisor will call them back shortly. If you don't "
+            "have their name and 10-digit mobile number yet, ask for them now. Then ask if there is anything else "
+            "you can help with meanwhile."
         )
