@@ -5,56 +5,58 @@ import {
   RoomAudioRenderer,
   RoomContext,
   StartAudio,
-  TrackToggle,
   useDataChannel,
+  useTrackToggle,
   useVoiceAssistant,
 } from "@livekit/components-react";
 import { Room, RoomEvent, Track } from "livekit-client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ActivityPanel } from "@/components/ActivityPanel";
+import { CloseIcon, MicIcon, MicOffIcon, MinimizeIcon, PhoneDownIcon } from "@/components/icons";
+import { Hero, OtherWays, PopularQuestions, QuickHelp, RiyaAvatar, SiteFooter, SiteHeader } from "@/components/Site";
 import { Transcript } from "@/components/Transcript";
-import { PREVIEW_ITEMS } from "@/lib/preview";
-import { LANGUAGES, LANGUAGE_NAMES, type ActivityItem, type UiEvent } from "@/lib/types";
+import { PREVIEW_ITEMS, PREVIEW_TRANSCRIPT } from "@/lib/preview";
+import type { ActivityItem, UiEvent } from "@/lib/types";
 
 const MAX_CALL_SECONDS = Number(process.env.NEXT_PUBLIC_MAX_CALL_SECONDS ?? 600);
 
-const SUGGESTIONS = [
-  "I'd like a test drive of the Fronx in Bengaluru this Saturday",
-  "मेरी स्विफ्ट की सर्विस बुक करनी है",
-  "My car's AC is not cooling properly",
-  "How many free services do I get?",
-  "What's the difference between Arena and Nexa?",
-  "Brezza CNG ki mileage kitni hai?",
-];
+type Phase = "idle" | "live" | "ended";
+type Sheet = "closed" | "open" | "minimized";
 
 const STATE_LABEL: Record<string, string> = {
-  disconnected: "Disconnected",
+  disconnected: "Connecting…",
   connecting: "Connecting…",
   "pre-connect-buffering": "Connecting…",
   initializing: "Riya is joining…",
-  idle: "Ready",
-  listening: "Listening",
-  thinking: "Thinking…",
-  speaking: "Speaking",
-  failed: "Agent unavailable",
+  idle: "Riya is listening",
+  listening: "Riya is listening",
+  thinking: "Riya is thinking…",
+  speaking: "Riya is speaking",
+  failed: "Riya is unavailable right now",
 };
 
 export default function VoiceApp() {
   const room = useMemo(() => new Room({ adaptiveStream: true, dynacast: true }), []);
-  const [phase, setPhase] = useState<"idle" | "live" | "ended">("idle");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [sheet, setSheet] = useState<Sheet>("closed");
   const [callId, setCallId] = useState(0);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [language, setLanguage] = useState<string>("en-IN");
   const [preview, setPreview] = useState(false);
 
   useEffect(() => {
-    setPreview(new URLSearchParams(window.location.search).has("preview"));
+    if (new URLSearchParams(window.location.search).has("preview")) {
+      setPreview(true);
+      setSheet("open");
+    }
   }, []);
 
   useEffect(() => {
-    const onDisconnected = () => setPhase((p) => (p === "live" ? "ended" : p));
+    const onDisconnected = () => {
+      setPhase((p) => (p === "live" ? "ended" : p));
+      setSheet((s) => (s === "minimized" ? "open" : s));
+    };
     room.on(RoomEvent.Disconnected, onDisconnected);
     return () => {
       room.off(RoomEvent.Disconnected, onDisconnected);
@@ -63,300 +65,508 @@ export default function VoiceApp() {
   }, [room]);
 
   const startCall = useCallback(async () => {
+    setPreview(false);
     setError(null);
     setConnecting(true);
+    setPhase("idle");
+    setSheet("open");
+    setCallId((n) => n + 1);
     try {
       const res = await fetch("/api/connection-details", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language }),
+        body: JSON.stringify({}),
       });
       const details = await res.json();
-      if (!res.ok) throw new Error(details.error ?? "Could not start the call");
+      if (!res.ok) throw new Error(details.error ?? "We couldn't connect you to Riya.");
       await room.connect(details.serverUrl, details.participantToken);
       await room.localParticipant.setMicrophoneEnabled(true, undefined, { preConnectBuffer: true });
-      setCallId((n) => n + 1);
       setPhase("live");
     } catch (e) {
       room.disconnect();
       const msg = e instanceof Error ? e.message : String(e);
       setError(
         msg.toLowerCase().includes("permission")
-          ? "Microphone access was blocked. Please allow the microphone and try again."
+          ? "Microphone access was blocked. Please allow microphone access in your browser and try again."
           : msg,
       );
     } finally {
       setConnecting(false);
     }
-  }, [language, room]);
+  }, [room]);
+
+  const endCall = useCallback(() => {
+    if (preview) {
+      setPreview(false);
+      setSheet("closed");
+      return;
+    }
+    room.disconnect();
+  }, [preview, room]);
+
+  const closeSheet = useCallback(() => {
+    if (phase === "live") {
+      setSheet("minimized");
+      return;
+    }
+    if (connecting) return;
+    setSheet("closed");
+    setPreview(false);
+    setError(null);
+    if (phase === "ended") setPhase("idle");
+  }, [connecting, phase]);
+
+  const onLauncher = useCallback(() => {
+    if (phase === "live" || sheet === "minimized") setSheet("open");
+    else void startCall();
+  }, [phase, sheet, startCall]);
+
+  const sheetOpen = sheet === "open";
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [sheetOpen]);
 
   return (
     <RoomContext.Provider value={room}>
-      <main className="mx-auto flex min-h-dvh max-w-7xl flex-col px-4 pb-6 pt-5 sm:px-6">
-        <Header />
-        {phase !== "idle" || preview ? (
-          <CallView
-            key={callId}
-            ended={phase === "ended"}
-            onEnd={() => (preview ? setPreview(false) : room.disconnect())}
-            onNewCall={() => setPhase("idle")}
-            initialItems={preview ? PREVIEW_ITEMS : []}
-          />
-        ) : (
-          <Landing
-            language={language}
-            setLanguage={setLanguage}
-            onStart={startCall}
-            connecting={connecting}
-            error={error}
-          />
-        )}
-        <Footer />
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-navy-800 focus:shadow"
+      >
+        Skip to content
+      </a>
+      <SiteHeader />
+      <main id="main">
+        <Hero onTalk={startCall} busy={connecting} />
+        <QuickHelp onTalk={startCall} busy={connecting} />
+        <PopularQuestions onTalk={startCall} />
+        <OtherWays />
       </main>
+      <SiteFooter />
+
+      {sheet !== "open" && <Launcher onCall={phase === "live"} busy={connecting} onClick={onLauncher} />}
+
+      {sheet !== "closed" && (
+        <CallSheet hidden={sheet === "minimized"} onClose={closeSheet} live={phase === "live"} animate={!preview}>
+          {phase === "idle" && !preview ? (
+            <ConnectState connecting={connecting} error={error} onRetry={startCall} onClose={closeSheet} />
+          ) : (
+            <CallView
+              key={callId}
+              preview={preview}
+              ended={phase === "ended"}
+              onEnd={endCall}
+              onNewCall={startCall}
+              onClose={closeSheet}
+              initialItems={preview ? PREVIEW_ITEMS : []}
+            />
+          )}
+        </CallSheet>
+      )}
+
       <RoomAudioRenderer />
-      <StartAudio label="Click to enable audio" className="fixed bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm font-medium text-brand-900" />
+      <StartAudio
+        label="Tap to enable Riya's audio"
+        className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-navy-800 px-5 py-2.5 text-sm font-semibold text-white shadow-lg"
+      />
     </RoomContext.Provider>
   );
 }
 
-function Header() {
+function Launcher({ onCall, busy, onClick }: { onCall: boolean; busy: boolean; onClick: () => void }) {
   return (
-    <header className="flex items-center justify-between">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white font-black italic text-brand-800">
-          S
-        </div>
-        <div>
-          <div className="text-sm font-semibold leading-tight">Maruti Suzuki · Voice Assistant</div>
-          <div className="text-xs text-white/55">Prototype on sample data · not an official Maruti Suzuki service</div>
-        </div>
-      </div>
-      <a
-        href={process.env.NEXT_PUBLIC_REPO_URL ?? "#"}
-        target="_blank"
-        rel="noreferrer"
-        className="hidden rounded-full border border-white/15 px-3 py-1.5 text-xs text-white/70 hover:bg-white/10 sm:block"
-      >
-        Architecture & code
-      </a>
-    </header>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      aria-label={onCall ? "Return to your call with Riya" : "Talk to Riya, our voice assistant"}
+      className="fixed bottom-5 right-4 z-40 flex h-14 items-center gap-3 rounded-full bg-navy-800 pl-2 pr-5 text-sm font-semibold text-white shadow-[0_12px_30px_-8px_rgba(18,31,82,0.6)] transition hover:bg-navy-700 disabled:cursor-wait sm:bottom-6 sm:right-6"
+    >
+      <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-white/15">
+        {busy ? (
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+        ) : (
+          <MicIcon className="h-5 w-5" />
+        )}
+        <span
+          className={`absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-navy-800 ${onCall ? "animate-pulse bg-emerald-400" : "bg-accent-500"}`}
+        />
+      </span>
+      {onCall ? "Return to call" : "Talk to Riya"}
+    </button>
   );
 }
 
-function Landing({
-  language,
-  setLanguage,
-  onStart,
+function CallSheet({
+  hidden,
+  live,
+  animate,
+  onClose,
+  children,
+}: {
+  hidden: boolean;
+  live: boolean;
+  animate: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (hidden) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previouslyFocused?.focus?.();
+    };
+  }, [hidden, onClose]);
+
+  return (
+    <div className={hidden ? "hidden" : "fixed inset-0 z-50"}>
+      <div className="absolute inset-0 bg-navy-950/45 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="riya-title"
+        tabIndex={-1}
+        className={`${animate ? "sheet-in" : ""} absolute inset-y-0 right-0 flex w-full flex-col bg-white shadow-2xl outline-none lg:w-[min(1000px,calc(100vw-48px))]`}
+      >
+        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <RiyaAvatar size="sm" />
+            <div className="min-w-0">
+              <h2 id="riya-title" className="truncate text-[15px] font-semibold text-slate-900">
+                Riya
+              </h2>
+              <p className="truncate text-xs text-slate-500">Maruti Suzuki Customer Care</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={live ? "Minimise. Your call will continue" : "Close"}
+            title={live ? "Minimise" : "Close"}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"
+          >
+            {live ? <MinimizeIcon className="h-5 w-5" /> : <CloseIcon className="h-5 w-5" />}
+          </button>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function ConnectState({
   connecting,
   error,
+  onRetry,
+  onClose,
 }: {
-  language: string;
-  setLanguage: (l: string) => void;
-  onStart: () => void;
   connecting: boolean;
   error: string | null;
+  onRetry: () => void;
+  onClose: () => void;
 }) {
   return (
-    <section className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-      <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-white/70">
-        Speaks 10+ Indian languages · switches mid-call
-      </span>
-      <h1 className="mt-5 max-w-3xl text-4xl font-bold tracking-tight sm:text-6xl">
-        Talk to <span className="text-accent-400">Riya</span>, your Maruti Suzuki assistant
-      </h1>
-      <p className="mt-4 max-w-2xl text-base text-white/70 sm:text-lg">
-        Book a test drive or a service, troubleshoot a problem with your car, or ask anything about owning a Maruti
-        Suzuki, by voice, in your language.
-      </p>
-
-      <div className="mt-8 flex flex-wrap justify-center gap-2" role="radiogroup" aria-label="Greeting language">
-        {LANGUAGES.map((l) => (
-          <button
-            key={l.code}
-            role="radio"
-            aria-checked={language === l.code}
-            onClick={() => setLanguage(l.code)}
-            className={`rounded-full px-4 py-2 text-sm transition ${
-              language === l.code ? "bg-white text-brand-900" : "border border-white/15 bg-white/5 hover:bg-white/10"
-            }`}
-          >
-            {l.label}
-          </button>
-        ))}
-      </div>
-
-      <button
-        onClick={onStart}
-        disabled={connecting}
-        className="pulse-ring relative mt-10 flex h-36 w-36 items-center justify-center rounded-full bg-gradient-to-br from-accent-400 to-accent-500 shadow-2xl shadow-red-900/40 transition hover:scale-105 disabled:opacity-70"
-        aria-label="Start call"
-      >
-        {connecting ? (
-          <span className="h-8 w-8 animate-spin rounded-full border-4 border-white/30 border-t-white" />
+    <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+      <Orb>
+        {error ? (
+          <MicOffIcon className="h-12 w-12 text-white/90" />
         ) : (
-          <MicIcon className="h-12 w-12" />
+          <span className="h-10 w-10 animate-spin rounded-full border-[3px] border-white/30 border-t-white" />
         )}
-      </button>
-      <div className="mt-4 text-sm text-white/60">{connecting ? "Connecting…" : "Tap to start talking"}</div>
-      {error && <div className="mt-4 max-w-md rounded-lg bg-red-500/15 px-4 py-2 text-sm text-red-200">{error}</div>}
+      </Orb>
+      {error ? (
+        <>
+          <h3 className="mt-8 text-lg font-semibold text-slate-900">We couldn&apos;t connect your call</h3>
+          <p role="alert" className="mt-2 max-w-sm text-sm text-slate-600">{error}</p>
+          <div className="mt-6 flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-11 rounded-full border border-slate-300 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="h-11 rounded-full bg-accent-500 px-6 text-sm font-semibold text-white hover:bg-accent-600"
+            >
+              Try again
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h3 className="mt-8 text-lg font-semibold text-slate-900">{connecting ? "Connecting you to Riya…" : "Starting your call…"}</h3>
+          <p className="mt-2 max-w-sm text-sm text-slate-600">
+            Please allow microphone access if your browser asks. You can speak in English, Hindi or your own language.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
-      <div className="mt-12 w-full max-w-4xl">
-        <div className="mb-3 text-xs uppercase tracking-wider text-white/45">Try saying</div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {SUGGESTIONS.map((s) => (
-            <div key={s} className="glass rounded-xl px-4 py-3 text-left text-sm text-white/80">
-              “{s}”
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
+function Orb({ children, active = false, small = false }: { children: ReactNode; active?: boolean; small?: boolean }) {
+  return (
+    <div
+      className={`relative flex shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-navy-600 to-navy-900 shadow-[0_18px_40px_-12px_rgba(26,43,109,0.6)] ${
+        active ? "orb-pulse" : ""
+      } ${small ? "h-20 w-20" : "h-36 w-36 sm:h-44 sm:w-44"}`}
+    >
+      <div className="absolute inset-[6%] rounded-full bg-gradient-to-b from-white/10 to-transparent" />
+      {children}
+    </div>
   );
 }
 
 function CallView({
+  preview,
   ended,
   onEnd,
   onNewCall,
+  onClose,
   initialItems,
 }: {
+  preview: boolean;
   ended: boolean;
   onEnd: () => void;
   onNewCall: () => void;
+  onClose: () => void;
   initialItems: ActivityItem[];
 }) {
-  const { state, audioTrack } = useVoiceAssistant();
+  const { state: liveState, audioTrack } = useVoiceAssistant();
+  const state = preview ? "listening" : liveState;
+  const mic = useTrackToggle({ source: Track.Source.Microphone });
+  const [previewMuted, setPreviewMuted] = useState(false);
+  const muted = preview ? previewMuted : !mic.enabled;
   const [items, setItems] = useState<ActivityItem[]>(initialItems);
-  const [spokenLanguage, setSpokenLanguage] = useState<string | null>(null);
-  const [latency, setLatency] = useState<number | null>(null);
-  const [elapsed, setElapsed] = useState(0);
+  const [elapsed, setElapsed] = useState(preview ? 94 : 0);
+  const [tab, setTab] = useState<"conversation" | "details">(initialItems.length ? "details" : "conversation");
 
   useEffect(() => {
-    if (ended) return;
+    if (ended || preview) return;
     const t = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(t);
-  }, [ended]);
+  }, [ended, preview]);
 
   useEffect(() => {
     if (elapsed >= MAX_CALL_SECONDS) onEnd();
   }, [elapsed, onEnd]);
 
-  const onMessage = useCallback((msg: { payload: Uint8Array }) => {
-    let event: UiEvent;
-    try {
-      event = JSON.parse(new TextDecoder().decode(msg.payload));
-    } catch {
-      return;
-    }
-    if (event.type === "language") return setSpokenLanguage(event.data.code);
-    if (event.type === "call_ended") {
-      setTimeout(onEnd, 800);
-      return;
-    }
-    if (event.type === "latency") {
-      if (event.data.e2e_latency) setLatency(event.data.e2e_latency);
-      return;
-    }
-    setItems((prev) => {
-      const next = { ...event, id: `${Date.now()}-${prev.length}`, at: Date.now() } as ActivityItem;
-      if (event.type === "booking") {
-        return [...prev.filter((p) => !(p.type === "booking" && p.data.booking_id === event.data.booking_id)), next];
+  const onMessage = useCallback(
+    (msg: { payload: Uint8Array }) => {
+      let event: UiEvent;
+      try {
+        event = JSON.parse(new TextDecoder().decode(msg.payload));
+      } catch {
+        return;
       }
-      return [...prev, next];
-    });
-  }, [onEnd]);
+      if (event.type === "language" || event.type === "latency") return;
+      if (event.type === "call_ended") {
+        setTimeout(onEnd, 800);
+        return;
+      }
+      setTab("details");
+      setItems((prev) => {
+        const next = { ...event, id: `${Date.now()}-${prev.length}`, at: Date.now() } as ActivityItem;
+        if (event.type === "booking") {
+          return [...prev.filter((p) => !(p.type === "booking" && p.data.booking_id === event.data.booking_id)), next];
+        }
+        return [...prev, next];
+      });
+    },
+    [onEnd],
+  );
   useDataChannel("maruti.ui", onMessage);
 
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
   const ss = String(elapsed % 60).padStart(2, "0");
+  const status = ended ? "Call ended" : muted ? "You're muted" : (STATE_LABEL[state] ?? "Connected");
+
+  const toggleMute = () => (preview ? setPreviewMuted((m) => !m) : void mic.toggle());
 
   return (
-    <section className="mt-6 grid flex-1 gap-4 lg:grid-cols-[1fr_1.1fr_1fr]">
-      <div className="glass flex flex-col items-center justify-between rounded-3xl p-6">
-        <div className="flex w-full items-center justify-between text-xs text-white/60">
-          <span className="flex items-center gap-1.5">
-            <span className={`h-2 w-2 rounded-full ${ended ? "bg-white/40" : "animate-pulse bg-emerald-400"}`} />
-            {ended ? "Ended" : "Live"} · {mm}:{ss}
-          </span>
-          {latency !== null && <span title="Time from end of your speech to Riya's first audio">Latency {latency} ms</span>}
-        </div>
-
-        <div className="flex flex-col items-center">
-          <div className="relative flex h-56 w-56 items-center justify-center rounded-full bg-gradient-to-br from-brand-600/60 to-brand-900/80 ring-1 ring-white/10">
-            <BarVisualizer
-              state={state}
-              barCount={7}
-              track={audioTrack}
-              className="h-24 w-40"
-              options={{ minHeight: 12 }}
-              style={{ ["--lk-va-bar-width" as string]: "14px", ["--lk-fg" as string]: "#ff3355" }}
-            />
+    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col border-slate-200 lg:max-w-[440px] lg:border-r">
+        <div className="flex shrink-0 items-center gap-4 border-b border-slate-200 px-4 py-4 sm:px-6 lg:flex-col lg:gap-0 lg:px-8 lg:py-8">
+          <div className="lg:hidden">
+            <Orb small active={!ended && state === "speaking"}>
+              <Visualizer state={ended ? "disconnected" : state} track={audioTrack} small />
+            </Orb>
           </div>
-          <div className="mt-5 text-lg font-semibold">{ended ? "Call ended" : (STATE_LABEL[state] ?? state)}</div>
-          <div className="mt-1 h-5 text-sm text-white/55">
-            {spokenLanguage ? `Replying in ${LANGUAGE_NAMES[spokenLanguage] ?? spokenLanguage}` : ""}
+          <div className="hidden lg:block">
+            <Orb active={!ended && state === "speaking"}>
+              <Visualizer state={ended ? "disconnected" : state} track={audioTrack} />
+            </Orb>
+          </div>
+          <div className="min-w-0 flex-1 lg:mt-6 lg:flex-none lg:text-center">
+            <div className="text-base font-semibold text-slate-900 lg:text-lg" aria-live="polite">
+              {status}
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-500 lg:justify-center">
+              <span className={`h-2 w-2 rounded-full ${ended ? "bg-slate-300" : "bg-emerald-500"}`} />
+              <span className="tabular-nums">{ended ? `Duration ${mm}:${ss}` : `On call · ${mm}:${ss}`}</span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 lg:mt-6 lg:gap-3">
+            {ended ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="hidden h-11 rounded-full border border-slate-300 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50 lg:block"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={onNewCall}
+                  className="flex h-11 items-center gap-2 rounded-full bg-accent-500 px-5 text-sm font-semibold text-white hover:bg-accent-600"
+                >
+                  <MicIcon className="h-4 w-4" />
+                  <span className="hidden sm:inline">Start a new call</span>
+                  <span className="sm:hidden">New call</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-pressed={muted}
+                  aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+                  disabled={!preview && mic.pending}
+                  className={`flex h-11 w-11 items-center justify-center gap-2 rounded-full border text-sm font-semibold transition lg:w-auto lg:px-5 ${
+                    muted
+                      ? "border-navy-800 bg-navy-800 text-white hover:bg-navy-700"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {muted ? <MicOffIcon className="h-5 w-5" /> : <MicIcon className="h-5 w-5" />}
+                  <span className="hidden lg:inline">{muted ? "Unmute" : "Mute"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onEnd}
+                  aria-label="End call"
+                  className="flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-accent-500 text-sm font-semibold text-white transition hover:bg-accent-600 lg:w-auto lg:px-5"
+                >
+                  <PhoneDownIcon className="h-5 w-5" />
+                  <span className="hidden lg:inline">End call</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {ended ? (
-          <button onClick={onNewCall} className="h-12 rounded-full bg-white px-6 text-sm font-semibold text-brand-900 hover:bg-white/90">
-            Start a new call
-          </button>
-        ) : (
-        <div className="flex items-center gap-3">
-          <TrackToggle
-            source={Track.Source.Microphone}
-            className="flex h-12 items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 text-sm hover:bg-white/10 data-[lk-enabled=false]:bg-white/80 data-[lk-enabled=false]:text-brand-900"
-          >
-            Mute
-          </TrackToggle>
-          <button onClick={onEnd} className="h-12 rounded-full bg-accent-500 px-6 text-sm font-semibold hover:bg-accent-400">
-            End call
-          </button>
+        <div role="tablist" aria-label="Call details" className="flex shrink-0 border-b border-slate-200 px-2 lg:hidden">
+          <TabButton selected={tab === "conversation"} onClick={() => setTab("conversation")} controls="panel-conversation">
+            Conversation
+          </TabButton>
+          <TabButton selected={tab === "details"} onClick={() => setTab("details")} controls="panel-details">
+            Your details
+            {items.length > 0 && (
+              <span className="ml-1.5 rounded-full bg-navy-800 px-1.5 py-px text-[11px] font-semibold text-white">{items.length}</span>
+            )}
+          </TabButton>
         </div>
-        )}
+        <div className="hidden shrink-0 px-6 pt-5 text-xs font-semibold uppercase tracking-wider text-slate-500 lg:block">
+          Conversation
+        </div>
+        <div
+          id="panel-conversation"
+          role="tabpanel"
+          className={`scrollbar-thin min-h-0 flex-1 overflow-y-auto lg:block ${tab === "conversation" ? "block" : "hidden"}`}
+        >
+          <Transcript sample={preview ? PREVIEW_TRANSCRIPT : undefined} />
+        </div>
+        <div
+          id="panel-details"
+          role="tabpanel"
+          className={`scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-slate-50 lg:hidden ${tab === "details" ? "block" : "hidden"}`}
+        >
+          <ActivityPanel items={items} animate={!preview} />
+        </div>
       </div>
 
-      <div className="glass flex max-h-[70dvh] min-h-[420px] flex-col overflow-hidden rounded-3xl">
-        <div className="border-b border-white/10 px-5 py-3 text-sm font-semibold">Live transcript</div>
-        <div className="scrollbar-thin flex-1 overflow-y-auto">
-          <Transcript />
+      <div className="hidden min-h-0 flex-1 flex-col bg-slate-50 lg:flex">
+        <div className="flex shrink-0 items-baseline justify-between px-6 pt-5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Your details</h3>
+          {items.length > 0 && <span className="text-xs text-slate-500">{items.length} {items.length === 1 ? "item" : "items"}</span>}
+        </div>
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+          <ActivityPanel items={items} animate={!preview} />
         </div>
       </div>
-
-      <div className="glass flex max-h-[70dvh] min-h-[420px] flex-col overflow-hidden rounded-3xl">
-        <div className="border-b border-white/10 px-5 py-3 text-sm font-semibold">What Riya is doing</div>
-        <div className="scrollbar-thin flex-1 overflow-y-auto">
-          <ActivityPanel items={items} />
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }
 
-function Footer() {
-  const stack = [
-    ["Speech-to-text", "Sarvam Saaras"],
-    ["Reasoning & tools", "Sarvam-105B"],
-    ["Voice", "Sarvam Bulbul"],
-    ["Realtime transport", "LiveKit WebRTC"],
-  ];
+function TabButton({
+  selected,
+  onClick,
+  controls,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  controls: string;
+  children: ReactNode;
+}) {
   return (
-    <footer className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-white/45">
-      {stack.map(([k, v]) => (
-        <span key={k}>
-          {k}: <span className="text-white/70">{v}</span>
-        </span>
-      ))}
-    </footer>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={selected}
+      aria-controls={controls}
+      onClick={onClick}
+      className={`relative flex h-12 flex-1 items-center justify-center text-sm font-semibold transition-colors ${
+        selected ? "text-navy-800" : "text-slate-500 hover:text-slate-700"
+      }`}
+    >
+      {children}
+      {selected && <span className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-navy-800" />}
+    </button>
   );
 }
 
-function MicIcon({ className }: { className?: string }) {
+function Visualizer({
+  state,
+  track,
+  small = false,
+}: {
+  state: ReturnType<typeof useVoiceAssistant>["state"];
+  track: ReturnType<typeof useVoiceAssistant>["audioTrack"];
+  small?: boolean;
+}) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2">
-      <rect x="9" y="2" width="6" height="12" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v4" strokeLinecap="round" />
-    </svg>
+    <BarVisualizer
+      state={state}
+      barCount={5}
+      track={track}
+      className={small ? "relative h-8 w-12" : "relative h-16 w-28"}
+      options={{ minHeight: 14 }}
+      style={{
+        ["--lk-bg" as string]: "transparent",
+        ["--lk-fg" as string]: "#ffffff",
+        ["--lk-va-bar-bg" as string]: "rgba(255,255,255,0.35)",
+        ["--lk-va-bar-width" as string]: small ? "5px" : "11px",
+        ["--lk-va-bar-gap" as string]: small ? "3px" : "7px",
+      }}
+    />
   );
 }

@@ -1,5 +1,27 @@
 import type { ActivityItem } from "@/lib/types";
 
+export type TranscriptLine = { id: string; speaker: "user" | "agent"; text: string };
+
+export const PREVIEW_TRANSCRIPT: TranscriptLine[] = [
+  { id: "t1", speaker: "agent", text: "Namaste! I'm Riya from Maruti Suzuki. How can I help you today?" },
+  {
+    id: "t2",
+    speaker: "user",
+    text: "Hi Riya, I'd like a test drive of the Fronx in Bengaluru this Saturday. Can someone bring it home?",
+  },
+  {
+    id: "t3",
+    speaker: "agent",
+    text: "Of course. I've booked a home test drive of the Fronx for Saturday, 26 December at 11 AM with Nexa Whitefield. Your booking ID is TD-7F3A21.",
+  },
+  { id: "t4", speaker: "user", text: "Thank you. Aur meri purani car ka AC theek se cool nahi kar raha, kya karun?" },
+  {
+    id: "t5",
+    speaker: "agent",
+    text: "Koi baat nahi. Pehle AC ka temperature sabse kam par set kijiye aur recirculation mode on kijiye. Maine poori guide aapki screen par bhej di hai.",
+  },
+];
+
 export const PREVIEW_ITEMS: ActivityItem[] = [
   {
     id: "p0",

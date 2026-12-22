@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const revalidate = 0;
 
-const SUPPORTED_LANGUAGES = new Set(["en-IN", "hi-IN", "ta-IN", "te-IN", "kn-IN", "mr-IN", "bn-IN"]);
 const RATE_LIMIT_PER_HOUR = Number(process.env.RATE_LIMIT_PER_HOUR ?? 20);
 const hits = new Map<string, number[]>();
 
@@ -27,9 +26,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Too many calls from this network. Please try again later." }, { status: 429 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as { language?: string };
-  const language = body.language && SUPPORTED_LANGUAGES.has(body.language) ? body.language : "en-IN";
-
   const suffix = crypto.randomUUID().slice(0, 8);
   const roomName = `maruti-${suffix}`;
   const identity = `caller-${suffix}`;
@@ -41,7 +37,7 @@ export async function POST(req: NextRequest) {
   });
   token.addGrant({ room: roomName, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true });
   token.roomConfig = new RoomConfiguration({
-    agents: [new RoomAgentDispatch({ agentName, metadata: JSON.stringify({ language }) })],
+    agents: [new RoomAgentDispatch({ agentName, metadata: JSON.stringify({}) })],
   });
 
   return NextResponse.json(
