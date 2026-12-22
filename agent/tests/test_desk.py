@@ -29,7 +29,7 @@ def test_car_info_fuzzy(desk):
 
 def test_outlets_route_to_right_channel(desk):
     nexa = desk.outlets("Bangalore", "test_drive", "Fronx")
-    assert nexa["city"] == "Bengaluru"
+    assert nexa["cities"] == ["Bengaluru"]
     assert [o["outlet_id"] for o in nexa["outlets"]] == ["BLR-N1"]
     arena = desk.outlets("gurgaon", "test_drive", "Swift")
     assert [o["outlet_id"] for o in arena["outlets"]] == ["GGN-A1"]
@@ -185,3 +185,30 @@ def test_reminder_channel_defaults_to_sms(desk):
         name="Ravi", phone="9876543210", model_name="Brezza", outlet_id="JAI-A1", date=date, slot=slot
     )
     assert b.details["reminder_channel"] == "SMS"
+
+
+def test_outlets_accept_states_and_regions(desk):
+    mh = desk.outlets("Maharashtra", "buy")
+    assert mh["region"] == "Maharashtra"
+    assert {o["city"] for o in mh["outlets"]} == {"Mumbai", "Pune"}
+    assert mh["hours"] and all("sells" in o for o in mh["outlets"])
+    assert {o["city"] for o in desk.outlets("महाराष्ट्र", "service")["outlets"]} == {"Mumbai", "Pune"}
+    assert {o["city"] for o in desk.outlets("Delhi NCR", "buy", "Swift")["outlets"]} == {"Delhi", "Gurugram", "Noida"}
+
+
+def test_uncovered_location_lists_cities_with_states(desk):
+    with pytest.raises(ValidationError) as e:
+        desk.outlets("Kerala", "buy")
+    assert "Mumbai and Pune (Maharashtra)" in str(e.value)
+
+
+def test_sales_callback(desk):
+    b = desk.request_callback(
+        name="Neha", phone="98200 12345", location="Pune", model_name="Grand Vitara", preferred_time="tomorrow evening"
+    )
+    assert b.booking_id.startswith("CB-")
+    assert (b.kind, b.city, b.model, b.slot) == ("callback", "Pune", "Grand Vitara", "tomorrow evening")
+    assert b.outlet_id == "PUN-N1"
+    assert desk.get_booking(b.booking_id).status == "confirmed"
+    with pytest.raises(ValidationError):
+        desk.request_callback(name="Neha", phone="98200 12345", location="Kerala")

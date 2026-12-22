@@ -200,6 +200,45 @@ def normalize_city(city: str) -> str | None:
     return cities.get(close[0]) or aliases.get(close[0])
 
 
+def regions() -> dict[str, list[str]]:
+    return _dealers()["regions"]
+
+
+def normalize_region(name: str) -> str | None:
+    if not name:
+        return None
+    c = name.strip().lower()
+    for prefix in ("state of ", "the "):
+        c = c.removeprefix(prefix)
+    for suffix in (" state", " area", " region"):
+        c = c.removesuffix(suffix)
+    known = {r.lower(): r for r in regions()}
+    aliases = {k.lower(): v for k, v in _dealers()["region_aliases"].items()}
+    if c in known:
+        return known[c]
+    if c in aliases:
+        return aliases[c]
+    close = difflib.get_close_matches(c, list(known) + list(aliases), n=1, cutoff=0.8)
+    if not close:
+        return None
+    return known.get(close[0]) or aliases.get(close[0])
+
+
+def resolve_location(text: str) -> tuple[str | None, list[str]]:
+    """Map a city, state or region to (region name or None, covered cities)."""
+    city = normalize_city(text)
+    if city:
+        return None, [city]
+    region = normalize_region(text)
+    if region:
+        return region, list(regions()[region])
+    return None, []
+
+
+def outlet_hours(outlet_type: str) -> str:
+    return _dealers()["hours"][outlet_type]
+
+
 def find_outlets(city: str, outlet_type: str, channel: str | None = None) -> list[dict[str, Any]]:
     norm_city = normalize_city(city)
     if not norm_city:

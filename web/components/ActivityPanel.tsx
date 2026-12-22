@@ -1,6 +1,6 @@
 "use client";
 
-import type { ActivityItem, Booking, CarInfo, FaqAnswer, TroubleshootingGuide } from "@/lib/types";
+import type { ActivityItem, Booking, CarInfo, FaqAnswer, OutletList, TroubleshootingGuide } from "@/lib/types";
 
 const SEVERITY_STYLES: Record<TroubleshootingGuide["severity"], string> = {
   low: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
@@ -25,19 +25,20 @@ function formatSlot(slot: string) {
 
 function BookingCard({ b }: { b: Booking }) {
   const isService = b.kind === "service";
+  const isCallback = b.kind === "callback";
   const cancelled = b.status === "cancelled";
   return (
     <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-brand-600/40 to-brand-800/60 p-4">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wider text-blue-200">
-          {isService ? "Service booking" : "Test drive"}
+          {isCallback ? "Sales callback" : isService ? "Service booking" : "Test drive"}
         </span>
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-medium ${
             cancelled ? "bg-white/10 text-white/60" : "bg-emerald-500/20 text-emerald-300"
           }`}
         >
-          {cancelled ? "Cancelled" : "Confirmed"}
+          {cancelled ? "Cancelled" : isCallback ? "Requested" : "Confirmed"}
         </span>
       </div>
       <div className="mt-2 font-mono text-2xl font-bold tracking-widest">{b.booking_id}</div>
@@ -45,10 +46,14 @@ function BookingCard({ b }: { b: Booking }) {
         <Field label="Customer" value={b.name} />
         <Field label="Mobile" value={b.phone} />
         <Field label="Car" value={b.model} />
-        <Field label="When" value={`${formatDate(b.date)}, ${formatSlot(b.slot)}`} />
+        <Field
+          label={isCallback ? "Call me" : "When"}
+          value={isCallback ? b.slot : `${formatDate(b.date)}, ${formatSlot(b.slot)}`}
+        />
         {isService && <Field label="Reg. no." value={String(b.details.registration_number ?? "")} />}
         {isService && <Field label="Service" value={String(b.details.service_type ?? "")} />}
         {isService && b.details.pickup_drop && <Field label="Pick-up" value="Doorstep pick-up & drop" />}
+        {isCallback && b.details.notes && <Field label="Notes" value={String(b.details.notes)} />}
         {!isService && b.details.home_test_drive && <Field label="Where" value="At your home / office" />}
         {b.details.reminder_channel && <Field label="Reminders" value={String(b.details.reminder_channel)} />}
       </div>
@@ -92,6 +97,35 @@ function GuideCard({ g }: { g: TroubleshootingGuide }) {
       <div className="mt-3 text-xs text-white/55">
         Get help if {g.escalate_if} Suggested: {g.recommended_service}.
       </div>
+    </div>
+  );
+}
+
+const OUTLET_TITLES: Record<OutletList["purpose"], string> = {
+  buy: "Showrooms",
+  test_drive: "Showrooms for a test drive",
+  service: "Service workshops",
+};
+
+function OutletsCard({ o }: { o: OutletList }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-white/60">{OUTLET_TITLES[o.purpose]}</span>
+        <span className="text-xs text-white/50">{o.region ?? o.cities.join(", ")}</span>
+      </div>
+      <ul className="mt-2 space-y-2.5">
+        {o.outlets.map((x) => (
+          <li key={x.outlet_id} className="text-sm">
+            <div className="font-medium">
+              {x.name}
+              {x.sells && <span className="ml-2 text-xs font-normal text-blue-200">{x.sells}</span>}
+            </div>
+            <div className="text-white/60">{x.address}</div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 text-xs text-white/55">Open {o.hours}</div>
     </div>
   );
 }
@@ -144,6 +178,7 @@ export function ActivityPanel({ items }: { items: ActivityItem[] }) {
           {item.type === "booking" && <BookingCard b={item.data} />}
           {item.type === "troubleshooting" && <GuideCard g={item.data} />}
           {item.type === "faq" && <FaqCard f={item.data} />}
+          {item.type === "outlets" && <OutletsCard o={item.data} />}
           {item.type === "car_info" && <CarCard c={item.data} />}
           {item.type === "handoff" && (
             <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm">

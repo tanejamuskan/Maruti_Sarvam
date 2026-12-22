@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from . import knowledge as kb
 from .bookings import SERVICE_TYPES, Booking, BookingKind, BookingStore, new_booking_id
@@ -12,7 +12,10 @@ from .validation import (
     normalize_phone,
     normalize_registration,
     parse_date,
+    today_ist,
 )
+
+OutletPurpose = Literal["buy", "test_drive", "service"]
 
 ROADSIDE_ASSISTANCE = "1800 102 1800"
 REMINDER_CHANNELS = {"sms": "SMS", "whatsapp": "WhatsApp", "both": "SMS and WhatsApp"}
@@ -23,6 +26,13 @@ def _reminder(channel: str | None) -> str:
     if key in ("smsandwhatsapp", "whatsappandsms"):
         key = "both"
     return REMINDER_CHANNELS.get(key, "SMS")
+
+
+def coverage_summary() -> str:
+    by_state = {r: c for r, c in kb.regions().items() if r != "Delhi NCR"}
+    parts = [f"{' and '.join(c)} ({r})" for r, c in by_state.items()]
+    parts.append("Delhi")
+    return "; ".join(parts)
 
 
 def _hour(slot: str) -> int:
@@ -70,28 +80,37 @@ class SupportDesk:
             "note": "Indicative sample prices. On-road price varies by city and variant.",
         }
 
-    def outlets(self, city: str, purpose: BookingKind, model_name: str | None = None) -> dict[str, Any]:
-        norm_city = kb.normalize_city(city)
-        if not norm_city:
-            raise ValidationError(
-                f"'{city}' is not covered in this demo. Supported cities: {', '.join(kb.supported_cities())}."
-            )
-        if purpose == "test_drive":
-            channel = None
-            if model_name:
-                m = kb.find_model(model_name)
-                channel = m["channel"] if m else None
-            found = kb.find_outlets(norm_city, "showroom", channel)
-        else:
-            found = kb.find_outlets(norm_city, "workshop")
-        return {
-            "city": norm_city,
-            "outlets": [{"outlet_id": o["id"], "name": o["name"], "address": o["address"]} for o in found],
+    def outlets(self, location: str, purpose: OutletPurpose, model_name: str | None = None) -> dict[str, Any]:
+        region, cities = kb.resolve_location(location)
+        if not cities:
+            raise ValidationError(f"'{location}' is not covered in this demo. Covered: {coverage_summary()}.")
+        outlet_type = "workshop" if purpose == "service" else "showroom"
+        channel = None
+        if model_name and outlet_type == "showroom":
+            m = kb.find_model(model_name)
+            channel = m["channel"] if m else None
+        found = [o for city in cities for o in kb.find_outlets(city, outlet_type, channel)]
+        result: dict[str, Any] = {
+            "cities": cities,
+            "hours": kb.outlet_hours(outlet_type),
+            "outlets": [
+                {
+                    "outlet_id": o["id"],
+                    "name": o["name"],
+                    "city": o["city"],
+                    "address": o["address"],
+                    **({"sells": f"{o['channel']} models"} if outlet_type == "showroom" else {}),
+                }
+                for o in found
+            ],
         }
+        if region:
+            result["region"] = region
+        return result
 
     def _outlet(self, outlet_id: str, purpose: BookingKind) -> dict[str, Any]:
         o = kb.get_outlet(outlet_id)
-        expected = "showroom" if purpose == "test_drive" else "workshop"
+        expected = "workshop" if purpose == "service" else "showroom"
         if not o or o["type"] != expected:
             raise ValidationError(f"'{outlet_id}' is not a valid {expected} ID. Call find_outlets first.")
         return o
@@ -239,6 +258,43 @@ class SupportDesk:
         updated = self.store.reschedule(b.booking_id, d, s)
         assert updated is not None
         return updated
+
+    def request_callback(
+        self,
+        *,
+        name: str,
+        phone: str,
+        location: str,
+        model_name: str | None = None,
+        preferred_time: str | None = None,
+        outlet_id: str | None = None,
+        notes: str | None = None,
+    ) -> Booking:
+        if outlet_id:
+            o = self._outlet(outlet_id, "callback")
+        else:
+            _, cities = kb.resolve_location(location)
+            showrooms = [o for city in cities for o in kb.find_outlets(city, "showroom")]
+            if not showrooms:
+                raise ValidationError(f"'{location}' is not covered in this demo. Covered: {coverage_summary()}.")
+            m = kb.find_model(model_name) if model_name else None
+            o = next((s for s in showrooms if m and s["channel"] == m["channel"]), showrooms[0])
+        m = kb.find_model(model_name) if model_name else None
+        booking = Booking(
+            booking_id=new_booking_id("callback"),
+            kind="callback",
+            name=clean_name(name),
+            phone=normalize_phone(phone),
+            model=m["name"] if m else (model_name or "Not decided").strip().title(),
+            city=o["city"],
+            outlet_id=o["id"],
+            outlet_name=o["name"],
+            outlet_address=o["address"],
+            date=today_ist().isoformat(),
+            slot=(preferred_time or "Anytime").strip(),
+            details={"notes": notes or ""},
+        )
+        return self.store.create(booking)
 
     def troubleshoot(self, issue: str) -> dict[str, Any]:
         hits = kb.search_troubleshooting(issue)

@@ -97,18 +97,21 @@ class MarutiAssistant(Agent):
     async def find_outlets(
         self,
         context: RunContext,
-        city: str,
-        purpose: Literal["test_drive", "service"],
+        location: str,
+        purpose: Literal["buy", "test_drive", "service"],
         model_name: str | None = None,
     ) -> str:
-        """Find showrooms (for test drives) or service workshops in a city.
+        """Find Maruti Suzuki showrooms or service workshops, with addresses and opening hours.
 
         Args:
-            city: City name in English.
-            purpose: "test_drive" for showrooms or "service" for workshops.
-            model_name: For test drives, the model, so the right Arena or Nexa showroom is returned.
+            location: City, state or region in English, e.g. "Pune", "Maharashtra", "Delhi NCR".
+            purpose: "buy" for a caller who wants showroom details to buy or visit, "test_drive" to book a test drive,
+                "service" for workshops.
+            model_name: Optional model, so the right Arena or Nexa showroom is returned.
         """
-        return _json(await self._call(self.desk.outlets, city, purpose, model_name))
+        result = await self._call(self.desk.outlets, location, purpose, model_name)
+        await publish_ui_event({"type": "outlets", "data": {**result, "purpose": purpose}})
+        return _json(result)
 
     @function_tool()
     async def check_availability(
@@ -255,7 +258,44 @@ class MarutiAssistant(Agent):
         """
         booking: Booking = await self._call(self.desk.reschedule_booking, booking_id, phone, new_date, new_slot)
         await publish_ui_event({"type": "booking", "data": booking.to_public()})
-        return _json({"status": "rescheduled", **booking.to_public()})
+        return _json({**booking.to_public(), "status": "rescheduled"})
+
+    @function_tool()
+    async def request_sales_callback(
+        self,
+        context: RunContext,
+        name: str,
+        phone: str,
+        location: str,
+        model_name: str | None = None,
+        preferred_time: str | None = None,
+        outlet_id: str | None = None,
+        notes: str | None = None,
+    ) -> str:
+        """Ask a showroom sales consultant to call the customer back about buying a car (price, offers, finance,
+        exchange, availability). Only call after the customer agrees and confirms their name and number.
+
+        Args:
+            name: Customer's name.
+            phone: Customer's 10-digit mobile number.
+            location: City, state or region in English.
+            model_name: Model they are interested in, if any.
+            preferred_time: When they want the call, e.g. "tomorrow evening".
+            outlet_id: Showroom ID from find_outlets, if the customer chose one.
+            notes: Short English summary of what they want, e.g. "budget 8 lakh, wants CNG, has a car to exchange".
+        """
+        booking: Booking = await self._call(
+            self.desk.request_callback,
+            name=name,
+            phone=phone,
+            location=location,
+            model_name=model_name,
+            preferred_time=preferred_time,
+            outlet_id=outlet_id,
+            notes=notes,
+        )
+        await publish_ui_event({"type": "booking", "data": booking.to_public()})
+        return _json({**booking.to_public(), "status": "callback_requested"})
 
     @function_tool()
     async def troubleshoot(self, context: RunContext, issue_description: str) -> str:

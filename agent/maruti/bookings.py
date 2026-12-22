@@ -17,7 +17,7 @@ from .validation import IST
 
 logger = logging.getLogger("maruti.bookings")
 
-BookingKind = Literal["test_drive", "service"]
+BookingKind = Literal["test_drive", "service", "callback"]
 
 SLOTS: dict[BookingKind, list[str]] = {
     "test_drive": ["10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"],
@@ -157,7 +157,7 @@ class BookingStore:
 
 
 def new_booking_id(kind: BookingKind) -> str:
-    prefix = "TD" if kind == "test_drive" else "SV"
+    prefix = {"test_drive": "TD", "service": "SV", "callback": "CB"}[kind]
     return f"{prefix}-{secrets.token_hex(3).upper()}"
 
 

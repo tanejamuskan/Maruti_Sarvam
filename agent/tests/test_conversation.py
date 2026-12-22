@@ -84,7 +84,7 @@ async def test_test_drive_conversation(desk):
         await session.start(MarutiAssistant(desk=desk))
 
         llm.steps = [
-            [("find_outlets", {"city": "New Delhi", "purpose": "test_drive", "model_name": "Baleno"})],
+            [("find_outlets", {"location": "New Delhi", "purpose": "test_drive", "model_name": "Baleno"})],
             [("check_availability", {"outlet_id": "DEL-N1", "date": date, "purpose": "test_drive"})],
             f"I have {slot} free at Nexa Saket. Shall I book it?",
         ]
@@ -178,3 +178,35 @@ async def test_end_call_shuts_down_session(desk):
                 break
             await asyncio.sleep(0.05)
         assert closed
+
+
+async def test_buyer_gets_showrooms_by_state_and_a_callback(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+
+        llm.steps = [
+            [("find_outlets", {"location": "Maharashtra", "purpose": "buy"})],
+            "We have showrooms in Mumbai and Pune. Which city suits you?",
+        ]
+        result = await session.run(user_input="I want to buy a car, which showrooms do you have in Maharashtra?")
+        result.expect.next_event().is_function_call(name="find_outlets")
+        out = result.expect.next_event().is_function_call_output()
+        assert not out.event().item.is_error
+        assert "Mumbai" in out.event().item.output and "Pune" in out.event().item.output
+
+        llm.steps = [
+            [
+                (
+                    "request_sales_callback",
+                    {"name": "Neha", "phone": "9820012345", "location": "Pune", "preferred_time": "evening"},
+                )
+            ],
+            "Done. A consultant from Pune will call you this evening.",
+        ]
+        result = await session.run(
+            user_input="Pune. Please ask someone to call me in the evening, I'm Neha, 9820012345"
+        )
+        result.expect.next_event().is_function_call(name="request_sales_callback")
+        out = result.expect.next_event().is_function_call_output()
+        assert "callback_requested" in out.event().item.output

@@ -2,6 +2,50 @@ import type { ActivityItem } from "@/lib/types";
 
 export const PREVIEW_ITEMS: ActivityItem[] = [
   {
+    id: "p0",
+    at: -1,
+    type: "outlets",
+    data: {
+      "cities": [
+        "Mumbai",
+        "Pune"
+      ],
+      "hours": "10 AM to 8 PM, all 7 days",
+      "outlets": [
+        {
+          "outlet_id": "MUM-A1",
+          "name": "Arena Demo Motors, Andheri",
+          "city": "Mumbai",
+          "address": "Andheri Kurla Road, Andheri East, Mumbai",
+          "sells": "Arena models"
+        },
+        {
+          "outlet_id": "MUM-N1",
+          "name": "Nexa Demo Lounge, Worli",
+          "city": "Mumbai",
+          "address": "Dr Annie Besant Road, Worli, Mumbai",
+          "sells": "Nexa models"
+        },
+        {
+          "outlet_id": "PUN-A1",
+          "name": "Arena Demo Motors, Wakad",
+          "city": "Pune",
+          "address": "Wakad, Pune",
+          "sells": "Arena models"
+        },
+        {
+          "outlet_id": "PUN-N1",
+          "name": "Nexa Demo Lounge, Baner",
+          "city": "Pune",
+          "address": "Baner Road, Pune",
+          "sells": "Nexa models"
+        }
+      ],
+      "region": "Maharashtra",
+      "purpose": "buy"
+    },
+  },
+  {
     id: "p1",
     at: 0,
     type: "car_info",

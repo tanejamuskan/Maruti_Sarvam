@@ -43,8 +43,12 @@ MAX_CALL_SECONDS = float(os.getenv("MAX_CALL_SECONDS", "600"))
 def build_llm():
     provider = os.getenv("LLM_PROVIDER", "sarvam").lower()
     if provider == "sarvam":
+        kwargs = {}
+        # The plugin turns reasoning off by default for speed; "low" trades some latency for better judgement.
+        if os.getenv("SARVAM_REASONING_EFFORT"):
+            kwargs["reasoning_effort"] = os.environ["SARVAM_REASONING_EFFORT"]
         return sarvam.LLM(
-            model=os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"), temperature=0.3, max_tokens=MAX_REPLY_TOKENS
+            model=os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"), temperature=0.3, max_tokens=MAX_REPLY_TOKENS, **kwargs
         )
     if provider == "openai":
         kwargs = {}
