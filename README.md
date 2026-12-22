@@ -122,7 +122,7 @@ accessory counters, warehouses and True Value (pre-owned) outlets, which the loc
   an outlet filed under the wrong town or given another branch's coordinates (a Mahim showroom at the Thane
   showroom's spot) is placed by its PIN code and area, cross-checked with post offices and GeoNames; one whose
   exact spot stays unknown is marked approximate, ranked behind measured ones and never quoted with a distance.
-  Names are cleaned for speech (Sector 18, RG Baruah Road). A few slips remain, such as a Tripunithura workshop
+  Names are cleaned for speech (Sector 18, RG Baruah Road, GT Road for G.t.road). A few slips remain, such as a Tripunithura workshop
   listed at Edappally.
 - **Actions → Refresh dealer data → Run workflow** re-runs all of it in GitHub Actions and commits the result
   (the endpoints answer from GitHub's runners).

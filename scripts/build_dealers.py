@@ -232,9 +232,19 @@ def joined_initials(s: str) -> str:
     )
 
 
+def dotted_initials(s: str) -> str:
+    """Initials that title-casing lowered: SB Motor for S.b.motor, GT Road for G.t.road, VIP Road for V.i.p. Road."""
+    return re.sub(
+        r"(?<![A-Za-z.])((?:[A-Za-z]\.)+[A-Za-z](?:\.|\b))([A-Za-z]{2,})?",
+        lambda m: m.group(1).replace(".", "").upper() + (f" {m.group(2).title()}" if m.group(2) else ""),
+        s,
+    )
+
+
 def spoken(s: str) -> str:
     """Names as they are read aloud: RG Baruah Road for R.G.Baruah Road, Sector 18 for Sec18, Phase 3 for Phase3."""
-    s = joined_initials(re.sub(r"\s*\([^)]*\)", "", s))
+    s = dotted_initials(joined_initials(re.sub(r"\s*\([^)]*\)", "", s)))
+    s = re.sub(r"(?i)\s+dist(?:t|rict)?\.\s*[a-z]+$", "", s)
     s = re.sub(r"(?i)\bsec(?:tor)?[\s.-]*(\d{1,3})\b", r"Sector \1", s)
     s = re.sub(r"(?i)\bph(?:ase)?[\s.-]*(\d{1,2})\b", r"Phase \1", s)
     return re.sub(r"\b[A-Z][a-z]+\b", lambda m: ACRONYMS.get(m.group(), RESPELT.get(m.group(), m.group())), s)
