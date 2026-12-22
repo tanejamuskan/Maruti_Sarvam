@@ -280,10 +280,11 @@ class SupportDesk:
                 "away. Say how far it is, then offer it or a callback."
             )
         mixed = len({o["channel"] for o, _ in picks}) > 1 and label == "showroom"
-        return (
-            f"{first['name']} is the closest to {place.name}, {_how_far(d, first, place)}. Suggest it and move on"
-            + ("; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else ".")
-        )
+        which = "; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else "."
+        if place.kind == "area" and _in_area(first, place) and not first.get("approximate"):
+            area = place.name.split(",")[0]
+            return f"{first['name']} is in {area} itself. Say it is in {area} and suggest it{which}"
+        return f"{first['name']} is the closest to {place.name}, {_how_far(d, first, place)}. Suggest it and move on{which}"
 
     def outlets(
         self, location: str, purpose: OutletPurpose, model_name: str | None = None, near: str | None = None

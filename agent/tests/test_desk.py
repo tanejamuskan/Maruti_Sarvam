@@ -443,7 +443,7 @@ def test_outlet_suggestions(desk):
     by_pin = desk.outlets("Bangalore", "test_drive", "Fronx", near="560034")
     assert "closest" in by_pin["suggestion"] and by_pin["outlets"][0]["distance_km"] < 5
     by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Andheri")
-    assert "closest" in by_area["suggestion"] and by_area["searched_near"] == "Andheri, Mumbai"
+    assert "is in Andheri itself" in by_area["suggestion"] and by_area["searched_near"] == "Andheri, Mumbai"
     unknown = desk.outlets("Pune", "buy", near="Zzyzx Colony")
     assert "not found in Pune" in unknown["suggestion"] and "PIN code" in unknown["suggestion"]
     twice = desk.outlets("Indiranagar", "buy")
