@@ -49,6 +49,7 @@ _ROMAN_HINDI = {
     "parso", "gaadi", "gadi", "theek", "thik", "accha", "achha", "bhi", "aur", "koi", "paas", "wala", "wali",
     "batao", "bataiye", "chalega", "raha", "rahi", "rahe", "hoga", "sakta", "sakte", "sakti", "dijiye", "abhi",
     "kaunsa", "kaun", "yeh", "woh", "hum", "tum", "bahut", "zyada", "kam", "kuch", "lekin", "matlab", "bhai",
+    "ji", "haanji", "namaste", "namaskar", "acha", "bolo", "boliye", "kariye", "chahta", "chahti", "liye",
 }  # fmt: skip
 _ENGLISH_MARKERS = {
     "the", "is", "are", "i", "my", "want", "to", "of", "please", "can", "what", "how", "when", "need", "and",

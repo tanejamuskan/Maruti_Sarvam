@@ -43,6 +43,9 @@ def test_null_strings_and_string_booleans_are_cleaned_for_every_tool():
     assert service == {"registration_number": None, "pickup_drop": False}
     slots = _args(MarutiAssistant.check_availability, {"outlet_id": "X", "date": "null", "time_of_day": "NULL"})
     assert slots == {"outlet_id": "X"}
+    budget = _args(MarutiAssistant.get_car_info, {"budget_lakh": "10 lakh", "seats": "5 people", "fuel": "CNG"})
+    assert budget == {"budget_lakh": 10.0, "seats": 5, "fuel": "CNG"}
+    assert _args(MarutiAssistant.get_car_info, {"budget_lakh": "any", "seats": 7}) == {"seats": 7}
     assert clean_tool_arguments(MarutiAssistant.get_car_info, "not json") == "not json"
 
 

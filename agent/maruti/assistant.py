@@ -4,6 +4,7 @@ import asyncio
 import inspect
 import json
 import logging
+import re
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import Any, Literal
 
@@ -66,6 +67,9 @@ def clean_tool_arguments(tool: Any, arguments: str) -> str:
     for key, value in args.items():
         value = _clean(value)
         param = params.get(key)
+        if param is not None and isinstance(value, str) and re.match(r"(float|int)\b", str(param.annotation)):
+            number = re.search(r"\d+(?:\.\d+)?", value)
+            value = (float if "float" in str(param.annotation) else int)(float(number.group())) if number else None
         if value is None and param is not None and param.default is not inspect.Parameter.empty:
             continue
         cleaned[key] = value
