@@ -1,0 +1,31 @@
+name: Fetch Maruti workshops
+
+on:
+  push:
+    branches: [cursor/discover-workshops-a58d]
+    paths:
+      - "scripts/fetch_workshops.py"
+      - ".github/workflows/fetch-workshops.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - run: cd scripts && python fetch_workshops.py ../data_raw
+        continue-on-error: true
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data_raw
+          git commit -m "Workshop snapshot from Maruti's dealer locator" || echo "nothing to commit"
+          git pull --rebase origin cursor/discover-workshops-a58d
+          git push
