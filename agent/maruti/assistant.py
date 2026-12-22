@@ -83,7 +83,8 @@ _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
 BREVITY_HINT = (
     "At most 30 words: one sentence with only what answers the caller, without restating what they said, then at "
-    "most one short question; only a booking read-back or a say_first safety line may be longer."
+    "most one short question that offers one thing, not a choice of two; only a booking read-back or a say_first "
+    "safety line may be longer."
 )
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
