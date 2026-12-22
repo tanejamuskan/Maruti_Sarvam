@@ -103,7 +103,7 @@ def reply_language_hint(language: str | None) -> str:
     if language == "latin-indic":
         return "Reply in the caller's Indian language, in its own script, not in Hindi. Don't mention the language."
     return (
-        "Reply in English only: no Hindi or other Indian-language words, no Devanagari, and no जी. "
+        "Reply in English only: no Hindi or other Indian-language words, no Devanagari, not even ji. "
         "Don't mention the language."
     )
 
