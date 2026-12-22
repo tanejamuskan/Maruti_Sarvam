@@ -88,10 +88,12 @@ BREVITY_HINT = (
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
     r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|warning light|dashboard light|"
-    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|ब्रेक|धुआ|आग",
+    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|ब्रेक|धुआ|आग|not cooling|"
+    r"isn'?t cooling|warm air|ठंडी नहीं|ठंडा नहीं|ತಣ್ಣಗಾಗುತ್ತಿಲ್ಲ|குளிரவில்லை|చల్లగా లేదు",
     re.I,
 )
 _BOOKING = re.compile(r"\bbook|appointment", re.I)
+_BYE = re.compile(r"\b(?:bye|goodbye|that'?s all|that is all|nothing else)\b|बाय|बस इतना ही", re.I)
 _WARRANTY = re.compile(r"warrant", re.I)
 _CAR_PRICE = re.compile(r"price|cost|how much|lakh|on-road|on road|kitne ka|कीमत|दाम|कितने", re.I)
 _OTHER_BRAND = re.compile(
@@ -193,6 +195,9 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         i.type == "function_call_output" and i.name == "troubleshoot" and '"say_first"' in i.output
         for i in items[prev_user + 1 : last_user]
     )
+    leaving = _BYE.search(text) and (re.search(r"\bbye\b|goodbye|बाय", text, re.I) or len(text.split()) <= 8)
+    if leaving and "end_call" not in called_this_turn:
+        return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
     wonders = re.search(r"\bam i (?:talking|speaking)|\bare you (?:a|an|real)\b", text, re.I)
     if _PERSON.search(text) and not wonders and "transfer_to_human" not in called:
         return (
