@@ -43,9 +43,10 @@ export type UiEvent =
   | { type: "car_info"; data: CarInfo }
   | { type: "handoff"; data: { reason: string } }
   | { type: "language"; data: { code: string } }
+  | { type: "call_ended"; data: Record<string, never> }
   | { type: "latency"; data: { e2e_latency?: number; llm_node_ttft?: number; tts_node_ttfb?: number } };
 
-export type ActivityItem = Exclude<UiEvent, { type: "language" } | { type: "latency" }> & { id: string; at: number };
+export type ActivityItem = Exclude<UiEvent, { type: "language" } | { type: "latency" } | { type: "call_ended" }> & { id: string; at: number };
 
 export const LANGUAGES = [
   { code: "en-IN", label: "English" },

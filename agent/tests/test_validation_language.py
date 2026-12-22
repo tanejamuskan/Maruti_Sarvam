@@ -76,3 +76,12 @@ def test_registration_bad():
 )
 def test_detect_tts_language(text, hint, expected):
     assert detect_tts_language(text, hint=hint) == expected
+
+
+def test_prompt_keeps_caller_on_topic():
+    from maruti.prompts import build_instructions
+
+    text = build_instructions("Riya")
+    assert "# Staying on topic" in text
+    assert "after 3 redirects" in text
+    assert "one one two" not in text

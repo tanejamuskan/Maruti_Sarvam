@@ -75,7 +75,7 @@ flowchart LR
 | **Service booking** | Model, registration number (validated, incl. BH series), service type (free services, periodic maintenance, AC, alignment, body shop...), workshop, slot (closed Sundays), pick-up and drop, issue notes. |
 | **Troubleshooting** | 14 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
 | **FAQ** | 40 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
-| **Manage bookings** | Look up a booking, or cancel it after verifying the mobile number. |
+| **Manage bookings** | Look up a booking, or reschedule or cancel it after verifying the mobile number. Customers choose SMS, WhatsApp or both for reminders. |
 | **Human handoff** | Escalates when the caller is upset, asks for a person, or the request is out of scope. |
 
 Bookings are stored in SQLite, with masked phone numbers in anything sent to the browser. Set
@@ -150,6 +150,18 @@ The call screen shows measured **end-of-speech → first audio** latency for eve
 use: streaming everywhere (STT partials, LLM tokens, TTS over WebSocket), preemptive generation (the LLM starts on
 the likely-final transcript), LLM reasoning off, and a fast STT profile. For a phone deployment the same agent can
 take SIP calls through LiveKit telephony.
+
+## Keeping costs under control
+
+A public demo link attracts chit-chat and people testing the bot, so model usage is capped in layers:
+
+| Layer | What it does |
+|---|---|
+| Instructions | Small talk gets a few warm words, then a question back to cars. Off-topic requests (jokes, cricket, homework, coding and so on) get one friendly line and are not answered. After 3 redirects in a row, Riya says goodbye and ends the call. |
+| Reply cap | Each LLM reply is limited to `LLM_MAX_TOKENS` (default 400) and reasoning is off. |
+| Call length | Calls end after `MAX_CALL_SECONDS` (default 600). Riya warns 1 minute before, then recaps and says goodbye. |
+| Silence | After 12 seconds of silence Riya asks if the caller is still there. On the second silence she ends the call. |
+| Web app | Access tokens expire after 15 minutes and are rate-limited per IP address. |
 
 ## Production roadmap
 

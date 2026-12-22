@@ -42,7 +42,8 @@ const STATE_LABEL: Record<string, string> = {
 
 export default function VoiceApp() {
   const room = useMemo(() => new Room({ adaptiveStream: true, dynacast: true }), []);
-  const [connected, setConnected] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "live" | "ended">("idle");
+  const [callId, setCallId] = useState(0);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<string>("en-IN");
@@ -53,7 +54,7 @@ export default function VoiceApp() {
   }, []);
 
   useEffect(() => {
-    const onDisconnected = () => setConnected(false);
+    const onDisconnected = () => setPhase((p) => (p === "live" ? "ended" : p));
     room.on(RoomEvent.Disconnected, onDisconnected);
     return () => {
       room.off(RoomEvent.Disconnected, onDisconnected);
@@ -74,7 +75,8 @@ export default function VoiceApp() {
       if (!res.ok) throw new Error(details.error ?? "Could not start the call");
       await room.connect(details.serverUrl, details.participantToken);
       await room.localParticipant.setMicrophoneEnabled(true, undefined, { preConnectBuffer: true });
-      setConnected(true);
+      setCallId((n) => n + 1);
+      setPhase("live");
     } catch (e) {
       room.disconnect();
       const msg = e instanceof Error ? e.message : String(e);
@@ -92,9 +94,12 @@ export default function VoiceApp() {
     <RoomContext.Provider value={room}>
       <main className="mx-auto flex min-h-dvh max-w-7xl flex-col px-4 pb-6 pt-5 sm:px-6">
         <Header />
-        {connected || preview ? (
+        {phase !== "idle" || preview ? (
           <CallView
+            key={callId}
+            ended={phase === "ended"}
             onEnd={() => (preview ? setPreview(false) : room.disconnect())}
+            onNewCall={() => setPhase("idle")}
             initialItems={preview ? PREVIEW_ITEMS : []}
           />
         ) : (
@@ -209,7 +214,17 @@ function Landing({
   );
 }
 
-function CallView({ onEnd, initialItems }: { onEnd: () => void; initialItems: ActivityItem[] }) {
+function CallView({
+  ended,
+  onEnd,
+  onNewCall,
+  initialItems,
+}: {
+  ended: boolean;
+  onEnd: () => void;
+  onNewCall: () => void;
+  initialItems: ActivityItem[];
+}) {
   const { state, audioTrack } = useVoiceAssistant();
   const [items, setItems] = useState<ActivityItem[]>(initialItems);
   const [spokenLanguage, setSpokenLanguage] = useState<string | null>(null);
@@ -217,9 +232,10 @@ function CallView({ onEnd, initialItems }: { onEnd: () => void; initialItems: Ac
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
+    if (ended) return;
     const t = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [ended]);
 
   useEffect(() => {
     if (elapsed >= MAX_CALL_SECONDS) onEnd();
@@ -233,6 +249,10 @@ function CallView({ onEnd, initialItems }: { onEnd: () => void; initialItems: Ac
       return;
     }
     if (event.type === "language") return setSpokenLanguage(event.data.code);
+    if (event.type === "call_ended") {
+      setTimeout(onEnd, 800);
+      return;
+    }
     if (event.type === "latency") {
       if (event.data.e2e_latency) setLatency(event.data.e2e_latency);
       return;
@@ -244,7 +264,7 @@ function CallView({ onEnd, initialItems }: { onEnd: () => void; initialItems: Ac
       }
       return [...prev, next];
     });
-  }, []);
+  }, [onEnd]);
   useDataChannel("maruti.ui", onMessage);
 
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
@@ -255,7 +275,8 @@ function CallView({ onEnd, initialItems }: { onEnd: () => void; initialItems: Ac
       <div className="glass flex flex-col items-center justify-between rounded-3xl p-6">
         <div className="flex w-full items-center justify-between text-xs text-white/60">
           <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Live · {mm}:{ss}
+            <span className={`h-2 w-2 rounded-full ${ended ? "bg-white/40" : "animate-pulse bg-emerald-400"}`} />
+            {ended ? "Ended" : "Live"} · {mm}:{ss}
           </span>
           {latency !== null && <span title="Time from end of your speech to Riya's first audio">Latency {latency} ms</span>}
         </div>
@@ -271,12 +292,17 @@ function CallView({ onEnd, initialItems }: { onEnd: () => void; initialItems: Ac
               style={{ ["--lk-va-bar-width" as string]: "14px", ["--lk-fg" as string]: "#ff3355" }}
             />
           </div>
-          <div className="mt-5 text-lg font-semibold">{STATE_LABEL[state] ?? state}</div>
+          <div className="mt-5 text-lg font-semibold">{ended ? "Call ended" : (STATE_LABEL[state] ?? state)}</div>
           <div className="mt-1 h-5 text-sm text-white/55">
             {spokenLanguage ? `Replying in ${LANGUAGE_NAMES[spokenLanguage] ?? spokenLanguage}` : ""}
           </div>
         </div>
 
+        {ended ? (
+          <button onClick={onNewCall} className="h-12 rounded-full bg-white px-6 text-sm font-semibold text-brand-900 hover:bg-white/90">
+            Start a new call
+          </button>
+        ) : (
         <div className="flex items-center gap-3">
           <TrackToggle
             source={Track.Source.Microphone}
@@ -288,6 +314,7 @@ function CallView({ onEnd, initialItems }: { onEnd: () => void; initialItems: Ac
             End call
           </button>
         </div>
+        )}
       </div>
 
       <div className="glass flex max-h-[70dvh] min-h-[420px] flex-col overflow-hidden rounded-3xl">

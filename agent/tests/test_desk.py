@@ -142,3 +142,46 @@ def test_faq_retrieval(desk, question, expected):
 
 def test_faq_no_answer(desk):
     assert desk.faq("who won the cricket world cup")["found"] is False
+
+
+def test_reschedule_booking(desk):
+    date = next_weekday()
+    slots = desk.availability("HYD-W1", date, "service")["available_slots"]
+    b = desk.book_service(
+        name="Asha",
+        phone="9876501234",
+        model_name="Ertiga",
+        registration_number="TS 09 EA 1234",
+        service_type="AC service",
+        outlet_id="HYD-W1",
+        date=date,
+        slot=slots[0],
+        reminder_channel="WhatsApp",
+    )
+    assert b.details["reminder_channel"] == "WhatsApp"
+    new_date = next_weekday(4)
+    new_slot = desk.availability("HYD-W1", new_date, "service")["available_slots"][-1]
+    with pytest.raises(ValidationError, match="does not match"):
+        desk.reschedule_booking(b.booking_id, "9123456789", new_date, new_slot)
+    moved = desk.reschedule_booking(b.booking_id, "98765 01234", new_date, new_slot)
+    assert (moved.booking_id, moved.date, moved.slot) == (b.booking_id, new_date, new_slot)
+    stored = desk.get_booking(b.booking_id)
+    assert (stored.date, stored.slot, stored.status) == (new_date, new_slot, "confirmed")
+
+
+def test_unavailable_slot_suggests_nearest(desk):
+    date = next_weekday()
+    with pytest.raises(ValidationError, match="nearest") as e:
+        desk.book_test_drive(
+            name="A B", phone="9876543210", model_name="Swift", outlet_id="DEL-A1", date=date, slot="07:00"
+        )
+    assert "available" in str(e.value)
+
+
+def test_reminder_channel_defaults_to_sms(desk):
+    date = next_weekday()
+    slot = desk.availability("JAI-A1", date, "test_drive")["available_slots"][0]
+    b = desk.book_test_drive(
+        name="Ravi", phone="9876543210", model_name="Brezza", outlet_id="JAI-A1", date=date, slot=slot
+    )
+    assert b.details["reminder_channel"] == "SMS"
