@@ -248,6 +248,18 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     switch = "Actually, make it the Baleno instead, and Sunday."
     day.add_message(role="user", content=switch)
     assert tool_hint(day, switch) == ""
+    human = "I don't want to talk to a bot. Connect me to a human."
+    assert "transfer_to_human now" in tool_hint(ctx_with(human), human)
+    robot = "Wait, am I talking to a real person or a robot?"
+    assert tool_hint(ctx_with(robot), robot) == ""
+    assert (
+        tool_hint(ctx_with("I'm the manager at the Andheri showroom."), "I'm the manager at the Andheri showroom.")
+        == ""
+    )
+    far = "I want to book my car service for 15th April next year."
+    assert "30 days" in tool_hint(ctx_with(far), far)
+    no_id = "My husband booked a service, can you tell me what time it is? I don't know his booking ID."
+    assert "SMS" in tool_hint(ctx_with(no_id), no_id)
     faq = "How many free services do I get on a new car?"
     assert "search_faq" in tool_hint(ctx_with(faq), faq)
     bengali = "আমার গাড়ির সার্ভিস কবে করাতে হবে? এটা এক বছর পুরনো।"

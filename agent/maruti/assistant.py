@@ -6,6 +6,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterable, AsyncIterator
+from datetime import date
 from typing import Any, Literal
 
 from livekit import rtc
@@ -16,7 +17,7 @@ from .desk import SupportDesk
 from .knowledge import catalog
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
-from .validation import ValidationError
+from .validation import ValidationError, today_ist
 
 logger = logging.getLogger("maruti.assistant")
 
@@ -121,6 +122,39 @@ _DAY = re.compile(
 _BOOKING_FLOW = re.compile(r"test ?drive|servic|\bbook|appointment|टेस्ट ड्राइव|सर्विस|बुक", re.I)
 _MODEL = re.compile("|".join(re.escape(m["name"]) for m in catalog()), re.I)
 _TEN_DIGITS = re.compile(r"(?:\d[\s-]?){10}")
+_PERSON = re.compile(
+    r"\b(?:human|real person|someone real|insaan)\b|connect me|put me through|"
+    r"(?:talk|speak) to (?:a |the |your |some )?(?:manager|supervisor|person|someone|senior)|"
+    r"want (?:a|the|your) (?:manager|supervisor)|kisi se baat|इंसान|मैनेजर से बात",
+    re.I,
+)
+_NO_ID = re.compile(r"(?:don'?t|do not) (?:know|have)|no idea|pata nahi|नहीं पता", re.I)
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_DAY_MONTH = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(" + "|".join(_MONTHS) + r")[a-z]*", re.I)
+_MONTH_DAY = re.compile(r"\b(" + "|".join(_MONTHS) + r")[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)
+
+
+def _beyond_booking_window(text: str) -> bool:
+    """Whether the caller named a date more than 30 days ahead, e.g. "15th April next year"."""
+    if re.search(r"next year|agle saal|अगले साल", text, re.I):
+        return True
+    m = _DAY_MONTH.search(text)
+    day, month = (m.group(1), m.group(2)) if m else (None, None)
+    if not m and (m := _MONTH_DAY.search(text)):
+        month, day = m.group(1), m.group(2)
+    if not day:
+        return False
+    today = today_ist()
+    for year in (today.year, today.year + 1):
+        try:
+            when = date(year, _MONTHS.index(month.lower()[:3]) + 1, int(day))
+        except ValueError:
+            return False
+        if when >= today:
+            return (when - today).days > 30
+    return False
+
+
 _ASKED_TO_BOOK = re.compile(
     r"shall i (?:book|go ahead|confirm|cancel|reschedule)|should i (?:book|cancel)|do you want me to (?:book|cancel)|"
     r"book it for you",
@@ -163,6 +197,21 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         return (
             " Don't repeat the safety line you just gave: in one or two short sentences, give the next step that "
             "fits what they said."
+        )
+    wonders = re.search(r"\bam i (?:talking|speaking)|\bare you (?:a|an|real)\b", text, re.I)
+    if _PERSON.search(text) and not wonders and "transfer_to_human" not in called:
+        return (
+            " They asked for a person: apologise or acknowledge in one short sentence and call transfer_to_human now."
+        )
+    if _BOOKING_FLOW.search(text) and _beyond_booking_window(text) and not called_this_turn:
+        return (
+            " That date is more than 30 days away: say bookings open up to 30 days ahead and offer to book closer to "
+            "the date or an earlier date, without naming its weekday."
+        )
+    if re.search(r"booking", text, re.I) and _NO_ID.search(text) and "get_booking" not in called:
+        return (
+            " get_booking needs the booking ID as well as the number it was made with: ask for both, and say the ID "
+            "is in the SMS sent to that number."
         )
     if _YES.search(text) and _ASKED_TO_BOOK.search(before) and gave_number and not called_this_turn:
         return (
