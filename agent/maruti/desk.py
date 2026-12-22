@@ -160,8 +160,8 @@ class SupportDesk:
             **_model_summary(m),
             "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't listed "
             "here isn't confirmed for this model: say so, without guessing, and that the showroom confirms variant "
-            "features. Never name these fields. Say only the facts the caller asked about, in 1 or 2 short "
-            "sentences, with units in words (km per litre, not kmpl).",
+            "features. Never name these fields. Say only the facts the caller asked about, in at most 30 words, "
+            "with units in words (km per litre, not kmpl).",
         }
 
     def suggest_models(
@@ -184,7 +184,7 @@ class SupportDesk:
         return {
             "matches": [_model_summary(m) for m in picks],
             **({"fuels_in_budget": fuels} if fuels else {}),
-            "message": "Best fit first. Suggest at most 2, with one reason each, in 1 or 2 short sentences."
+            "message": "Best fit first. Suggest at most 2, with their price and one reason each, in at most 35 words."
             + budget_note,
         }
 
@@ -685,5 +685,5 @@ class SupportDesk:
         return {
             "found": True,
             "results": [{"id": h.item["id"], "question": h.item["question"], "answer": h.item["answer"]} for h in hits],
-            "message": "Answer only what was asked, from these answers, in 1 or 2 short sentences.",
+            "message": "Answer only what was asked, from these answers, in at most 30 words.",
         }
