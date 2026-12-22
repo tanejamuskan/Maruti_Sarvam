@@ -29,14 +29,35 @@ def _json(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
-def _unbadged(result: dict[str, Any]) -> dict[str, Any]:
-    """The outlet list as the LLM sees it. Names already start with Arena or Nexa, and a separate "sells" field
-    gets read out as filler ("it sells Nexa models like..."); the web card keeps it as a badge."""
+_ASKS_HOURS = re.compile(
+    r"timing|\bhours\b|\bopens?\b|closing|\bcloses?\b at|what time .*clos|kab tak|kab khul|kab band|samay|टाइमिंग|"
+    r"समय|कब तक|खुल|वेळ|ವೇಳೆ|ಸಮಯ|நேரம்|సమయం|সময়|സമയം",
+    re.I,
+)
+_REQUEST = re.compile(
+    r"\?|^\s*(?:how|what|when|which|is|are|do|does|can|could|will|tell|give|share|kitn|kab|kya|kaun)\b|batao|"
+    r"bataiye|बताओ|बताइए|बताएं",
+    re.I,
+)
+_ASKS_PHONE = re.compile(
+    r"phone|contact|\bcall (?:them|the|that|this)\b|(?:their|its|the showroom's|the workshop's) number|"
+    r"number (?:of|for) (?:the|that|this)|नंबर|फ़ोन|फोन|ನಂಬರ್|நம்பர்|నంబర్|নম্বর|നമ്പർ",
+    re.I,
+)
+
+
+def _for_llm(result: dict[str, Any], asked: str) -> dict[str, Any]:
+    """The outlet list as the LLM hears it. Hours and phone numbers come only when the caller asked for them (it
+    reads out whatever it is given), and never a "sells" line, since every showroom name starts with Arena or
+    Nexa. The web card gets the full result."""
+    drop = {"sells"} | ({"hours"} if not _ASKS_HOURS.search(asked) else set())
+    drop |= {"phone"} if not _ASKS_PHONE.search(asked) else set()
 
     def strip(outlets: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [{k: v for k, v in o.items() if k != "sells"} for o in outlets]
+        return [{k: v for k, v in o.items() if k not in drop} for o in outlets]
 
-    view = {**result, "outlets": strip(result.get("outlets", []))}
+    view = {k: v for k, v in result.items() if k not in drop}
+    view["outlets"] = strip(result.get("outlets", []))
     if "also_near" in result:
         view["also_near"] = {**result["also_near"], "outlets": strip(result["also_near"]["outlets"])}
     return view
@@ -299,6 +320,21 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             " They gave a day: call check_availability for the day they said now, at the outlet they chose or else "
             "the first one listed, instead of asking whether to check."
         )
+    lookups = [i.output for i in items if i.type == "function_call_output" and i.name == "find_outlets"]
+    wants = [k for k, asks in (("hours", _ASKS_HOURS), ("phone", _ASKS_PHONE)) if asks.search(text)]
+    asks = _REQUEST.search(text) and not _TEN_DIGITS.search(text)
+    if (
+        lookups
+        and wants
+        and asks
+        and "find_outlets" not in called_this_turn
+        and not any(f'"{k}"' in lookups[-1] for k in wants)
+    ):
+        return (
+            " Call find_outlets again, for the same place and outlets, to get their "
+            + " and ".join("hours" if k == "hours" else "phone numbers" for k in wants)
+            + "; never give them from memory."
+        )
     if (
         _OUTLET.search(text)
         and (_PIN.search(text) or _ASKS.search(text))
@@ -353,6 +389,7 @@ class MarutiAssistant(Agent):
         self.desk = desk or SupportDesk()
         self.stt_language: str | None = None
         self.tts_language = initial_language
+        self.recent_caller_text = ""
 
     async def tts_node(self, text: AsyncIterable[str], model_settings: ModelSettings) -> AsyncIterator[rtc.AudioFrame]:
         it = text.__aiter__()
@@ -393,9 +430,9 @@ class MarutiAssistant(Agent):
         and an earlier promise ("a manager will call you right away") would contradict it."""
         by_name = {t.info.name: t for t in tools if isinstance(t, llm.FunctionTool)}
         after_lookup = bool(chat_ctx.items) and chat_ctx.items[-1].type == "function_call_output"
-        said = next(
-            (i.text_content or "" for i in reversed(chat_ctx.items) if i.type == "message" and i.role == "user"), ""
-        )
+        users = [i.text_content or "" for i in chat_ctx.items if i.type == "message" and i.role == "user"]
+        said = users[-1] if users else ""
+        self.recent_caller_text = " ".join(users[-3:])
         held: list[llm.ChatChunk | str] = []
         first, in_first, looks_up, hands_over = "", True, False, False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
@@ -484,7 +521,8 @@ class MarutiAssistant(Agent):
         near: str | None = None,
     ) -> str:
         """Find the Maruti Suzuki showrooms or service workshops nearest the caller, anywhere in India, with
-        address and distance, phone and opening hours to give only when asked, and a suggestion for the next step.
+        address and distance and a suggestion for the next step. Opening hours and phone numbers come back only
+        when the caller has asked for them; if they ask later, call this again for the same place.
 
         Args:
             location: City, state, area or 6-digit PIN code in English, e.g. "Pune", "Maharashtra",
@@ -499,7 +537,7 @@ class MarutiAssistant(Agent):
         """
         result = await self._call(self.desk.outlets, location, purpose, model_name, near)
         await publish_ui_event({"type": "outlets", "data": {**result, "purpose": purpose}})
-        return _json(_unbadged(result))
+        return _json(_for_llm(result, self.recent_caller_text))
 
     @function_tool()
     async def check_availability(

@@ -82,7 +82,7 @@ async def test_a_lookup_that_fails_once_is_retried_but_a_booking_change_is_not(d
     assert calls == ["outlets", "outlets", "cancel"]
 
 
-async def test_the_llm_hears_outlet_names_without_a_sells_line_but_the_card_keeps_its_badge(desk, monkeypatch):
+async def test_the_llm_hears_hours_and_phones_only_when_asked_but_the_card_keeps_everything(desk, monkeypatch):
     cards = []
 
     async def publish(event):
@@ -91,11 +91,15 @@ async def test_the_llm_hears_outlet_names_without_a_sells_line_but_the_card_keep
     monkeypatch.setattr("maruti.assistant.publish_ui_event", publish)
     agent = MarutiAssistant(desk=desk)
     heard = json.loads(await agent.find_outlets(None, "Delhi", "test_drive", near="Noida"))
-    assert heard["outlets"] and all("sells" not in o for o in heard["outlets"])
-    assert all(o["name"].startswith(("Arena ", "Nexa ")) for o in heard["outlets"])
-    assert all(o["sells"] for o in cards[0]["data"]["outlets"])
+    assert heard["outlets"] and all("sells" not in o and "phone" not in o for o in heard["outlets"])
+    assert "hours" not in heard and all(o["name"].startswith(("Arena ", "Nexa ")) for o in heard["outlets"])
+    card = cards[0]["data"]
+    assert card["hours"] and all(o["sells"] and o["phone"] for o in card["outlets"])
     two = json.loads(await agent.find_outlets(None, "Noida", "test_drive", "Dzire", "Gurgaon"))
     assert "sells" not in two["also_near"]["outlets"][0] and cards[1]["data"]["also_near"]["outlets"][0]["sells"]
+    agent.recent_caller_text = "Which showrooms are in Pune? What are their timings and phone numbers?"
+    asked = json.loads(await agent.find_outlets(None, "Pune", "buy"))
+    assert asked["hours"] and all(o["phone"] for o in asked["outlets"])
 
 
 def test_a_find_outlets_call_without_a_model_gets_the_channel_the_caller_named():

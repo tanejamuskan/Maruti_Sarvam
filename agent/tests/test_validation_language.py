@@ -270,6 +270,26 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     assert "30 days" in tool_hint(ctx_with(far), far)
     no_id = "My husband booked a service, can you tell me what time it is? I don't know his booking ID."
     assert "SMS" in tool_hint(ctx_with(no_id), no_id)
+    listed = ChatContext.empty()
+    listed.add_message(role="user", content="Which Nexa showrooms are there in Bangalore?")
+    listed.items.append(FunctionCall(call_id="o", name="find_outlets", arguments="{}"))
+    listed.items.append(
+        FunctionCallOutput(
+            call_id="o", name="find_outlets", output='{"outlets": [{"outlet_id": "S-1"}]}', is_error=False
+        )
+    )
+    listed.add_message(role="assistant", content="Bengaluru has 16 Nexa showrooms. Which area are you in?")
+    timings = "What are their timings?"
+    listed.add_message(role="user", content=timings)
+    assert "find_outlets again" in tool_hint(listed, timings) and "hours" in tool_hint(listed, timings)
+    own = "मेरा नंबर 9820012345 है"
+    listed.add_message(role="user", content=own)
+    assert tool_hint(listed, own) == ""
+    listed.items[2] = FunctionCallOutput(
+        call_id="o", name="find_outlets", output='{"hours": "10 AM to 9 PM", "outlets": []}', is_error=False
+    )
+    listed.add_message(role="user", content=timings)
+    assert "find_outlets again" not in tool_hint(listed, timings)
     faq = "How many free services do I get on a new car?"
     assert "search_faq" in tool_hint(ctx_with(faq), faq)
     bengali = "আমার গাড়ির সার্ভিস কবে করাতে হবে? এটা এক বছর পুরনো।"
