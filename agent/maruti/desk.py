@@ -24,6 +24,14 @@ from .validation import (
 OutletPurpose = Literal["buy", "test_drive", "service"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 TIME_OF_DAY_HOURS = {"morning": (0, 12), "afternoon": (12, 16), "evening": (16, 24)}
+_PART_OF_DAY: dict[str, TimeOfDay] = {
+    "morning": "morning",
+    "afternoon": "afternoon",
+    "evening": "evening",
+    "night": "evening",
+    "shaam": "evening",
+    "subah": "morning",
+}
 OPEN_HOURS = {"showroom": (10, 21), "workshop": (9, 18)}
 
 ROADSIDE_ASSISTANCE = "1800 102 1800"
@@ -313,6 +321,10 @@ class SupportDesk:
         time is free and whether it is outside opening hours.
         """
         o = self._outlet(outlet_id, purpose)
+        time_of_day = _PART_OF_DAY.get((time_of_day or "").strip().lower(), time_of_day)
+        if requested_time and requested_time.strip().lower() in _PART_OF_DAY:
+            time_of_day = time_of_day or _PART_OF_DAY[requested_time.strip().lower()]
+            requested_time = None
         if model_name and purpose != "service":
             m = kb.find_model(model_name)
             if m and m["channel"] != o["channel"]:

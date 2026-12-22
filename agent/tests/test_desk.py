@@ -422,6 +422,15 @@ def test_car_info_is_speakable_and_suggests_models(desk):
     assert desk.suggest_models(3, "Electric", 9)["matches"] == []
 
 
+def test_a_part_of_day_passed_as_the_requested_time_filters_by_it(desk):
+    outlet = next(o["id"] for o in kb.outlets() if o["type"] == "showroom" and o["city"] == "Pune")
+    d = (today_ist() + timedelta(days=3)).isoformat()
+    res = desk.availability(outlet, d, "test_drive", requested_time="evening")
+    assert "requested_time" not in res
+    assert res["showroom_slots"] == desk.availability(outlet, d, "test_drive", "evening")["showroom_slots"]
+    assert all(int(s.split()[0]) >= 4 and s.endswith("PM") for s in res["showroom_slots"])
+
+
 def test_suggestions_offer_only_fuels_that_fit_the_budget(desk):
     ten = desk.suggest_models(10, None, 5)
     assert ten["fuels_in_budget"] == ["Petrol", "CNG"]
