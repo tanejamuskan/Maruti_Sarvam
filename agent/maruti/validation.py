@@ -132,7 +132,10 @@ def parse_date(raw: str, *, allow_sunday: bool = True) -> date:
             f"{spoken_date(d)} ({d.isoformat()}) is in the past. Today is {spoken_date(today)}. Ask for a future date."
         )
     if d > today + timedelta(days=MAX_DAYS_AHEAD):
-        raise ValidationError(f"Bookings can only be made up to {MAX_DAYS_AHEAD} days ahead. Ask for an earlier date.")
+        raise ValidationError(
+            f"Bookings open only up to {MAX_DAYS_AHEAD} days ahead. Say so, without naming a weekday for "
+            f"{d.isoformat()}, and offer to book closer to the date or an earlier date."
+        )
     if not allow_sunday and d.weekday() == 6:
         options = [x for x in (d - timedelta(days=1), d + timedelta(days=1)) if x >= today]
         offer = " or ".join(f"{spoken_date(x)} ({x.isoformat()})" for x in options)

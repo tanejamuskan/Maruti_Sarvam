@@ -492,10 +492,10 @@ class MarutiAssistant(Agent):
     async def transfer_to_human(self, context: RunContext, reason: str, about_recent_service: bool = False) -> str:
         """Ask a human advisor or manager to call the caller back; the call itself is not transferred. Call it in
         the same turn as your apology, the first time the caller asks for a manager or a person, is clearly upset
-        or complaining, or threatens social media or court.
+        or complaining, or threatens social media or court. Don't ask why first.
 
         Args:
-            reason: Short English summary of why, for the advisor.
+            reason: Short English summary of why, for the advisor, e.g. "asked for a person" if they gave no reason.
             about_recent_service: True if the complaint is about a service or repair the workshop did recently.
         """
         await publish_ui_event({"type": "handoff", "data": {"reason": reason}})

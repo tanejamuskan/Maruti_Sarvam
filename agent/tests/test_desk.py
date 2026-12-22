@@ -422,6 +422,16 @@ def test_car_info_is_speakable_and_suggests_models(desk):
     assert desk.suggest_models(3, "Electric", 9)["matches"] == []
 
 
+def test_suggestions_offer_only_fuels_that_fit_the_budget(desk):
+    ten = desk.suggest_models(10, None, 5)
+    assert ten["fuels_in_budget"] == ["Petrol", "CNG"]
+    assert "Strong Hybrid" not in ten["message"] and "Electric" not in ten["message"]
+    electric = desk.suggest_models(10, "Electric", None)
+    assert electric["matches"] == [] and "Petrol, CNG" in electric["message"]
+    assert "Strong Hybrid" in desk.suggest_models(20, None, None)["fuels_in_budget"]
+    assert "fuels_in_budget" not in desk.suggest_models(None, "CNG", 7)
+
+
 @pytest.mark.parametrize(
     ("location", "near", "expected"),
     [
