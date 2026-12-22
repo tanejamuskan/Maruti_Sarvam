@@ -690,7 +690,9 @@ def top_cities(state: str, limit: int = 6) -> list[str]:
     """A state's main towns for outlets (most showrooms of their own, suburbs of a listed city left out), or the
     cities of a region such as Delhi NCR."""
     if state in _dealers()["regions"]:
-        return list(_dealers()["regions"][state])
+        names = list(_dealers()["regions"][state])
+        # "New Delhi" is Delhi to a caller.
+        return [n for n in names if not any(o != n and re.search(rf"\b{re.escape(o)}\b", n) for o in names)]
     own = _showrooms_by_city()
     ranked = sorted(
         (c for c in _dealers()["cities"] if c["state"] == state and own[(c["name"], c["state"])]),

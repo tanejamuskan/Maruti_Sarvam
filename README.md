@@ -104,7 +104,7 @@ web/                      Next.js 15 web app (deploys to Vercel)
 ## Outlet data
 
 `agent/maruti/data/dealers.json` holds every outlet listed by Maruti Suzuki's own dealer locator on
-22 December 2026: 3,859 showrooms (3,150 Arena, 709 Nexa) and 4,372 workshops (3,797 Arena, 575 Nexa Service) in
+22 December 2026: 3,859 showrooms (3,150 Arena, 709 Nexa) and 4,369 workshops (3,794 Arena, 575 Nexa Service) in
 2,872 cities and towns, with addresses, phone numbers, coordinates and showroom hours. Spare-parts shops,
 accessory counters, warehouses and True Value (pre-owned) outlets, which the locator also lists, are left out.
 
@@ -119,9 +119,11 @@ accessory counters, warehouses and True Value (pre-owned) outlets, which the loc
   White Field Road"), cleaned addresses and phones, and `places.json.gz`, which places a caller from a PIN code
   (India Post's All India Pincode Directory, data.gov.in, GODL-India) or a neighbourhood (post-office names, outlet
   addresses, and GeoNames neighbourhoods and landmarks, CC BY 4.0). It also repairs the locator's own slips:
-  an outlet filed under the wrong town or given another branch's coordinates is placed by its PIN code and area
-  (cross-checked with GeoNames), and one whose exact spot stays unknown is marked approximate and never quoted
-  with a distance. A few remain, such as a Mahim showroom listed with a Thane PIN code and coordinates.
+  an outlet filed under the wrong town or given another branch's coordinates (a Mahim showroom at the Thane
+  showroom's spot) is placed by its PIN code and area, cross-checked with post offices and GeoNames; one whose
+  exact spot stays unknown is marked approximate, ranked behind measured ones and never quoted with a distance.
+  Names are cleaned for speech (Sector 18, RG Baruah Road). A few slips remain, such as a Tripunithura workshop
+  listed at Edappally.
 - **Actions → Refresh dealer data → Run workflow** re-runs all of it in GitHub Actions and commits the result
   (the endpoints answer from GitHub's runners).
 

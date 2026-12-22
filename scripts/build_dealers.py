@@ -207,14 +207,34 @@ def city_name(raw: str) -> str:
     return RENAMED.get(key) or smart_title(key)
 
 
+ACRONYMS = {"Abt": "ABT", "Msa": "MSA"}
+RESPELT = {"Kormangla": "Koramangala", "Marbleacrh": "Marble Arch"}
+
+
+def joined_initials(s: str) -> str:
+    """R.G.Baruah Road -> RG Baruah Road, G.S.Road -> GS Road, N.H.17 -> NH 17, as speech reads them."""
+    return re.sub(
+        r"\b((?:[A-Z]\.\s?)+[A-Z]?)\.?\s*(?=[A-Z][a-z]|\d)", lambda m: re.sub(r"[.\s]", "", m.group(1)) + " ", s
+    )
+
+
+def spoken(s: str) -> str:
+    """Names as they are read aloud: RG Baruah Road for R.G.Baruah Road, Sector 18 for Sec18, Phase 3 for Phase3."""
+    s = joined_initials(re.sub(r"\s*\([^)]*\)", "", s))
+    s = re.sub(r"(?i)\bsec(?:tor)?[\s.-]*(\d{1,3})\b", r"Sector \1", s)
+    s = re.sub(r"(?i)\bph(?:ase)?[\s.-]*(\d{1,2})\b", r"Phase \1", s)
+    return re.sub(r"\b[A-Z][a-z]+\b", lambda m: ACRONYMS.get(m.group(), RESPELT.get(m.group(), m.group())), s)
+
+
 def dealer_name(r: dict) -> str:
     raw = re.sub(r"\(.*?\)", " ", r.get("name") or r.get("dealerDisplayName") or "")
+    raw = re.sub(r"\(.*$", "", raw).replace(")", " ")
     raw = re.sub(r"(?i)^\s*(?:m/s\.?|messrs\.?)\s*", "", raw)
     prev = None
     while prev != raw:
         prev = raw
         raw = CORPORATE.sub("", raw.strip())
-    return smart_title(raw)
+    return spoken(smart_title(raw))
 
 
 def area_from_outlet_name(h: str | None) -> str:
@@ -354,7 +374,7 @@ def outlet(r: dict, kind: str) -> dict | None:
     ]
     # "Tal-Mulshi" names the taluka and "Express Highway" a road through many places; prefer a locality.
     plain = [a for a in areas if a and not ADMIN_PREFIX.match(a) and not GENERIC_AREA.match(a)]
-    area = (
+    area = spoken(
         next((a for a in areas[:2] if a in plain), "")
         or next((a for a in areas[:2] if a and not ADMIN_PREFIX.match(a)), "")
         or (plain[0] if plain else "")
@@ -372,7 +392,7 @@ def outlet(r: dict, kind: str) -> dict | None:
         "channel": channel,
         "name": name,
         "area": area,
-        "address": address(r, city, pin, r.get("cityDesc") or ""),
+        "address": joined_initials(address(r, city, pin, r.get("cityDesc") or "")),
         "city": city,
         "state": state_name(r.get("stateDesc") or ""),
         "pincode": pin,
@@ -523,7 +543,11 @@ EXTRA_PLACES = [
 
 
 def build_places(
-    csv_path: Path, outlets: list[dict], geonames: Path | None, busy_cities: list[tuple[float, float]]
+    csv_path: Path,
+    outlets: list[dict],
+    geonames: Path | None,
+    busy_cities: list[tuple[float, float]],
+    towns: dict[tuple[str, str], tuple[float, float]],
 ) -> tuple[dict, list, dict]:
     offices = []
     with open(csv_path, encoding="utf-8", errors="replace") as f:
@@ -618,6 +642,25 @@ def build_places(
             o["lat"], o["lng"], o["approximate"] = round(at[0], 6), round(at[1], 6), True
             moved += 1
     print(f"outlets moved to the post office of their own area and PIN code: {moved}")
+
+    # Outlets with different PIN codes at one exact spot are copies of one branch's coordinates (Dombivli and
+    # Bhiwandi workshops at a Thane spot). One whose PIN code two or more post offices place elsewhere in its own
+    # town moves there, marked approximate.
+    spots = defaultdict(list)
+    for o in outlets:
+        spots[(round(o["lat"], 4), round(o["lng"], 4))].append(o)
+    shared = 0
+    for group in spots.values():
+        if len({o["pincode"] for o in group}) < 2:
+            continue
+        for o in group:
+            at, town = pin_point.get(o["pincode"]), towns.get((o["city"], o["state"]))
+            if not at or not town or o.get("approximate") or km((o["lat"], o["lng"]), at) <= 5 or km(at, town) > 25:
+                continue
+            if len([x for x in by_pin[o["pincode"]] if x["p"] and km(x["p"], at) <= 5]) >= 2:
+                o["lat"], o["lng"], o["approximate"] = round(at[0], 6), round(at[1], 6), True
+                shared += 1
+    print(f"outlets sharing another PIN code's spot moved to their own: {shared}")
 
     # Maruti's own coordinates for outlets are more precise than the directory's; trust them where they disagree.
     outlet_pts = defaultdict(list)
@@ -793,8 +836,12 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
     # The locator lists a few outlets twice under different codes; keep one of each.
     kept: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for o in rows:
-        twins = kept[(o["name"], o["type"])]
-        if not any(km((o["lat"], o["lng"]), (t["lat"], t["lng"])) < 0.3 for t in twins):
+        twins = kept[(o["name"].lower(), o["type"])]
+        if not any(
+            km((o["lat"], o["lng"]), (t["lat"], t["lng"])) < 0.3
+            or (t["pincode"] == o["pincode"] and t["name"] != o["name"])
+            for t in twins
+        ):
             twins.append(o)
     rows = [o for group in kept.values() for o in group]
 
@@ -896,6 +943,59 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
         f"outlets placed at their PIN code: {placed}; at the middle of their town: {guessed}; "
         f"filed under the nearest town: {renamed}"
     )
+    # A dealer's branches of one kind within 50 m of each other but named after different areas are copies of one
+    # branch's coordinates (a Mahim showroom at the Thane showroom's spot). One whose area the post offices and
+    # GeoNames both place 10 to 40 km away, and that its address names, moves there; one whose area is otherwise
+    # far off is marked approximate. Roads and towns of their own say too little about the spot to count.
+    cells = defaultdict(list)
+    for o in rows:
+        cells[(int(o["lat"] * 1000), int(o["lng"] * 1000))].append(o)
+    town_names = {k[0].lower() for k in centre}
+    copies = []
+    for o in rows:
+        cx, cy = int(o["lat"] * 1000), int(o["lng"] * 1000)
+        if any(
+            t is not o
+            and t["type"] == o["type"]
+            and t["name"].split(",")[0] == o["name"].split(",")[0]
+            and t["area"] != o["area"]
+            and km((t["lat"], t["lng"]), (o["lat"], o["lng"])) < 0.05
+            for dx in (-1, 0, 1)
+            for dy in (-1, 0, 1)
+            for t in cells.get((cx + dx, cy + dy), [])
+        ):
+            copies.append(o)
+    named = defaultdict(list)
+    if geonames and geonames.exists():
+        with gzip.open(geonames, "rt", encoding="utf-8") as f:
+            for line in f:
+                _id, name, ascii_name, lat, lng, *_ = line.rstrip("\n").split("\t")
+                named[re.sub(r"[^a-z]", "", (ascii_name or name).lower())].append((float(lat), float(lng)))
+    road = re.compile(r"(?i)\b(?:road|rd|marg|highway|bypass|nh|sh)\b")
+    respotted = flagged = 0
+    for o in copies:
+        key, here = re.sub(r"[^a-z]", "", o["area"].lower()), (o["lat"], o["lng"])
+        pts = [q for st, q in offices.get(key, []) if st == o["state"]]
+        if o.get("approximate") or road.search(o["area"]) or not pts or any(km(g, here) <= 10 for g in named[key]):
+            continue
+        q = min(pts, key=lambda q: km(q, here))
+        town = o["area"].lower() in town_names
+        if km(q, here) <= (25 if town else 10):
+            continue
+        if (
+            not town
+            and km(q, here) <= 40
+            and key in re.sub(r"[^a-z]", "", o["address"].lower())
+            and any(km(g, q) <= 3 for g in named[key])
+        ):
+            o["lat"], o["lng"] = round(q[0], 6), round(q[1], 6)
+            respotted += 1
+            o["approximate"] = True
+        else:
+            # Left for the PIN code checks to place; approximate if they can't.
+            o["_copy"] = True
+            flagged += 1
+    print(f"branches at a sister branch's spot: {respotted} moved to their own area, {flagged} misplaced")
     rows.sort(key=lambda o: (o["state"], o["city"], o["type"], o["channel"], o["name"]))
 
     cities: dict[tuple[str, str], dict] = {
@@ -922,7 +1022,7 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
     states = sorted({c["state"] for c in city_list})
 
     busy = [(c["lat"], c["lng"]) for c in city_list if c["showrooms"] >= 5]
-    pins, localities, districts = build_places(pincode_csv, rows, geonames, busy)
+    pins, localities, districts = build_places(pincode_csv, rows, geonames, busy, {**centres(rows), **towns})
     spaced = spaced_city_names(city_list, localities)
     for c in city_list:
         c["name"] = spaced.get((c["name"], c["state"]), c["name"])
@@ -937,6 +1037,8 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
     aliases.update({old.lower(): new for old, new in respelled.items()})
     print(f"city names spaced out: {len(spaced)}")
     for o in rows:
+        if o.pop("_copy", False) and not o.get("approximate"):
+            o["approximate"] = True
         del o["_areas"], o["_town_in_address"]
     names = Counter((o["name"], o["type"]) for o in rows)
     for o in rows:

@@ -180,6 +180,11 @@ class SupportDesk:
             if nexa and nexa[0][1] <= 25:
                 return nexa
             return kb.nearest_outlets(place, "workshop")
+        if channel is None:
+            # Nexa Service workshops take only Nexa cars; with the model unknown, general workshops come first.
+            near = kb.nearest_outlets(place, "workshop", None, 8)
+            general = [x for x in near if x[0]["channel"] != "Nexa"]
+            return (general[:3] or near[:3]) if general and general[0][1] <= near[0][1] + 5 else near[:3]
         return kb.nearest_outlets(place, "workshop", channel)
 
     @staticmethod
@@ -210,9 +215,9 @@ class SupportDesk:
                     else ""
                 )
                 return (
-                    f"{lead}{place.city} has {in_city} {label}s{split} and the caller's area isn't known yet, so give "
-                    "no distances. Ask the caller's area or PIN code to find the closest, unless one of these suits "
-                    "them."
+                    f"{lead}{place.city} has {in_city} {label}s{split} and the caller's area isn't known yet, so call "
+                    "none of these closest and give no distances. Ask the caller's area or PIN code to find the "
+                    "closest; name at most two of these only if the caller wants names now."
                 )
             if len(picks) == 1 or in_city == 1:
                 return f"{lead}{first['name']} is the only {label} in {place.city}. Use it; don't ask the caller to choose."
@@ -251,11 +256,11 @@ class SupportDesk:
             cities = kb.top_cities(found.state)
             return {
                 "region": found.state,
-                "cities": cities,
+                "cities": cities[:3],
                 "hours": kb.outlet_hours(outlet_type),
                 "outlets": [],
                 "suggestion": f"{found.state} has {label}s in many places. Ask which city or area the caller is in, "
-                f"naming a few of these: {', '.join(cities[:4])}.",
+                f"naming two or three of these: {', '.join(cities[:3])}.",
             }
         if found.place is None:
             raise ValidationError(
@@ -299,12 +304,14 @@ class SupportDesk:
         if outlet_type == "showroom" and purpose == "test_drive":
             result["home_test_drive"] = "Available from every showroom: the car comes to the customer's home or office."
         result["suggestion"] = self._outlet_suggestion(picks, place, found.unplaced, label, in_city)
+        result["suggestion"] += " Give hours or phone numbers only if asked."
         if found.also and (other := self._pick(found.also, outlet_type, channel)):
             o, d = other[0]
             result["also_near"] = {"searched_near": found.also.name, "outlets": [entry(o, d, False)]}
             result["suggestion"] = (
                 f"The caller named two places. Offer one {label} in each, {picks[0][0]['name']} for "
-                f"{place.name} and {o['name']} for {found.also.name}, and ask which suits them."
+                f"{place.name} and {o['name']} for {found.also.name}, and ask which suits them. Give hours or phone "
+                "numbers only if asked."
             )
         return result
 
