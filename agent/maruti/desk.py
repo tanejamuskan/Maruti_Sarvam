@@ -675,8 +675,8 @@ class SupportDesk:
             )
         else:
             result["message"] = (
-                "Give only the first step that fits what the caller described, then ask a yes or no question about "
-                "whether it helped."
+                "Give only the first step that fits what the caller described (as written, if they haven't said "
+                "enough to choose), then ask a yes or no question about whether it helped."
             )
             if g["severity"] == "high":
                 result["message"] += f" In the same reply, offer to book a {g['recommended_service'].lower()}."
