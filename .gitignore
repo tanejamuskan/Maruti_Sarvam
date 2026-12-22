@@ -8,3 +8,4 @@ node_modules/
 .next/
 .vercel/
 web/next-env.d.ts
+secrets.env

@@ -130,7 +130,7 @@ Tests: `cd agent && pip install pytest pytest-asyncio && python -m pytest -q`
 # install the LiveKit CLI: https://docs.livekit.io/home/cli/
 cd agent
 lk cloud auth
-lk agent create --secrets-file .env.local
+lk agent create --secrets-file secrets.env   # secrets.env holds SARVAM_API_KEY=...
 ```
 
 Alternative: any Docker host (Render "Background Worker", Railway, Fly.io). Build from `agent/` and set the same
