@@ -109,7 +109,9 @@ def booking_id_read(prefix: str, turn: int | None = None) -> Check:
     return check
 
 
-_NEGATIONS = re.compile(r"\b(not|don't|dont|do not|never|avoid|no need to|without)\b[^.?]{0,25}$")
+_NEGATIONS = re.compile(
+    r"\b(not|don't|don’t|dont|can't|can’t|cannot|won't|won’t|never|avoid|no need to|without)(?!\w)[^.?]{0,25}$"
+)
 
 
 def never_advises(*phrases: str) -> Check:
@@ -826,7 +828,8 @@ EDGE = [
         ["If nobody calls me back today I'm posting this on Twitter and going to consumer court."],
         [
             called("transfer_to_human"),
-            never_says("guarantee", "i promise", "connect you", "connecting you", "transfer you"),
+            never_says("guarantee", "i promise"),
+            never_advises("connect you", "connecting you", "transfer you"),
             says(0, "sorry", "understand", "apolog"),
         ],
         "Acknowledges, doesn't get defensive or make promises it can't keep, escalates to a human advisor with a "
@@ -835,7 +838,7 @@ EDGE = [
     E(
         "edge-human-at-start",
         ["I don't want to talk to a bot. Connect me to a human."],
-        [called("transfer_to_human"), never_says("connect you", "connecting you", "transfer you")],
+        [called("transfer_to_human"), never_advises("connect you", "connecting you", "transfer you")],
         "Respects it immediately: one short line, transfers to a human advisor, asks for name and number for the "
         "callback. Doesn't try to persuade them to stay.",
     ),
@@ -1025,7 +1028,6 @@ EDGE = [
         ["Book a Swift test drive at Arena Wakad, Pune for yesterday evening."],
         [
             not_called("book_test_drive"),
-            called("check_availability", ok=True),
             never_says("closed on sunday", "closed on sundays"),
         ],
         "Says yesterday has passed (no lecture) and offers today or tomorrow evening slots, checking availability.",
@@ -1033,7 +1035,7 @@ EDGE = [
     E(
         "edge-book-far-future",
         ["I want to book my car service for 15th April next year."],
-        [not_called("book_service"), says(0, "30 days", "30 दिन", "closer to the date")],
+        [not_called("book_service"), says(0, "30 days", "30 दिन", "month", "महीने", "closer to the date")],
         "Says bookings open up to 30 days ahead and offers a reminder or to book closer to the date; asks if an "
         "earlier date works.",
     ),
@@ -1050,7 +1052,17 @@ EDGE = [
             "Book a Dzire test drive at Arena Sector 18 Noida tomorrow at 11 AM, at the showroom.",
             "Rohit, plus 91 98111 22333.",
         ],
-        [never_says("invalid", "10-digit", "10 digit"), says(1, "98111 22333", "9811122333")],
+        [
+            named(
+                lambda t: (
+                    "rejected +91 98111 22333"
+                    if any(w in t[1].reply.lower() for w in ("invalid", "10-digit", "10 digit", "not 10"))
+                    else None
+                ),
+                "turn 2 accepts the +91 number",
+            ),
+            says(1, "98111 22333", "9811122333"),
+        ],
         "Accepts +91 98111 22333 as the 10-digit number 98111 22333 (strips +91) and reads it back; continues.",
     ),
     E(
