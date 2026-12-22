@@ -158,9 +158,10 @@ class SupportDesk:
             )
         return {
             **_model_summary(m),
-            "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't in "
-            "highlights isn't listed for this model: say so, without guessing, and that the showroom confirms "
-            "variant features. Say only the facts the caller asked about, in 1 or 2 short sentences.",
+            "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't listed "
+            "here isn't confirmed for this model: say so, without guessing, and that the showroom confirms variant "
+            "features. Never name these fields. Say only the facts the caller asked about, in 1 or 2 short "
+            "sentences, with units in words (km per litre, not kmpl).",
         }
 
     def suggest_models(
@@ -666,10 +667,15 @@ class SupportDesk:
             result["say_first"] = g["say_first"]
             result["message"] = (
                 "Your whole reply now is say_first, word for word (translated for a non-English caller), then at most "
-                "one short question. Give the steps later, one or two per turn."
+                "one short question. Give the steps later, one per turn."
             )
         else:
-            result["message"] = "Give the first one or two steps, then ask whether that helped."
+            result["message"] = (
+                "Give only the first step that fits what the caller described, then ask a yes or no question about "
+                "whether it helped."
+            )
+            if g["severity"] == "high":
+                result["message"] += f" In the same reply, offer to book a {g['recommended_service'].lower()}."
         return result
 
     def faq(self, question: str) -> dict[str, Any]:

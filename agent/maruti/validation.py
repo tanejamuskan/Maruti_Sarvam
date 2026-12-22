@@ -103,7 +103,8 @@ def normalize_phone(raw: str) -> str:
             break
     if not re.fullmatch(r"[6-9]\d{9}", digits):
         raise ValidationError(
-            "That doesn't look like a valid 10-digit Indian mobile number. Please ask the customer to repeat it digit by digit."
+            "That isn't a 10-digit Indian mobile number. Thank the caller by name, without repeating what they "
+            "said, and ask for their 10-digit mobile number once more."
         )
     return digits
 

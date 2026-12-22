@@ -376,6 +376,15 @@ def test_booking_accepts_spoken_slot_and_reports_spoken_time(desk):
     assert b.slot == normalize_slot(slot)
     public = b.to_public()
     assert public["time"] == slot and public["day"].endswith(date.fromisoformat(d).strftime("%B"))
+    assert public["booking_id_spoken"] == " ".join(b.booking_id.replace("-", ""))
+    assert public["booking_id_spoken"].startswith("T D ")
+
+
+def test_troubleshooting_goes_one_step_at_a_time_and_offers_a_repair_when_severe(desk):
+    knock = desk.troubleshoot("the engine is knocking")
+    assert knock["guide_id"] == "engine-knocking" and "only the first step" in knock["message"]
+    assert "offer to book a running repair" in knock["message"]
+    assert "offer to book" not in desk.troubleshoot("AC not cooling")["message"]
 
 
 def test_outlet_suggestions(desk):
