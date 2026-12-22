@@ -104,9 +104,9 @@ web/                      Next.js 15 web app (deploys to Vercel)
 ## Outlet data
 
 `agent/maruti/data/dealers.json` holds every outlet listed by Maruti Suzuki's own dealer locator on
-22 December 2026: 3,859 showrooms (3,150 Arena, 709 Nexa) and 4,378 workshops (3,803 Arena, 575 Nexa Service) in
+22 December 2026: 3,859 showrooms (3,150 Arena, 709 Nexa) and 4,372 workshops (3,797 Arena, 575 Nexa Service) in
 2,914 cities and towns, with addresses, phone numbers, coordinates and showroom hours. Spare-parts shops,
-accessory counters and True Value (pre-owned) outlets, which the locator also lists, are left out.
+accessory counters, warehouses and True Value (pre-owned) outlets, which the locator also lists, are left out.
 
 - `scripts/fetch_dealers.py` and `scripts/fetch_workshops.py` call the two public endpoints behind
   marutisuzuki.com's and nexaexperience.com's dealer locator (`dealer-only-cities` and `nearest-dealers`, with

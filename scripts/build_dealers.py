@@ -240,17 +240,22 @@ def area_from_location(loc: str | None) -> str:
     return smart_title(s.strip(" -,."))
 
 
-def area_from_address(r: dict, city: str) -> str:
-    """The last address line that names a place rather than a plot, road number or the city itself."""
-    for k in ("addr3", "addr2"):
+def address_places(r: dict, city: str, lines: tuple[str, ...] = ("addr3", "addr2", "addr1")) -> list[str]:
+    """Address parts that name a place rather than a plot, road number or the city itself, last line first."""
+    places = []
+    for k in lines:
         line = (r.get(k) or "").strip(" ,.")
         for part in reversed([p.strip() for p in line.split(",") if p.strip()]):
             if re.search(r"\d", part) or part.upper() in (city.upper(), "INDIA") or len(part) < 4:
                 continue
             if re.search(r"(?i)\b(dist|district|tal|taluka|tehsil|po|ps|state|pradesh)\b", part):
                 continue
-            return smart_title(part)
-    return ""
+            places.append(smart_title(part))
+    return places
+
+
+def area_from_address(r: dict, city: str) -> str:
+    return next(iter(address_places(r, city, ("addr3", "addr2"))), "")
 
 
 def spoken_hour(hhmm: str) -> str | None:
@@ -319,8 +324,9 @@ def median_point(points: list[tuple[float, float]]) -> tuple[float, float]:
     return (round(statistics.median(p[0] for p in points), 5), round(statistics.median(p[1] for p in points), 5))
 
 
-# Location codes of spare-parts shops, accessory counters and warehouses, which the locator lists among workshops.
-NOT_A_WORKSHOP = re.compile(r"-\s*(?:SPR|SPARES?|ACC|WH|WARE ?HOUSE)\b")
+# Location codes of spare-parts shops, accessory counters, warehouses and pre-delivery yards, which the locator
+# lists among workshops.
+NOT_A_WORKSHOP = re.compile(r"-\s*(?:SPR|SPARES?|ACC(?:ESSORIES)?|A?WH|WARE ?HOUSE|STORES?|PDI)\b")
 
 
 def outlet(r: dict, kind: str) -> dict | None:
@@ -333,12 +339,12 @@ def outlet(r: dict, kind: str) -> dict | None:
     city = city_name(r.get("cityDesc") or "")
     pin = re.sub(r"\D", "", str(r.get("pin") or (r.get("altDealerAddress") or {}).get("pinCode") or ""))[:6]
     dealer = dealer_name(r)
-    area = (
-        area_from_location(area_from_outlet_name(r.get("hyperLocalOutletName")))
-        or area_from_location(r.get("location"))
-        or area_from_address(r, city)
-        or city
-    )
+    areas = [
+        area_from_location(area_from_outlet_name(r.get("hyperLocalOutletName"))),
+        area_from_location(r.get("location")),
+        *address_places(r, city),
+    ]
+    area = next((a for a in areas[:2] if a), "") or area_from_address(r, city) or city
     if kind == "showroom":
         name = f"{channel} {dealer}, {area}"
     else:
@@ -358,7 +364,39 @@ def outlet(r: dict, kind: str) -> dict | None:
         "hours": hours(r),
         "lat": p[0],
         "lng": p[1],
+        "_areas": [a for a in dict.fromkeys(areas) if a and a != area],
     }
+
+
+def place_key(name: str) -> str:
+    return re.sub(r"[^a-z]", "", name.lower())
+
+
+def fix_areas(outlets: list[dict], reference: dict[str, list[tuple[float, float, str]]]) -> int:
+    """The locator's outlet names sometimes carry another branch's area (a Frazer Town workshop named JP Nagar).
+    When post offices or GeoNames put the named area far from the outlet but an area from its own address or
+    location code is right there, name the outlet after that one instead."""
+
+    def distance(o: dict, area: str) -> float | None:
+        pts = [(a, b) for a, b, st in reference.get(place_key(area), []) if st == o["state"]]
+        return min((km((o["lat"], o["lng"]), q) for q in pts), default=None)
+
+    generic = re.compile(r"(?i)^(?:industrial (?:estate|area)|main road|bye? ?pass(?: road)?|(?:national )?highway)$")
+    fixed = 0
+    for o in outlets:
+        d = distance(o, o["area"])
+        if d is None or d <= 8:
+            continue
+        for other in o["_areas"]:
+            if generic.match(other):
+                continue
+            near = distance(o, other)
+            if near is not None and near <= 3 and o["name"].endswith(o["area"]):
+                o["name"] = o["name"][: -len(o["area"])] + other
+                o["area"] = other
+                fixed += 1
+                break
+    return fixed
 
 
 def office_name(raw: str) -> str:
@@ -527,6 +565,12 @@ def build_places(
             continue
         seen[key].append(p)
         localities.append([o["name"], round(p[0], 4), round(p[1], 4), o["pin"], o["district"], o["state"]])
+    geo_rows = list(geonames_places(geonames, pins, busy_cities)) if geonames and geonames.exists() else []
+    reference = defaultdict(list)
+    for name, lat, lng, _pin, _district, state in localities + geo_rows:
+        reference[place_key(name)].append((lat, lng, state))
+    print(f"outlets renamed after the area at their own address: {fix_areas(outlets, reference)}")
+
     # Neighbourhoods callers name are often not post-office names (Baner, Madhapur); outlet names and addresses
     # supply many of them, placed at the median of the outlets that mention them.
     mentions = defaultdict(list)
@@ -562,9 +606,9 @@ def build_places(
         localities.append([name, round(p[0], 4), round(p[1], 4), pin, city, state])
         added += 1
     print(f"localities from outlet names and addresses: {added}")
-    if geonames and geonames.exists():
+    if geo_rows:
         added = 0
-        for row in geonames_places(geonames, pins, busy_cities):
+        for row in geo_rows:
             p = (row[1], row[2])
             if any(km(p, q) < 3 for q in seen[row[0].lower()]):
                 continue
@@ -607,19 +651,6 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
             twins.append(o)
     rows = [o for group in kept.values() for o in group]
     rows.sort(key=lambda o: (o["state"], o["city"], o["type"], o["channel"], o["name"]))
-    names = Counter((o["name"], o["type"]) for o in rows)
-    for o in rows:
-        if names[(o["name"], o["type"])] > 1:
-            streets = [
-                p.strip()
-                for p in o["address"].split(",")
-                if p.strip()
-                and not re.search(r"\d", p)
-                and 2 <= len(p.split()) <= 4
-                and p.strip().lower() not in (o["area"].lower(), o["city"].lower())
-            ]
-            o["name"] = f"{o['name']}, {streets[0]}" if streets else f"{o['name']} ({o['pincode']})"
-
     cities: dict[tuple[str, str], dict] = {}
     for c in master:
         name, state = city_name(c.get("cityDesc") or ""), state_name(c.get("stateDesc") or "")
@@ -648,6 +679,20 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
 
     busy = [(c["lat"], c["lng"]) for c in city_list if c["showrooms"] >= 5]
     pins, localities, districts = build_places(pincode_csv, rows, geonames, busy)
+    for o in rows:
+        del o["_areas"]
+    names = Counter((o["name"], o["type"]) for o in rows)
+    for o in rows:
+        if names[(o["name"], o["type"])] > 1:
+            streets = [
+                p.strip()
+                for p in o["address"].split(",")
+                if p.strip()
+                and not re.search(r"\d", p)
+                and 2 <= len(p.split()) <= 4
+                and p.strip().lower() not in (o["area"].lower(), o["city"].lower())
+            ]
+            o["name"] = f"{o['name']}, {streets[0]}" if streets else f"{o['name']} ({o['pincode']})"
 
     counts = Counter((o["type"], o["channel"]) for o in rows)
     dealers = {

@@ -34,7 +34,7 @@ Example lines are in English for readability. Riya replies in whatever language 
 
 ## Taking the location (shared by every flow)
 
-Riya knows every showroom and workshop on Maruti Suzuki's dealer locator (3,859 showrooms and 4,378 workshops),
+Riya knows every showroom and workshop on Maruti Suzuki's dealer locator (3,859 showrooms and 4,372 workshops),
 so every place in India gets an answer: the nearest outlets, nearest first, with the distance.
 
 1. Ask: "Which city or area are you in?"

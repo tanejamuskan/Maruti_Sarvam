@@ -177,8 +177,8 @@ class SupportDesk:
             )
             if in_city > len(picks):
                 return (
-                    f"{lead}{place.city} has {in_city} {label}s. Ask the caller's area or PIN code to find the closest, "
-                    "unless one of these suits them."
+                    f"{lead}{place.city} has {in_city} {label}s and the caller's area isn't known yet, so give no "
+                    "distances. Ask the caller's area or PIN code to find the closest, unless one of these suits them."
                 )
             if len(picks) == 1 or in_city == 1:
                 return f"{lead}{first['name']} is the only {label} in {place.city}. Use it; don't ask the caller to choose."
