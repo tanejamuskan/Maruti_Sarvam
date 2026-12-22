@@ -159,16 +159,18 @@ class MarutiAssistant(Agent):
         model_name: str | None = None,
         near: str | None = None,
     ) -> str:
-        """Find Maruti Suzuki showrooms or service workshops, with addresses and opening hours, plus a suggestion
-        for the next step. Returns an error for places this line does not cover yet.
+        """Find the Maruti Suzuki showrooms or service workshops nearest the caller, anywhere in India, with
+        address, phone, distance and opening hours, plus a suggestion for the next step.
 
         Args:
-            location: City, state, region or 6-digit PIN code in English, e.g. "Pune", "Maharashtra", "411045".
+            location: City, state, area or 6-digit PIN code in English, e.g. "Pune", "Maharashtra",
+                "Koramangala, Bengaluru", "411045".
             purpose: "buy" for a caller who wants showroom details to buy or visit, "test_drive" to book a test drive,
                 "service" for workshops.
-            model_name: The model, so only showrooms that sell it are returned; or "Arena" or "Nexa".
-            near: The caller's area, locality or PIN code inside the city, e.g. "Andheri", "411045". Omit it when
-                they gave only the city.
+            model_name: The model, so only showrooms that sell it (and, for service, the right workshops) are
+                returned; or "Arena" or "Nexa".
+            near: The caller's area, landmark or PIN code inside the city, e.g. "Andheri", "Phoenix Mall",
+                "411045". Omit it when they gave only the city.
         """
         result = await self._call(self.desk.outlets, location, purpose, model_name, near)
         await publish_ui_event({"type": "outlets", "data": {**result, "purpose": purpose}})
@@ -189,7 +191,7 @@ class MarutiAssistant(Agent):
         drives it returns both showroom_slots (at the showroom) and home_slots (the car comes to the customer).
 
         Args:
-            outlet_id: Outlet ID returned by find_outlets, e.g. "DEL-N1".
+            outlet_id: Outlet ID returned by find_outlets, e.g. "S-19NJ-19-000A".
             purpose: "test_drive" or "service".
             date: Date as YYYY-MM-DD, from the calendar in your instructions. Leave empty when the caller wants the
                 earliest slot or has no date in mind; the tool then returns the 2 earliest days with free slots.
@@ -364,7 +366,7 @@ class MarutiAssistant(Agent):
         Args:
             name: Customer's name.
             phone: Customer's 10-digit mobile number.
-            location: City, state or region in English.
+            location: City, area or PIN code in English.
             model_name: Model they are interested in, if any.
             preferred_time: When they want the call, e.g. "tomorrow evening".
             outlet_id: Showroom ID from find_outlets, if the customer chose one.

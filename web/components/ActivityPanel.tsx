@@ -182,19 +182,28 @@ function OutletsCard({ o }: { o: OutletList }) {
     <Card
       icon={<PinIcon className="h-4 w-4" />}
       eyebrow={OUTLET_TITLES[o.purpose]}
-      aside={<span className="text-xs text-slate-500">{o.region ?? o.cities.join(", ")}</span>}
+      aside={
+        <span className="text-xs text-slate-500">
+          {o.searched_near ? `Near ${o.searched_near}` : (o.region ?? o.cities.join(", "))}
+        </span>
+      }
     >
+      {o.outlets.length === 0 && <p className="text-sm text-slate-600">{o.cities.join(", ")}</p>}
       <ul className="divide-y divide-slate-100">
         {o.outlets.map((x) => (
           <li key={x.outlet_id} className="py-2.5 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="text-sm font-semibold text-slate-900">{x.name}</span>
-              {x.sells && (
-                <span className="rounded bg-navy-50 px-1.5 py-0.5 text-[11px] font-medium text-navy-700">{x.sells}</span>
+              {(x.sells ?? x.services) && (
+                <span className="rounded bg-navy-50 px-1.5 py-0.5 text-[11px] font-medium text-navy-700">
+                  {x.sells ?? x.services}
+                </span>
               )}
             </div>
             <div className="mt-0.5 text-sm text-slate-600">{x.address}</div>
-            <div className="mt-1 text-xs">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+              {x.distance_km !== undefined && <span>{x.distance_km} km away</span>}
+              {x.phone && <span>{x.phone}</span>}
               <ExternalLink href={directions(x.name, x.address)}>Get directions</ExternalLink>
             </div>
           </li>

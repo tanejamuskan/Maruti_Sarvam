@@ -12,7 +12,7 @@ export const PREVIEW_TRANSCRIPT: TranscriptLine[] = [
   {
     id: "t3",
     speaker: "agent",
-    text: "Of course. I've booked a home test drive of the Fronx for Saturday, 26 December at 11 AM with Nexa Whitefield. Your booking ID is TD-7F3A21.",
+    text: "Of course. I've booked a home test drive of the Fronx for Saturday, 26 December at 11 AM with Nexa Varun Motors on White Field Road. Your booking ID is TD-7F3A21.",
   },
   { id: "t4", speaker: "user", text: "Thank you. Aur meri purani car ka AC theek se cool nahi kar raha, kya karun?" },
   {
@@ -28,43 +28,39 @@ export const PREVIEW_ITEMS: ActivityItem[] = [
     at: -1,
     type: "outlets",
     data: {
-      "cities": [
-        "Mumbai",
-        "Pune"
+      searched_near: "Whitefield, Bengaluru",
+      cities: ["Bengaluru"],
+      hours: "10 AM to 9 PM, all 7 days",
+      outlets: [
+        {
+          outlet_id: "S-02NO-02-000A",
+          name: "Nexa Varun Motors, White Field Road",
+          city: "Bengaluru",
+          address: "Plot No.2Ca Of Survey No.26, Doddanakkundi Industrial Area, Phase-2, White Field Road, Bangalore, Karnataka 560037",
+          distance_km: 5.4,
+          phone: "73378 34564",
+          sells: "Nexa models",
+        },
+        {
+          outlet_id: "S-02NC-02-000A",
+          name: "Nexa Bimal Auto Agency, Doddanekkundi",
+          city: "Bengaluru",
+          address: "2, Mahadevpura, Outer Ring Road, Marathalli, Bangalore, Karnataka 560048",
+          distance_km: 6.3,
+          phone: "97422 69135",
+          sells: "Nexa models",
+        },
+        {
+          outlet_id: "S-02NK-02-000A",
+          name: "Nexa Pratham Motors, Sarjapur Road",
+          city: "Bengaluru",
+          address: "119-120, Beside Indian Oil Petrol Bunk, Sarjapur Main Road, Carmelram, Bangalore, Karnataka 560035",
+          distance_km: 9,
+          phone: "90084 55550",
+          sells: "Nexa models",
+        },
       ],
-      "hours": "10 AM to 8 PM, all 7 days",
-      "outlets": [
-        {
-          "outlet_id": "MUM-A1",
-          "name": "Maruti Suzuki Arena Sai Service, Andheri East",
-          "city": "Mumbai",
-          "address": "Arvind Chambers, Western Express Highway, Opposite Bisleri Factory, Andheri East, Mumbai",
-          "sells": "Arena models"
-        },
-        {
-          "outlet_id": "MUM-N1",
-          "name": "Nexa Sai Service, Lower Parel",
-          "city": "Mumbai",
-          "address": "Phoenix Mill Compound, Next To Big Bazar, 462, Senapati Bapat Marg, Lower Parel, Mumbai",
-          "sells": "Nexa models"
-        },
-        {
-          "outlet_id": "PUN-A1",
-          "name": "Maruti Suzuki Arena My Car, Wakad",
-          "city": "Pune",
-          "address": "Sr No. 131, Mbi - Blr Highway, Near Wakad Police Station, Pune",
-          "sells": "Arena models"
-        },
-        {
-          "outlet_id": "PUN-N1",
-          "name": "Nexa Excell Autovista, Baner",
-          "city": "Pune",
-          "address": "Survey No.98/2/A, Mauje Baner, Taluka Haveli, Pune",
-          "sells": "Nexa models"
-        }
-      ],
-      "region": "Maharashtra",
-      "purpose": "buy"
+      purpose: "test_drive",
     },
   },
   {
@@ -112,8 +108,8 @@ export const PREVIEW_ITEMS: ActivityItem[] = [
       phone: "98XXXXXX10",
       model: "Fronx",
       city: "Bengaluru",
-      outlet_name: "Nexa, Whitefield",
-      outlet_address: "ITPL Main Road, Whitefield, Bengaluru",
+      outlet_name: "Nexa Varun Motors, White Field Road",
+      outlet_address: "Plot No.2Ca Of Survey No.26, Doddanakkundi Industrial Area, Phase-2, White Field Road, Bangalore, Karnataka 560037",
       date: "2026-12-26",
       slot: "11:00",
       status: "confirmed",

@@ -26,9 +26,19 @@ export type TroubleshootingGuide = {
 export type OutletList = {
   purpose: "buy" | "test_drive" | "service";
   region?: string;
+  searched_near?: string;
   cities: string[];
   hours: string;
-  outlets: { outlet_id: string; name: string; city: string; address: string; sells?: string }[];
+  outlets: {
+    outlet_id: string;
+    name: string;
+    city: string;
+    address: string;
+    distance_km?: number;
+    phone?: string;
+    sells?: string;
+    services?: string;
+  }[];
 };
 
 export type FaqAnswer = { id: string; question: string; answer: string };

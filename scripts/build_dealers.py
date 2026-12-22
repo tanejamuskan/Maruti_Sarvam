@@ -1,0 +1,685 @@
+"""Build the outlet and place files that Riya searches.
+
+    python scripts/build_dealers.py RAW_DIR PINCODE_CSV [GEONAMES_PLACES]
+
+RAW_DIR holds the snapshots from scripts/fetch_dealers.py (maruti_dealers_raw.json.gz, maruti_cities.json.gz)
+and scripts/fetch_workshops.py (maruti_workshops_raw.json.gz, maruti_sales_grid_check.json.gz). Sales outlets
+(dealer type S) become showrooms, workshops (2S) become workshops, and outlets with both (3S) become one of each. PINCODE_CSV is India Post's All India Pincode
+Directory with coordinates, from data.gov.in (Government Open Data License - India). GEONAMES_PLACES is the
+populated places, roads and landmarks from GeoNames' India dump (CC BY 4.0), as fetched by
+.github/workflows/fetch-geo.yml; it adds city neighbourhoods that are not post-office names (Powai, Kharadi).
+
+Writes agent/maruti/data/dealers.json (every showroom and workshop, the locator's cities, state names) and
+agent/maruti/data/places.json.gz (where each PIN code and post-office locality is, to place a caller).
+"""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import json
+import math
+import re
+import statistics
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "agent" / "maruti" / "data"
+FETCHED = "22 December 2026"
+
+# Old names still used in the locator's city list, and the name each city goes by now.
+RENAMED = {
+    "NAVIMUMBAI": "Navi Mumbai",
+    "NORTHLAKHIMPUR": "North Lakhimpur",
+    "BANGALORE": "Bengaluru",
+    "BELGAUM": "Belagavi",
+    "MYSORE": "Mysuru",
+    "TRIVANDRUM": "Thiruvananthapuram",
+    "PONDICHERRY": "Puducherry",
+    "GURGAON": "Gurugram",
+    "CUDDAPAH": "Kadapa",
+    "GULBARGA": "Kalaburagi",
+    "SHIMOGA": "Shivamogga",
+    "TUMKUR": "Tumakuru",
+    "HUBLI": "Hubballi",
+    "MANGALORE": "Mangaluru",
+    "BELLARY": "Ballari",
+    "BIJAPUR": "Vijayapura",
+    "CALICUT": "Kozhikode",
+    "COCHIN": "Kochi",
+    "BARODA": "Vadodara",
+    "ALLAHABAD": "Prayagraj",
+}
+
+# Names callers use for a city that are not its current name.
+SPOKEN_ALIASES = {
+    "bangalore": "Bengaluru",
+    "bengalooru": "Bengaluru",
+    "bombay": "Mumbai",
+    "madras": "Chennai",
+    "calcutta": "Kolkata",
+    "gurgaon": "Gurugram",
+    "poona": "Pune",
+    "baroda": "Vadodara",
+    "cochin": "Kochi",
+    "ernakulam": "Kochi",
+    "calicut": "Kozhikode",
+    "trivandrum": "Thiruvananthapuram",
+    "mysore": "Mysuru",
+    "mangalore": "Mangaluru",
+    "hubli": "Hubballi",
+    "belgaum": "Belagavi",
+    "gulbarga": "Kalaburagi",
+    "shimoga": "Shivamogga",
+    "tumkur": "Tumakuru",
+    "bellary": "Ballari",
+    "bijapur": "Vijayapura",
+    "allahabad": "Prayagraj",
+    "benares": "Varanasi",
+    "banaras": "Varanasi",
+    "vizag": "Visakhapatnam",
+    "pondicherry": "Puducherry",
+    "pondy": "Puducherry",
+    "trichy": "Tiruchirappalli",
+    "dilli": "Delhi",
+    "दिल्ली": "Delhi",
+    "नई दिल्ली": "New Delhi",
+    "गुड़गांव": "Gurugram",
+    "गुरुग्राम": "Gurugram",
+    "नोएडा": "Noida",
+    "मुंबई": "Mumbai",
+    "पुणे": "Pune",
+    "बेंगलुरु": "Bengaluru",
+    "बैंगलोर": "Bengaluru",
+    "चेन्नई": "Chennai",
+    "हैदराबाद": "Hyderabad",
+    "कोलकाता": "Kolkata",
+    "अहमदाबाद": "Ahmedabad",
+    "जयपुर": "Jaipur",
+    "लखनऊ": "Lucknow",
+    "पटना": "Patna",
+    "भोपाल": "Bhopal",
+    "इंदौर": "Indore",
+    "चंडीगढ़": "Chandigarh",
+    "गाजियाबाद": "Ghaziabad",
+    "फरीदाबाद": "Faridabad",
+    "नागपुर": "Nagpur",
+    "सूरत": "Surat",
+    "कानपुर": "Kanpur",
+    "वाराणसी": "Varanasi",
+    "आगरा": "Agra",
+}
+
+STATE_NAMES = {
+    "ODISHA": "Odisha",
+    "PONDICHERRY": "Puducherry",
+    "ANDAMAN AND NICOBAR": "Andaman and Nicobar Islands",
+    "ANDAMAN AND NICOBAR ISLANDS": "Andaman and Nicobar Islands",
+    "DADRA AND NAGAR HAVELI": "Dadra and Nagar Haveli and Daman and Diu",
+    "THE DADRA AND NAGAR HAVELI AND DAMAN AND DIU": "Dadra and Nagar Haveli and Daman and Diu",
+    "DAMAN AND DIU": "Dadra and Nagar Haveli and Daman and Diu",
+    "JAMMU AND KASHMIR": "Jammu and Kashmir",
+}
+
+STATE_ALIASES = {
+    "mh": "Maharashtra",
+    "maharastra": "Maharashtra",
+    "महाराष्ट्र": "Maharashtra",
+    "karnatak": "Karnataka",
+    "कर्नाटक": "Karnataka",
+    "tn": "Tamil Nadu",
+    "tamilnadu": "Tamil Nadu",
+    "तमिलनाडु": "Tamil Nadu",
+    "तमिल नाडु": "Tamil Nadu",
+    "तेलंगाना": "Telangana",
+    "wb": "West Bengal",
+    "bengal": "West Bengal",
+    "पश्चिम बंगाल": "West Bengal",
+    "बंगाल": "West Bengal",
+    "गुजरात": "Gujarat",
+    "राजस्थान": "Rajasthan",
+    "up": "Uttar Pradesh",
+    "uttarpradesh": "Uttar Pradesh",
+    "उत्तर प्रदेश": "Uttar Pradesh",
+    "हरियाणा": "Haryana",
+    "mp": "Madhya Pradesh",
+    "मध्य प्रदेश": "Madhya Pradesh",
+    "hp": "Himachal Pradesh",
+    "हिमाचल प्रदेश": "Himachal Pradesh",
+    "बिहार": "Bihar",
+    "पंजाब": "Punjab",
+    "केरल": "Kerala",
+    "ओडिशा": "Odisha",
+    "orissa": "Odisha",
+    "असम": "Assam",
+    "उत्तराखंड": "Uttarakhand",
+    "uttaranchal": "Uttarakhand",
+    "झारखंड": "Jharkhand",
+    "छत्तीसगढ़": "Chhattisgarh",
+    "chattisgarh": "Chhattisgarh",
+    "jammu kashmir": "Jammu and Kashmir",
+    "j&k": "Jammu and Kashmir",
+    "kashmir": "Jammu and Kashmir",
+    "andhra": "Andhra Pradesh",
+    "आंध्र प्रदेश": "Andhra Pradesh",
+    "गोवा": "Goa",
+}
+
+NCR = ["Delhi", "New Delhi", "Gurugram", "Noida", "Greater Noida", "Ghaziabad", "Faridabad"]
+REGION_ALIASES = {"ncr": "Delhi NCR", "delhi ncr": "Delhi NCR", "delhi-ncr": "Delhi NCR", "एनसीआर": "Delhi NCR"}
+
+SMALL_WORDS = {"of", "and", "the", "near", "opp", "to", "in", "at", "on", "by", "for"}
+CORPORATE = re.compile(
+    r"(?i)[\s,.&-]*\b(?:pvt|private|ltd|limited|llp|company|co|inc|corporation|corp|india|p)\b\.?[\s,.]*$"
+)
+
+
+def smart_title(s: str) -> str:
+    """Title-case text that arrives in all capitals, keeping acronyms (MG, NH, KVR) in capitals."""
+    s = re.sub(r"\s+", " ", (s or "").replace("_", " ")).strip(" ,.-")
+    if not s or not (s.isupper() or s.islower()):
+        return s
+    words = []
+    for i, w in enumerate(s.split(" ")):
+        bare = re.sub(r"[^A-Za-z]", "", w)
+        if bare and len(bare) <= 3 and not re.search(r"[AEIOUaeiou]", bare):
+            words.append(w.upper())
+        elif i and w.lower() in SMALL_WORDS:
+            words.append(w.lower())
+        else:
+            words.append("-".join(p[:1].upper() + p[1:].lower() for p in w.split("-")))
+    return " ".join(words)
+
+
+def state_name(raw: str) -> str:
+    key = re.sub(r"\s+", " ", (raw or "").strip().upper())
+    return STATE_NAMES.get(key) or smart_title(key).replace(" And ", " and ")
+
+
+def city_name(raw: str) -> str:
+    key = re.sub(r"\s+", " ", (raw or "").strip().upper())
+    return RENAMED.get(key) or smart_title(key)
+
+
+def dealer_name(r: dict) -> str:
+    raw = re.sub(r"\(.*?\)", " ", r.get("name") or r.get("dealerDisplayName") or "")
+    raw = re.sub(r"(?i)^\s*(?:m/s\.?|messrs\.?)\s*", "", raw)
+    prev = None
+    while prev != raw:
+        prev = raw
+        raw = CORPORATE.sub("", raw.strip())
+    return smart_title(raw)
+
+
+def area_from_outlet_name(h: str | None) -> str:
+    parts = re.split(r"(?i)\b(?:arena|nexa)\b", h or "")
+    if len(parts) < 2:
+        return ""
+    tail = re.sub(r"(?i)^\s*(?:\S+\s+){0,2}?outlet\b", "", parts[-1])
+    tail = re.sub(r"(?i)^\s*(?:rural|extended|studio|service)\b", "", tail)
+    tail = smart_title(re.sub(r"(?i)^\s*of\s+", "", tail).strip(" -,."))
+    return tail[:1].upper() + tail[1:]
+
+
+def area_from_location(loc: str | None) -> str:
+    s = re.sub(r"\([^)]*\)", " ", (loc or "").upper()).strip()
+    prev = None
+    while prev != s:
+        prev = s
+        s = re.sub(
+            r"[\s\-–]+(?:\d?S|SAL|SALES|T|R|RO|E|STUDIO|OUTLET|SHOWROOM|WS|W|SOW|BOW|WORKSHOP|SRV|SER|SERVICES?|AW|MW|"
+            r"MSS?SP|FWP|BODYSHOP|TEMP)$",
+            "",
+            s,
+        ).strip()
+    s = re.sub(r"\bSTUDIO\b", " ", s)
+    s = re.sub(r"^(?:ON|NEAR|OPP\.?)\s+", "", s.strip())
+    s = re.sub(r"\s*-\s*", "-", s)
+    return smart_title(s.strip(" -,."))
+
+
+def area_from_address(r: dict, city: str) -> str:
+    """The last address line that names a place rather than a plot, road number or the city itself."""
+    for k in ("addr3", "addr2"):
+        line = (r.get(k) or "").strip(" ,.")
+        for part in reversed([p.strip() for p in line.split(",") if p.strip()]):
+            if re.search(r"\d", part) or part.upper() in (city.upper(), "INDIA") or len(part) < 4:
+                continue
+            if re.search(r"(?i)\b(dist|district|tal|taluka|tehsil|po|ps|state|pradesh)\b", part):
+                continue
+            return smart_title(part)
+    return ""
+
+
+def spoken_hour(hhmm: str) -> str | None:
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2})?", (hhmm or "").strip())
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2))
+    suffix = "AM" if h < 12 else "PM"
+    h12 = h % 12 or 12
+    return f"{h12}:{mi:02d} {suffix}" if mi else f"{h12} {suffix}"
+
+
+def hours(r: dict) -> str | None:
+    a, b = spoken_hour(r.get("businessHoursFrom") or ""), spoken_hour(r.get("businessHoursTo") or "")
+    return f"{a} to {b}" if a and b else None
+
+
+def phone(r: dict) -> str | None:
+    for k in ("contactPhone", "phone", "dealerPhoneNumber2", "dealerPhoneNumber3", "altPhoneNumber"):
+        v = str(r.get(k) or "").strip()
+        if not v or v.lower() == "none":
+            continue
+        first = re.split(r"[/,;]|\bor\b", v)[0].strip()
+        digits = re.sub(r"\D", "", first)
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        if len(digits) == 11 and digits.startswith("0") and digits[1] in "6789":
+            digits = digits[1:]
+        if len(digits) == 10 and digits[0] in "6789":
+            return f"{digits[:5]} {digits[5:]}"
+        if 10 <= len(digits) <= 12 and digits.startswith("0"):
+            return first
+    return None
+
+
+def address(r: dict, city: str, pin: str, raw_city: str) -> str:
+    alt = r.get("altDealerAddress") or {}
+    lines = [alt.get(f"addressLine{i}") for i in (1, 2, 3)]
+    if not any(lines):
+        lines = [smart_title(r.get(f"addr{i}") or "") for i in (1, 2, 3)]
+    text = ", ".join(line.strip(" ,") for line in lines if line and line.strip(" ,") and line.strip() != "None")
+    text = re.sub(r"\s+", " ", re.sub(r"\s*,[\s,]*", ", ", text)).strip(" ,")
+    names = {city.lower(), raw_city.lower()} | {k for k, v in SPOKEN_ALIASES.items() if v == city}
+    if not any(n and n in text.lower() for n in names):
+        text = f"{text}, {city}" if text else city
+    if pin and pin not in text:
+        text = f"{text} {pin}"
+    return text
+
+
+def coords(r: dict) -> tuple[float, float] | None:
+    try:
+        lat, lng = float(r.get("latitude")), float(r.get("longitude"))
+    except (TypeError, ValueError):
+        return None
+    return (round(lat, 5), round(lng, 5)) if 6 < lat < 37.5 and 68 < lng < 97.6 else None
+
+
+def km(a: tuple[float, float], b: tuple[float, float]) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def median_point(points: list[tuple[float, float]]) -> tuple[float, float]:
+    return (round(statistics.median(p[0] for p in points), 5), round(statistics.median(p[1] for p in points), 5))
+
+
+# Location codes of spare-parts shops, accessory counters and warehouses, which the locator lists among workshops.
+NOT_A_WORKSHOP = re.compile(r"-\s*(?:SPR|SPARES?|ACC|WH|WARE ?HOUSE)\b")
+
+
+def outlet(r: dict, kind: str) -> dict | None:
+    if kind == "workshop" and NOT_A_WORKSHOP.search((r.get("location") or "").upper()):
+        return None
+    p = coords(r)
+    if not p or r.get("isActive") is False or str(r.get("isNonFunctional") or "").upper() in ("Y", "TRUE"):
+        return None
+    channel = "Nexa" if (r.get("channel") or r["_query"]["channel"]) == "EXC" else "Arena"
+    city = city_name(r.get("cityDesc") or "")
+    pin = re.sub(r"\D", "", str(r.get("pin") or (r.get("altDealerAddress") or {}).get("pinCode") or ""))[:6]
+    dealer = dealer_name(r)
+    area = (
+        area_from_location(area_from_outlet_name(r.get("hyperLocalOutletName")))
+        or area_from_location(r.get("location"))
+        or area_from_address(r, city)
+        or city
+    )
+    if kind == "showroom":
+        name = f"{channel} {dealer}, {area}"
+    else:
+        name = f"Nexa Service {dealer}, {area}" if channel == "Nexa" else f"{dealer} workshop, {area}"
+    ident = r.get("dealerUniqueCd") or "-".join(str(r.get(k) or "") for k in ("mapCd", "consgCd", "forCd") if r.get(k))
+    return {
+        "id": f"{'S' if kind == 'showroom' else 'W'}-{ident}".upper(),
+        "type": kind,
+        "channel": channel,
+        "name": name,
+        "area": area,
+        "address": address(r, city, pin, r.get("cityDesc") or ""),
+        "city": city,
+        "state": state_name(r.get("stateDesc") or ""),
+        "pincode": pin,
+        "phone": phone(r),
+        "hours": hours(r),
+        "lat": p[0],
+        "lng": p[1],
+    }
+
+
+def office_name(raw: str) -> str:
+    s = re.sub(r"(?i)\s+(?:b\.?\s*o|s\.?\s*o|h\.?\s*o|g\.?\s*p\.?\s*o|m\.?\s*d\.?\s*g)\.?\b.*$", "", raw or "")
+    return smart_title(s.strip(" .-"))
+
+
+# GeoNames feature codes kept everywhere: neighbourhoods, towns that are seats of government, stations, airports,
+# malls, roads and business districts. Ordinary populated places (PPL) are kept only in and around cities.
+GEONAMES_CODES = {
+    "PPLX",
+    "PPLL",
+    "PPLA",
+    "PPLA2",
+    "PPLA3",
+    "PPLA4",
+    "PPLC",
+    "PPLF",
+    "PPLS",
+    "RSTN",
+    "AIRP",
+    "MALL",
+    "INDS",
+    "CTRB",
+    "RD",
+    "RDJCT",
+    "ST",
+}
+
+
+def geonames_places(path: Path, pins: dict, busy_cities: list[tuple[float, float]]) -> list[list]:
+    def grid(points):
+        cells = defaultdict(list)
+        for item in points:
+            cells[(int(item[0] * 2), int(item[1] * 2))].append(item)
+        return cells
+
+    def nearest(cells, p, limit_km):
+        best, best_d = None, limit_km
+        cx, cy = int(p[0] * 2), int(p[1] * 2)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for item in cells.get((cx + dx, cy + dy), []):
+                    d = km(p, (item[0], item[1]))
+                    if d < best_d:
+                        best, best_d = item, d
+        return best
+
+    pin_cells = grid([(v[0], v[1], v[2], v[3], pin) for pin, v in pins.items()])
+    busy_cells = grid(busy_cities)
+    rows = []
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            _id, name, ascii_name, lat, lng, _cls, code, _admin1, _pop = line.rstrip("\n").split("\t")
+            p = (float(lat), float(lng))
+            if code not in GEONAMES_CODES and not (code == "PPL" and nearest(busy_cells, p, 25)):
+                continue
+            pin = nearest(pin_cells, p, 40)
+            if not pin:
+                continue
+            label = re.sub(r"(?i)\s+(?:railway station|station|village|junction)$", "", ascii_name or name).strip()
+            if len(label) >= 3:
+                rows.append([label, round(p[0], 4), round(p[1], 4), pin[4], pin[2], pin[3]])
+    return rows
+
+
+def build_places(
+    csv_path: Path, outlets: list[dict], geonames: Path | None, busy_cities: list[tuple[float, float]]
+) -> tuple[dict, list, dict]:
+    offices = []
+    with open(csv_path, encoding="utf-8", errors="replace") as f:
+        for r in csv.DictReader(f):
+            try:
+                lat, lng = float(r["latitude"]), float(r["longitude"])
+            except (TypeError, ValueError):
+                lat = lng = None
+            if lat is not None and not (6 < lat < 37.5 and 68 < lng < 97.6):
+                lat, lng = (lng, lat) if 6 < lng < 37.5 and 68 < lat < 97.6 else (None, None)
+            pin = re.sub(r"\D", "", r["pincode"])
+            if len(pin) != 6:
+                continue
+            offices.append(
+                {
+                    "name": office_name(r["officename"]),
+                    "type": r["officetype"],
+                    "pin": pin,
+                    "district": smart_title(r["district"]),
+                    "state": state_name(r["statename"]),
+                    "p": (lat, lng) if lat is not None else None,
+                }
+            )
+
+    # The directory reuses some placeholder coordinates across unrelated PIN codes.
+    pins_at = defaultdict(set)
+    for o in offices:
+        if o["p"]:
+            pins_at[(round(o["p"][0], 3), round(o["p"][1], 3))].add(o["pin"])
+    for o in offices:
+        if o["p"] and len(pins_at[(round(o["p"][0], 3), round(o["p"][1], 3))]) >= 3:
+            o["p"] = None
+
+    by_pin = defaultdict(list)
+    for o in offices:
+        by_pin[o["pin"]].append(o)
+    pin_point: dict[str, tuple[float, float]] = {}
+    for pin, group in by_pin.items():
+        pts = [o["p"] for o in group if o["p"]]
+        if not pts:
+            continue
+        mid = median_point(pts)
+        near = [p for p in pts if km(p, mid) <= 25]
+        if near:
+            pin_point[pin] = median_point(near)
+
+    # A PIN code far from the others that share its first three digits (one sorting district) is misplaced.
+    by_prefix = defaultdict(list)
+    for pin, p in pin_point.items():
+        by_prefix[pin[:3]].append((pin, p))
+    for items in by_prefix.values():
+        mid = median_point([p for _, p in items])
+        spread = sorted(km(p, mid) for _, p in items)[len(items) // 2]
+        for pin, p in items:
+            if km(p, mid) > max(60, 4 * spread):
+                del pin_point[pin]
+
+    district_point = {}
+    by_district = defaultdict(list)
+    for pin, group in by_pin.items():
+        if pin in pin_point:
+            by_district[(group[0]["district"], group[0]["state"])].append(pin_point[pin])
+    for d, pts in by_district.items():
+        district_point[d] = median_point(pts)
+    for pin, group in by_pin.items():
+        d = (group[0]["district"], group[0]["state"])
+        if pin in pin_point and d in district_point and km(pin_point[pin], district_point[d]) > 200:
+            del pin_point[pin]
+
+    # Maruti's own coordinates for outlets are more precise than the directory's; trust them where they disagree.
+    outlet_pts = defaultdict(list)
+    for o in outlets:
+        if o["pincode"]:
+            outlet_pts[o["pincode"]].append((o["lat"], o["lng"]))
+    fixed = 0
+    for pin, pts in outlet_pts.items():
+        mid = median_point(pts)
+        if pin not in pin_point or km(pin_point[pin], mid) > 15:
+            pin_point[pin] = mid
+            fixed += 1
+
+    pins = {}
+    for pin, p in sorted(pin_point.items()):
+        group = by_pin.get(pin)
+        district, state = (group[0]["district"], group[0]["state"]) if group else ("", "")
+        if not group:
+            o = next(o for o in outlets if o["pincode"] == pin)
+            district, state = o["city"], o["state"]
+        pins[pin] = [p[0], p[1], district, state]
+
+    localities = []
+    seen = defaultdict(list)
+    for o in sorted(offices, key=lambda o: {"HO": 0, "PO": 1}.get(o["type"], 2)):
+        p = o["p"] if o["p"] and o["pin"] in pin_point and km(o["p"], pin_point[o["pin"]]) <= 25 else None
+        p = p or pin_point.get(o["pin"])
+        key = o["name"].lower()
+        if not p or not key or any(km(p, q) < 3 for q in seen[key]):
+            continue
+        seen[key].append(p)
+        localities.append([o["name"], round(p[0], 4), round(p[1], 4), o["pin"], o["district"], o["state"]])
+    # Neighbourhoods callers name are often not post-office names (Baner, Madhapur); outlet names and addresses
+    # supply many of them, placed at the median of the outlets that mention them.
+    mentions = defaultdict(list)
+    for o in outlets:
+        parts = [o["area"]] + [p.strip() for p in re.split(r"[,;]", o["address"])]
+        for part in parts:
+            part = re.sub(r"(?i)^(?:near|opp\.?|opposite|behind|beside|next to|adjacent to|off)\s+", "", part).strip(
+                " .-"
+            )
+            words = part.split()
+            if not 1 <= len(words) <= 3 or re.search(r"\d|[#/@&]", part) or len(part) < 4:
+                continue
+            if re.search(
+                r"(?i)\b(floor|plot|survey|khasra|khata|shop|building|complex|tower|mall|plaza|petrol|pump|bunk|"
+                r"hotel|hospital|bank|school|college|temple|church|masjid|dist|district|tehsil|taluka|post|po|ps|"
+                r"state|pradesh|india|maruti|suzuki|nexa|arena|motors|cars|automobiles)\b",
+                part,
+            ):
+                continue
+            key = smart_title(part)
+            if key.lower() in (o["city"].lower(), o["state"].lower()):
+                continue
+            mentions[(key, o["city"], o["state"])].append((o["lat"], o["lng"], o["pincode"]))
+    added = 0
+    for (name, city, state), pts in mentions.items():
+        p = median_point([(a, b) for a, b, _ in pts])
+        if any(km(p, (q[0], q[1])) > 25 for q in pts):
+            continue
+        if any(km(p, q) < 3 for q in seen[name.lower()]):
+            continue
+        seen[name.lower()].append(p)
+        pin = Counter(c for _, _, c in pts).most_common(1)[0][0]
+        localities.append([name, round(p[0], 4), round(p[1], 4), pin, city, state])
+        added += 1
+    print(f"localities from outlet names and addresses: {added}")
+    if geonames and geonames.exists():
+        added = 0
+        for row in geonames_places(geonames, pins, busy_cities):
+            p = (row[1], row[2])
+            if any(km(p, q) < 3 for q in seen[row[0].lower()]):
+                continue
+            seen[row[0].lower()].append(p)
+            localities.append(row)
+            added += 1
+        print(f"localities from GeoNames: {added}")
+    districts = {f"{d}|{s}": [p[0], p[1]] for (d, s), p in sorted(district_point.items())}
+    print(
+        f"places: {len(pins)} PIN codes ({fixed} placed by outlets), {len(localities)} localities, "
+        f"{len(districts)} districts"
+    )
+    return pins, localities, districts
+
+
+def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
+    def snapshot(name: str) -> list[dict]:
+        path = raw / name
+        return json.load(gzip.open(path, "rt")) if path.exists() else []
+
+    master = snapshot("maruti_cities.json.gz")
+    sales = snapshot("maruti_dealers_raw.json.gz") + snapshot("maruti_sales_grid_check.json.gz")
+    workshops = snapshot("maruti_workshops_raw.json.gz")
+
+    outlets: dict[str, dict] = {}
+    for r in sales + [r for r in workshops if (r.get("type") or r.get("dealerType")) == "3S"]:
+        o = outlet(r, "showroom")
+        if o:
+            outlets.setdefault(o["id"], o)
+    for r in workshops:
+        o = outlet(r, "workshop")
+        if o:
+            outlets.setdefault(o["id"], o)
+    rows = sorted(outlets.values(), key=lambda o: (o["state"], o["city"], o["type"], o["channel"], o["name"]))
+    # The locator lists a few outlets twice under different codes; keep one of each.
+    kept: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for o in rows:
+        twins = kept[(o["name"], o["type"])]
+        if not any(km((o["lat"], o["lng"]), (t["lat"], t["lng"])) < 0.3 for t in twins):
+            twins.append(o)
+    rows = [o for group in kept.values() for o in group]
+    rows.sort(key=lambda o: (o["state"], o["city"], o["type"], o["channel"], o["name"]))
+    names = Counter((o["name"], o["type"]) for o in rows)
+    for o in rows:
+        if names[(o["name"], o["type"])] > 1:
+            streets = [
+                p.strip()
+                for p in o["address"].split(",")
+                if p.strip()
+                and not re.search(r"\d", p)
+                and 2 <= len(p.split()) <= 4
+                and p.strip().lower() not in (o["area"].lower(), o["city"].lower())
+            ]
+            o["name"] = f"{o['name']}, {streets[0]}" if streets else f"{o['name']} ({o['pincode']})"
+
+    cities: dict[tuple[str, str], dict] = {}
+    for c in master:
+        name, state = city_name(c.get("cityDesc") or ""), state_name(c.get("stateDesc") or "")
+        if not name:
+            continue
+        entry = cities.setdefault((name, state), {"name": name, "state": state, "lat": None, "lng": None})
+        p = coords(c)
+        if p and entry["lat"] is None:
+            entry["lat"], entry["lng"] = p
+    by_city = defaultdict(list)
+    for o in rows:
+        by_city[(o["city"], o["state"])].append((o["lat"], o["lng"]))
+    for key, pts in by_city.items():
+        entry = cities.setdefault(key, {"name": key[0], "state": key[1], "lat": None, "lng": None})
+        if entry["lat"] is None:
+            entry["lat"], entry["lng"] = median_point(pts)
+    city_list = sorted((c for c in cities.values() if c["lat"] is not None), key=lambda c: (c["state"], c["name"]))
+    for c in city_list:
+        c["showrooms"] = sum(
+            1 for o in rows if o["type"] == "showroom" and km((o["lat"], o["lng"]), (c["lat"], c["lng"])) <= 15
+        )
+
+    known = {c["name"] for c in city_list}
+    aliases = {k: v for k, v in SPOKEN_ALIASES.items() if v in known and k not in {n.lower() for n in known}}
+    states = sorted({c["state"] for c in city_list})
+
+    busy = [(c["lat"], c["lng"]) for c in city_list if c["showrooms"] >= 5]
+    pins, localities, districts = build_places(pincode_csv, rows, geonames, busy)
+
+    counts = Counter((o["type"], o["channel"]) for o in rows)
+    dealers = {
+        "_source": (
+            f"Maruti Suzuki's public dealer locator (marutisuzuki.com for Arena, nexaexperience.com for Nexa), "
+            f"fetched {FETCHED} by scripts/fetch_dealers.py and scripts/fetch_workshops.py, built by "
+            "scripts/build_dealers.py. Outlets: "
+            + ", ".join(f"{n} {ch} {t}s" for (t, ch), n in sorted(counts.items()))
+            + "."
+        ),
+        "hours": {"showroom": "10 AM to 9 PM, all 7 days", "workshop": "9 AM to 6 PM, Monday to Saturday"},
+        "outlets": rows,
+        "cities": city_list,
+        "city_aliases": aliases,
+        "states": states,
+        "state_aliases": STATE_ALIASES,
+        "regions": {"Delhi NCR": [c for c in NCR if c in known]},
+        "region_aliases": REGION_ALIASES,
+    }
+    (DATA / "dealers.json").write_text(json.dumps(dealers, ensure_ascii=False, separators=(",", ":")) + "\n")
+    places = {
+        "_source": "India Post All India Pincode Directory (data.gov.in, Government Open Data License - India), "
+        "with outlet coordinates from Maruti Suzuki's dealer locator where the two disagree.",
+        "pins": pins,
+        "districts": districts,
+        "localities": localities,
+    }
+    with gzip.open(DATA / "places.json.gz", "wt", encoding="utf-8") as f:
+        json.dump(places, f, ensure_ascii=False, separators=(",", ":"))
+    print(dealers["_source"])
+    print(f"cities: {len(city_list)}, aliases: {len(aliases)}, states: {len(states)}")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None)

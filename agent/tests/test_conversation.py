@@ -20,6 +20,7 @@ from livekit.agents.llm import (
 )
 from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS
 
+from maruti import knowledge as kb
 from maruti.assistant import MarutiAssistant
 from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
@@ -70,6 +71,14 @@ def _weekday(offset: int = 2) -> str:
     return d.isoformat()
 
 
+DEL_N1 = sorted(
+    o["id"] for o in kb.outlets() if o["city"] == "Delhi" and o["type"] == "showroom" and o["channel"] == "Nexa"
+)[0]
+MUM_A1 = sorted(
+    o["id"] for o in kb.outlets() if o["city"] == "Mumbai" and o["type"] == "showroom" and o["channel"] == "Arena"
+)[0]
+
+
 @pytest.fixture
 def desk(tmp_path):
     return SupportDesk(BookingStore(tmp_path / "conv.db"))
@@ -78,7 +87,7 @@ def desk(tmp_path):
 async def test_test_drive_conversation(desk):
     for offset in range(2, 12):
         date = _weekday(offset)
-        res = desk.availability("DEL-N1", date, "test_drive")
+        res = desk.availability(DEL_N1, date, "test_drive")
         both = [x for x in res["showroom_slots"] if x in res["home_slots"]]
         if both:
             break
@@ -90,7 +99,7 @@ async def test_test_drive_conversation(desk):
 
         llm.steps = [
             [("find_outlets", {"location": "New Delhi", "purpose": "test_drive", "model_name": "Baleno"})],
-            [("check_availability", {"outlet_id": "DEL-N1", "date": date, "purpose": "test_drive"})],
+            [("check_availability", {"outlet_id": DEL_N1, "date": date, "purpose": "test_drive"})],
             f"I have {slot} free at Nexa Saket. Shall I book it?",
         ]
         result = await session.run(user_input="I want a test drive of the Baleno in Delhi")
@@ -109,7 +118,7 @@ async def test_test_drive_conversation(desk):
                         "name": "Muskan",
                         "phone": "12345",
                         "model_name": "Baleno",
-                        "outlet_id": "DEL-N1",
+                        "outlet_id": DEL_N1,
                         "date": date,
                         "slot": slot,
                     },
@@ -131,7 +140,7 @@ async def test_test_drive_conversation(desk):
                         "name": "Muskan",
                         "phone": "98765 43210",
                         "model_name": "Baleno",
-                        "outlet_id": "DEL-N1",
+                        "outlet_id": DEL_N1,
                         "date": date,
                         "slot": slot,
                         "home_test_drive": True,
@@ -220,10 +229,8 @@ async def test_buyer_gets_showrooms_by_state_and_a_callback(desk):
 
 async def test_booking_details_need_the_matching_number(desk):
     d = _weekday()
-    slot = desk.availability("MUM-A1", d, "test_drive")["showroom_slots"][0]
-    b = desk.book_test_drive(
-        name="Priya", phone="9876543210", model_name="Swift", outlet_id="MUM-A1", date=d, slot=slot
-    )
+    slot = desk.availability(MUM_A1, d, "test_drive")["showroom_slots"][0]
+    b = desk.book_test_drive(name="Priya", phone="9876543210", model_name="Swift", outlet_id=MUM_A1, date=d, slot=slot)
     llm = ScriptedLLM()
     async with llm, AgentSession(llm=llm) as session:
         await session.start(MarutiAssistant(desk=desk))

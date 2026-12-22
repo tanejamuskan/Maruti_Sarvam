@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import difflib
+import gzip
 import json
 import math
 import re
@@ -180,112 +181,6 @@ def find_model(name: str) -> dict[str, Any] | None:
     return by_norm[close[0]] if close else None
 
 
-def supported_cities() -> list[str]:
-    return sorted({o["city"] for o in _dealers()["outlets"]})
-
-
-def city_for_pincode(text: str) -> str | None:
-    digits = re.sub(r"\D", "", text or "")
-    if len(digits) != 6:
-        return None
-    return _dealers()["pincode_prefixes"].get(digits[:3])
-
-
-def normalize_city(city: str) -> str | None:
-    if not city:
-        return None
-    if pin_city := city_for_pincode(city):
-        return pin_city
-    c = city.strip().lower()
-    aliases = {k.lower(): v for k, v in _dealers()["city_aliases"].items()}
-    if c in aliases:
-        return aliases[c]
-    cities = {x.lower(): x for x in supported_cities()}
-    if c in cities:
-        return cities[c]
-    close = difflib.get_close_matches(c, list(cities) + list(aliases), n=1, cutoff=0.75)
-    if not close:
-        return None
-    return cities.get(close[0]) or aliases.get(close[0])
-
-
-def regions() -> dict[str, list[str]]:
-    return _dealers()["regions"]
-
-
-def normalize_region(name: str) -> str | None:
-    if not name:
-        return None
-    c = name.strip().lower()
-    for prefix in ("state of ", "the "):
-        c = c.removeprefix(prefix)
-    for suffix in (" state", " area", " region"):
-        c = c.removesuffix(suffix)
-    known = {r.lower(): r for r in regions()}
-    aliases = {k.lower(): v for k, v in _dealers()["region_aliases"].items()}
-    if c in known:
-        return known[c]
-    if c in aliases:
-        return aliases[c]
-    close = difflib.get_close_matches(c, list(known) + list(aliases), n=1, cutoff=0.8)
-    if not close:
-        return None
-    return known.get(close[0]) or aliases.get(close[0])
-
-
-def resolve_location(text: str) -> tuple[str | None, list[str]]:
-    """Map a city, state or region to (region name or None, covered cities)."""
-    city = normalize_city(text)
-    if city:
-        return None, [city]
-    region = normalize_region(text)
-    if region:
-        return region, list(regions()[region])
-    return None, []
-
-
-_GENERIC_PLACE_WORDS = {"maruti", "suzuki", "arena", "nexa", "service", "road", "main", "new", "west", "east", "near"}
-
-
-@lru_cache(maxsize=1)
-def _place_noise() -> frozenset[str]:
-    """Words that say nothing about where in a city an outlet is: city, state and brand names. An alias that is also
-    an outlet's area (Thane) still counts as a place."""
-    outlet_words = {w for o in _dealers()["outlets"] for w in re.findall(r"\w+", o["address"].lower())}
-    names = set(supported_cities()) | set(regions())
-    aliases = {w for a in _dealers()["city_aliases"] for w in re.findall(r"\w+", a.lower())} - outlet_words
-    return frozenset(_GENERIC_PLACE_WORDS | aliases | {w for n in names for w in re.findall(r"\w+", n.lower())})
-
-
-def proximity_score(outlet: dict[str, Any], near: str | None) -> float:
-    """1.0 when the caller's area or PIN code is the outlet's own, 0.8 for a fuzzy area match, else 0."""
-    if not near or not near.strip():
-        return 0.0
-    digits = re.sub(r"\D", "", near)
-    if len(digits) == 6:
-        return 1.0 if outlet.get("pincode") == digits else 0.0
-    noise = _place_noise()
-    words = [w for w in re.findall(r"\w+", near.lower()) if len(w) > 2 and w not in noise]
-    tokens = [t for t in re.findall(r"\w+", f"{outlet['name']} {outlet['address']}".lower()) if t not in noise]
-    best = 0.0
-    for w in words:
-        if w in tokens:
-            best = 1.0
-        elif difflib.get_close_matches(w, tokens, n=1, cutoff=0.8):
-            best = max(best, 0.8)
-    return best
-
-
-def rank_by_proximity(outlets: list[dict[str, Any]], near: str | None) -> list[dict[str, Any]]:
-    """Closest first: by PIN code distance for a PIN code, else by how well the area name matches the address."""
-    if not near or not near.strip():
-        return outlets
-    digits = re.sub(r"\D", "", near)
-    if len(digits) == 6:
-        return sorted(outlets, key=lambda o: abs(int(o.get("pincode", "0")) - int(digits)))
-    return sorted(outlets, key=lambda o: proximity_score(o, near), reverse=True)
-
-
 def recommend_models(
     budget_lakh: float | None = None,
     fuel: str | None = None,
@@ -312,23 +207,357 @@ def recommend_models(
     return picks[:limit]
 
 
-def outlet_hours(outlet_type: str) -> str:
-    return _dealers()["hours"][outlet_type]
+# Outlets and places. dealers.json holds every Arena and Nexa showroom and workshop from Maruti Suzuki's dealer
+# locator; places.json.gz says where each PIN code and post-office locality is. Both are built by
+# scripts/build_dealers.py.
+
+NCR = "Delhi NCR"
+WHOLE_COUNTRY = {"india", "bharat", "hindustan", "all india", "anywhere in india", "भारत"}
+_DIRECTIONS = re.compile(r"\s+(east|west|north|south|e|w)$")
+_LANDMARK_WORDS = re.compile(r"\s+(railway station|metro station|station|bus stand|bus stop|metro|junction)$")
+# Short forms callers use for well-known areas.
+_AREA_ALIASES = {
+    "t nagar": "thyagaraya nagar",
+    "cp": "connaught place",
+    "omr": "old mahabalipuram road",
+    "ecr": "east coast road",
+    "bkc": "bandra kurla complex",
+}
+# Words that end many locality names and are also the names of small towns ("T Nagar", "Model Town").
+_PLACE_SUFFIXES = {"nagar", "road", "colony", "town", "city", "layout", "extension", "puram", "pur", "gaon", "bagh"}
+# Union territories whose metro areas spill into neighbouring states.
+_NEIGHBOURS = {
+    "Delhi": {"Haryana", "Uttar Pradesh"},
+    "Chandigarh": {"Punjab", "Haryana"},
+    "Puducherry": {"Tamil Nadu"},
+}
 
 
-def find_outlets(city: str, outlet_type: str, channel: str | None = None) -> list[dict[str, Any]]:
-    norm_city = normalize_city(city)
-    if not norm_city:
-        return []
-    outlets = [o for o in _dealers()["outlets"] if o["city"] == norm_city and o["type"] == outlet_type]
-    if channel:
-        outlets = [o for o in outlets if o["channel"].lower() == channel.lower()]
-    return outlets
+@lru_cache(maxsize=1)
+def _places() -> dict[str, Any]:
+    with gzip.open(DATA_DIR / "places.json.gz", "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def km(a: tuple[float, float], b: tuple[float, float]) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def _key(text: str) -> str:
+    s = (text or "").lower().replace("&", " and ")
+    s = re.sub(r"[.,;:!?()\[\]{}'\"/\\|_-]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    # "s g highway" and "sg highway", "m g road" and "mg road" are the same place.
+    return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", s)
+
+
+def is_whole_country(text: str) -> bool:
+    return _key(text) in WHOLE_COUNTRY
+
+
+@dataclass(frozen=True)
+class Place:
+    """A point to measure outlet distances from, and how to say it back to the caller."""
+
+    name: str
+    lat: float
+    lng: float
+    kind: str  # "pin", "area" or "city"
+    city: str = ""
+    state: str = ""
+    approximate: bool = False
+
+    @property
+    def point(self) -> tuple[float, float]:
+        return (self.lat, self.lng)
+
+
+@dataclass
+class Located:
+    place: Place | None = None
+    state: str | None = None
+    options: list[Place] | None = None
+    unplaced: str | None = None
+
+
+def outlets() -> list[dict[str, Any]]:
+    return _dealers()["outlets"]
+
+
+@lru_cache(maxsize=1)
+def _outlets_by_id() -> dict[str, dict[str, Any]]:
+    return {o["id"]: o for o in outlets()}
 
 
 def get_outlet(outlet_id: str) -> dict[str, Any] | None:
-    oid = outlet_id.strip().upper()
-    return next((o for o in _dealers()["outlets"] if o["id"] == oid), None)
+    return _outlets_by_id().get((outlet_id or "").strip().upper())
+
+
+def outlet_hours(outlet: dict[str, Any] | str) -> str:
+    """A showroom's own opening hours from the locator, else the network's usual hours for the outlet type. The
+    locator gives most workshops a placeholder, so workshops always get the usual hours."""
+    if isinstance(outlet, str):
+        return _dealers()["hours"][outlet]
+    if outlet["type"] == "showroom" and outlet.get("hours"):
+        return f"{outlet['hours']}, all 7 days"
+    return _dealers()["hours"][outlet["type"]]
+
+
+def states() -> list[str]:
+    return _dealers()["states"]
+
+
+@lru_cache(maxsize=1)
+def _city_index() -> dict[str, list[dict[str, Any]]]:
+    index: dict[str, list[dict[str, Any]]] = {}
+    for c in _dealers()["cities"]:
+        index.setdefault(_key(c["name"]), []).append(c)
+    for alias, name in _dealers()["city_aliases"].items():
+        index.setdefault(_key(alias), []).extend(c for c in _dealers()["cities"] if c["name"] == name)
+    for entries in index.values():
+        entries.sort(key=lambda c: -c["showrooms"])
+    return index
+
+
+@lru_cache(maxsize=1)
+def _state_index() -> dict[str, str]:
+    index = {_key(s): s for s in states()}
+    index.update({_key(a): s for a, s in _dealers()["state_aliases"].items()})
+    index.update({_key(a): r for a, r in _dealers()["region_aliases"].items()})
+    index[_key(NCR)] = NCR
+    return index
+
+
+@lru_cache(maxsize=1)
+def _locality_index() -> dict[str, list[list[Any]]]:
+    index: dict[str, list[list[Any]]] = {}
+    for row in _places()["localities"]:
+        index.setdefault(_key(row[0]), []).append(row)
+    return index
+
+
+@lru_cache(maxsize=1)
+def _locality_names_by_prefix() -> dict[str, list[str]]:
+    by: dict[str, list[str]] = {}
+    for name in _locality_index():
+        by.setdefault(name[:2], []).append(name)
+    return by
+
+
+def city_place(c: dict[str, Any]) -> Place:
+    return Place(c["name"], c["lat"], c["lng"], "city", c["name"], c["state"], approximate=True)
+
+
+def pin_place(pin: str) -> Place | None:
+    """Where a PIN code is. An unknown code falls back to a neighbouring one, then to its sorting district."""
+    pins = _places()["pins"]
+    if pin in pins:
+        lat, lng, district, state = pins[pin]
+        return Place(f"PIN code {pin}", lat, lng, "pin", district, state)
+    for step in (1, -1, 2, -2, 3, -3):
+        near = f"{int(pin) + step:06d}"
+        if near[:3] == pin[:3] and near in pins:
+            lat, lng, district, state = pins[near]
+            return Place(f"PIN code {pin}", lat, lng, "pin", district, state, approximate=True)
+    same = [v for k, v in pins.items() if k[:3] == pin[:3]]
+    if not same:
+        return None
+    lat = sorted(v[0] for v in same)[len(same) // 2]
+    lng = sorted(v[1] for v in same)[len(same) // 2]
+    district = Counter(v[2] for v in same).most_common(1)[0][0]
+    return Place(f"PIN code {pin}", lat, lng, "pin", district, same[0][3], approximate=True)
+
+
+def _pin_in(text: str) -> str | None:
+    digits = re.sub(r"(?<=\d)[\s-]+(?=\d)", "", text or "")
+    m = re.search(r"(?<!\d)([1-8]\d{5})(?!\d)", digits)
+    return m.group(1) if m else None
+
+
+def _match_city(text: str) -> list[dict[str, Any]]:
+    key = _key(text)
+    for prefix in ("city of ", "the "):
+        key = key.removeprefix(prefix)
+    key = key.removesuffix(" city")
+    if not key:
+        return []
+    index = _city_index()
+    if key in index:
+        return index[key]
+    if len(key) >= 5:
+        close = difflib.get_close_matches(key, list(index), n=1, cutoff=0.88 if len(key) >= 7 else 0.92)
+        if close:
+            return index[close[0]]
+    return []
+
+
+def _match_state(text: str) -> str | None:
+    key = _key(text)
+    for prefix in ("state of ", "the "):
+        key = key.removeprefix(prefix)
+    for suffix in (" state", " region", " area"):
+        key = key.removesuffix(suffix)
+    index = _state_index()
+    if key in index:
+        return index[key]
+    if len(key) >= 5:
+        close = difflib.get_close_matches(key, list(index), n=1, cutoff=0.86)
+        if close:
+            return index[close[0]]
+    return None
+
+
+def _match_area(text: str, city: dict[str, Any] | None, state: str | None) -> list[Place]:
+    """Localities with this name: within 40 km of the city (nearest first) when one is given, and one per town."""
+    key = _LANDMARK_WORDS.sub("", re.sub(r"^(near|opp|opposite|behind|beside|in|at)\s+", "", _key(text)))
+    key = _AREA_ALIASES.get(key, key)
+    if len(key) < 2:
+        return []
+    index = _locality_index()
+    around = (city["lat"], city["lng"]) if city else None
+    states_ok = ({city["state"]} | _NEIGHBOURS.get(city["state"], set())) if city else ({state} if state else None)
+
+    def keep(rows: list[list[Any]]) -> list[list[Any]]:
+        rows = [r for r in rows if states_ok is None or r[5] in states_ok]
+        if around:
+            rows = sorted((r for r in rows if km((r[1], r[2]), around) <= 40), key=lambda r: km((r[1], r[2]), around))
+        return rows
+
+    rows = keep(index.get(key, []) + (index.get(_DIRECTIONS.sub("", key), []) if _DIRECTIONS.search(key) else []))
+    if not rows and len(key) >= 5:
+        names = _locality_names_by_prefix().get(key[:2], [])
+        close = difflib.get_close_matches(key, names, n=5, cutoff=0.84 if len(key) >= 7 else 0.9)
+        rows = keep([r for name in close for r in index[name]])
+    places: list[Place] = []
+    for name, lat, lng, _pin, district, st in rows:
+        if any(km((lat, lng), p.point) < 15 for p in places):
+            continue
+        places.append(Place(f"{name}, {city['name'] if city else district}", lat, lng, "area", district, st))
+    return places
+
+
+def _showrooms_near(p: tuple[float, float], radius_km: float = 15) -> int:
+    return sum(1 for o in outlets() if o["type"] == "showroom" and km((o["lat"], o["lng"]), p) <= radius_km)
+
+
+def _parts(text: str) -> list[str]:
+    return [p.strip() for p in re.split(r",|/|;|\s+-\s+|\bin\b|\bnear\b", text or "", flags=re.I) if p.strip()]
+
+
+def locate(location: str, near: str | None = None) -> Located:
+    """Read where a caller is (city, state, area, landmark or PIN code, in any combination) as a point."""
+    for text in (near, location):
+        if pin := _pin_in(text or ""):
+            if p := pin_place(pin):
+                return Located(place=p)
+
+    cities: list[dict[str, Any]] = []
+    state: str | None = None
+    near_areas: list[str] = []
+    areas: list[str] = []
+    for text, is_near in ((location, False), (near, True)):
+        for part in _parts(text or ""):
+            if found := _match_city(part):
+                # A city given as the caller's area (Thane for Mumbai) is a place to measure from.
+                (near_areas.append(part) if is_near else cities.extend(found))
+                continue
+            if st := _match_state(part):
+                state = state or st
+                continue
+            words = part.split()
+            if _key(part) in _locality_index():
+                words = words[:1]
+            for i in range(1, len(words)):
+                head, tail = " ".join(words[:i]), " ".join(words[i:])
+                if _key(tail) in _PLACE_SUFFIXES:
+                    continue
+                if found := _match_city(tail):
+                    cities.extend(found)
+                elif st := _match_state(tail):
+                    state = state or st
+                else:
+                    continue
+                (near_areas if is_near else areas).append(head)
+                break
+            else:
+                (near_areas if is_near else areas).append(part)
+
+    if state and state != NCR:
+        cities = [c for c in cities if c["state"] == state] or cities
+    if state == NCR and not cities and (near_areas or areas):
+        cities = [c for c in _dealers()["cities"] if c["name"] == "Delhi"]
+    city = cities[0] if cities else None
+    region_state = state if state and state != NCR else None
+
+    unplaced = None
+    for area in near_areas + areas:
+        if city and _key(area) == _key(city["name"]):
+            continue
+        hits = _match_area(area, city, region_state)
+        if not hits:
+            other = _match_city(area)
+            if other and (city is None or km((other[0]["lat"], other[0]["lng"]), (city["lat"], city["lng"])) <= 60):
+                return Located(place=city_place(other[0]))
+            unplaced = unplaced or area
+            continue
+        if city or len(hits) == 1:
+            return Located(place=hits[0])
+        busy = sorted(hits, key=lambda p: -_showrooms_near(p.point))
+        if _showrooms_near(busy[0].point) >= 3 * max(1, _showrooms_near(busy[1].point)):
+            return Located(place=busy[0])
+        return Located(options=busy[:4])
+
+    if city:
+        rivals = [c for c in cities[1:] if c["name"] != city["name"] and 3 * c["showrooms"] >= city["showrooms"]]
+        if rivals and not state:
+            return Located(options=[city_place(c) for c in [city, *rivals][:4]], unplaced=unplaced)
+        return Located(place=city_place(city), unplaced=unplaced)
+    if state:
+        return Located(state=state, unplaced=unplaced)
+    return Located(unplaced=unplaced or (location or "").strip())
+
+
+@lru_cache(maxsize=1)
+def _showrooms_by_city() -> Counter:
+    return Counter((o["city"], o["state"]) for o in outlets() if o["type"] == "showroom")
+
+
+def top_cities(state: str, limit: int = 6) -> list[str]:
+    """A state's main towns for outlets (most showrooms of their own, suburbs of a listed city left out), or the
+    cities of a region such as Delhi NCR."""
+    if state in _dealers()["regions"]:
+        return list(_dealers()["regions"][state])
+    own = _showrooms_by_city()
+    ranked = sorted(
+        (c for c in _dealers()["cities"] if c["state"] == state and own[(c["name"], c["state"])]),
+        key=lambda c: (-own[(c["name"], c["state"])], -c["showrooms"]),
+    )
+    picked: list[dict[str, Any]] = []
+    for c in ranked:
+        if all(km((c["lat"], c["lng"]), (p["lat"], p["lng"])) >= 25 for p in picked):
+            picked.append(c)
+        if len(picked) == limit:
+            break
+    return [c["name"] for c in picked]
+
+
+def nearest_outlets(
+    p: Place, outlet_type: str, channel: str | None = None, limit: int = 3
+) -> list[tuple[dict[str, Any], float]]:
+    found = [
+        (o, km((o["lat"], o["lng"]), p.point))
+        for o in outlets()
+        if o["type"] == outlet_type and (channel is None or o["channel"] == channel)
+    ]
+    found.sort(key=lambda x: x[1])
+    return found[:limit]
+
+
+def coverage() -> dict[str, int]:
+    counts = Counter(o["type"] for o in outlets())
+    return {"showrooms": counts["showroom"], "workshops": counts["workshop"], "cities": len(_dealers()["cities"])}
 
 
 def stt_keyterms() -> list[str]:

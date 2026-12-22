@@ -71,7 +71,8 @@ flowchart LR
 
 | Scenario | How it works |
 |---|---|
-| **Test drive booking** | Model → city → the right **Arena/Nexa** showroom → live slot availability → name and mobile → read-back confirmation → booking ID (e.g. `TD-7F3A21`). Supports test drives at home. |
+| **Find an outlet** | Any city, state, neighbourhood, landmark or PIN code in India → the nearest real **Arena/Nexa** showrooms or workshops, with distance, phone and hours. A state gets its main towns, an area name found in several cities gets a "which city?", and a place far from any outlet gets the distance to the nearest one. |
+| **Test drive booking** | Model → location → the nearest **Arena/Nexa** showroom that sells it → live slot availability → name and mobile → read-back confirmation → booking ID (e.g. `TD-7F3A21`). Supports test drives at home. |
 | **Service booking** | Model, registration number (validated, incl. BH series), service type (free services, periodic maintenance, AC, alignment, body shop...), workshop, slot (closed Sundays), pick-up and drop, issue notes. |
 | **Troubleshooting** | 14 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
 | **FAQ** | 40 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
@@ -88,16 +89,38 @@ agent/                    Python voice agent (LiveKit Agents)
   agent.py                entrypoint: STT/LLM/TTS pipeline, turn handling, session wiring
   maruti/assistant.py     Agent persona + tools exposed to the LLM, script-based TTS language switching
   maruti/desk.py          business logic behind tools (pure Python, unit-tested)
-  maruti/knowledge.py     BM25 search, fuzzy model/city matching
+  maruti/knowledge.py     BM25 search, fuzzy model matching, reading a location into a map point, nearest outlets
   maruti/bookings.py      slot availability + SQLite booking store
   maruti/validation.py    phone / date / registration normalisation (handles spoken digits, Devanagari numerals)
   maruti/prompts.py       system prompt + greetings in 7 languages
-  maruti/data/*.json      sample FAQ, troubleshooting guides, car catalog, outlets
+  maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
+                          places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
   tests/                  46 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
 ```
+
+## Outlet data
+
+`agent/maruti/data/dealers.json` holds every outlet listed by Maruti Suzuki's own dealer locator on
+22 December 2026: 3,859 showrooms (3,150 Arena, 709 Nexa) and 4,378 workshops (3,803 Arena, 575 Nexa Service) in
+2,914 cities and towns, with addresses, phone numbers, coordinates and showroom hours. Spare-parts shops,
+accessory counters and True Value (pre-owned) outlets, which the locator also lists, are left out.
+
+- `scripts/fetch_dealers.py` and `scripts/fetch_workshops.py` call the two public endpoints behind
+  marutisuzuki.com's and nexaexperience.com's dealer locator (`dealer-only-cities` and `nearest-dealers`, with
+  dealer types S for sales, 2S for workshops and 3S for both) around every city in the locator's own list. They
+  send browser-like headers at a gentle rate, and on a 403 or 429 they wait and give up after a few tries rather
+  than working around it.
+- `scripts/check_pins.py` cross-checks the snapshot by querying the locator at every Bengaluru PIN code: it found
+  55 outlets, all already in the snapshot.
+- `scripts/build_dealers.py` turns the snapshots into the agent's files: spoken-style names ("Nexa Varun Motors,
+  White Field Road"), cleaned addresses and phones, and `places.json.gz`, which places a caller from a PIN code
+  (India Post's All India Pincode Directory, data.gov.in, GODL-India) or a neighbourhood (post-office names, outlet
+  addresses, and GeoNames neighbourhoods and landmarks, CC BY 4.0).
+- **Actions → Refresh dealer data → Run workflow** re-runs all of it in GitHub Actions and commits the result
+  (the endpoints answer from GitHub's runners).
 
 ## Run it locally
 

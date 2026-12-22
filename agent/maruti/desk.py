@@ -23,7 +23,7 @@ from .validation import (
 OutletPurpose = Literal["buy", "test_drive", "service"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 TIME_OF_DAY_HOURS = {"morning": (0, 12), "afternoon": (12, 16), "evening": (16, 24)}
-OPEN_HOURS = {"showroom": (10, 20), "workshop": (9, 18)}
+OPEN_HOURS = {"showroom": (10, 21), "workshop": (9, 18)}
 
 ROADSIDE_ASSISTANCE = "1800 102 1800"
 HELPLINE = "1800 102 1800"
@@ -38,10 +38,27 @@ def _reminder(channel: str | None) -> str:
 
 
 def coverage_summary() -> str:
-    by_state = {r: c for r, c in kb.regions().items() if r != "Delhi NCR"}
-    parts = [f"{' and '.join(c)} ({r})" for r, c in by_state.items()]
-    parts.append("Delhi")
-    return "; ".join(parts)
+    c = kb.coverage()
+    return (
+        f"every Maruti Suzuki showroom and workshop in India, from Maruti Suzuki's dealer locator: {c['showrooms']:,} "
+        f"showrooms and {c['workshops']:,} workshops in {c['cities']:,} cities and towns"
+    )
+
+
+def _distance(d: float) -> float:
+    return round(d, 1) if d < 10 else float(round(d))
+
+
+def _open_window(o: dict[str, Any]) -> tuple[int, int]:
+    """Opening and closing hour: a showroom's own hours from the locator, else the usual hours for its type."""
+    m = re.fullmatch(r"(\d+)(?::\d+)? (AM|PM) to (\d+)(?::\d+)? (AM|PM)", o.get("hours") or "")
+    if o["type"] != "showroom" or not m:
+        return OPEN_HOURS[o["type"]]
+
+    def hour(h: str, half: str) -> int:
+        return int(h) % 12 + (12 if half == "PM" else 0)
+
+    return hour(m.group(1), m.group(2)), hour(m.group(3), m.group(4))
 
 
 def _filter_slots(slots: list[str], time_of_day: str | None) -> list[str]:
@@ -118,74 +135,134 @@ class SupportDesk:
         }
 
     @staticmethod
+    def _channel(model_name: str | None) -> str | None:
+        if not model_name:
+            return None
+        if model_name.strip().lower() in ("arena", "nexa"):
+            return model_name.strip().title()
+        m = kb.find_model(model_name)
+        return m["channel"] if m else None
+
+    @staticmethod
+    def _pick(place: kb.Place, outlet_type: str, channel: str | None) -> list[tuple[dict[str, Any], float]]:
+        """The nearest outlets: 3 of the caller's channel, or 2 Arena and 2 Nexa showrooms when no model is chosen.
+        Nexa cars go to the nearest Nexa Service workshops when one is within 25 km, Arena cars to Arena workshops."""
+        if outlet_type == "showroom":
+            if channel:
+                return kb.nearest_outlets(place, "showroom", channel)
+            both = kb.nearest_outlets(place, "showroom", "Arena", 2) + kb.nearest_outlets(place, "showroom", "Nexa", 2)
+            return sorted(both, key=lambda x: x[1])
+        if channel == "Nexa":
+            nexa = kb.nearest_outlets(place, "workshop", "Nexa")
+            if nexa and nexa[0][1] <= 25:
+                return nexa
+            return kb.nearest_outlets(place, "workshop")
+        return kb.nearest_outlets(place, "workshop", channel)
+
+    @staticmethod
     def _outlet_suggestion(
-        found: list[dict[str, Any]], cities: list[str], near: str | None, label: str, by_pincode: bool
+        picks: list[tuple[dict[str, Any], float]], place: kb.Place, unplaced: str | None, label: str, in_city: int
     ) -> str:
-        if len(cities) > 1:
+        first, d = picks[0]
+        if place.kind == "city" and in_city == 0:
             return (
-                f"Outlets are in {', '.join(cities[:-1])} and {cities[-1]}. Name these cities and ask which one suits "
-                "the caller before naming outlets."
+                f"There is no {label} in {place.city}. The nearest is {first['name']} in {first['city']}, about "
+                f"{_distance(d):g} km away. Say how far it is, then offer it or a callback."
             )
-        if len(found) == 1:
-            return f"{found[0]['name']} is the only {label} in {cities[0]}. Use it; don't ask the caller to choose."
-        top = kb.proximity_score(found[0], near)
-        if by_pincode or (top > 0 and top > kb.proximity_score(found[1], near)):
-            return f"{found[0]['name']} is the closest to {near}. Suggest it and move on to the next step."
+        if place.kind == "city":
+            lead = (
+                f"'{unplaced}' was not found in {place.city}, so these are the {label}s nearest the city centre. "
+                if unplaced
+                else ""
+            )
+            if in_city > len(picks):
+                return (
+                    f"{lead}{place.city} has {in_city} {label}s. Ask the caller's area or PIN code to find the closest, "
+                    "unless one of these suits them."
+                )
+            if len(picks) == 1 or in_city == 1:
+                return f"{lead}{first['name']} is the only {label} in {place.city}. Use it; don't ask the caller to choose."
+            return f"{lead}Name these {label}s and ask which suits the caller."
+        if d > 25:
+            return (
+                f"The nearest {label} to {place.name} is {first['name']} in {first['city']}, about {_distance(d):g} km "
+                "away. Say how far it is, then offer it or a callback."
+            )
+        mixed = len({o["channel"] for o, _ in picks}) > 1 and label == "showroom"
         return (
-            f"Name these {label}s and ask which is nearer for the caller. If they said any is fine, use "
-            f"{found[0]['name']}."
+            f"{first['name']} is the closest to {place.name}, about {_distance(d):g} km away. Suggest it and move on"
+            + ("; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else ".")
         )
 
     def outlets(
         self, location: str, purpose: OutletPurpose, model_name: str | None = None, near: str | None = None
     ) -> dict[str, Any]:
-        if not near and kb.city_for_pincode(location):
-            near = location
-        if location.strip().lower() in ("india", "bharat", "hindustan", "all india"):
-            raise ValidationError("That is the whole country, not a place. Ask which city the caller is in.")
-        region, cities = kb.resolve_location(location)
-        if not cities:
-            offer = (
-                f"the helpline {HELPLINE}" if purpose == "service" else f"a sales callback or the helpline {HELPLINE}"
-            )
+        if kb.is_whole_country(location) and not (near or "").strip():
             raise ValidationError(
-                f"'{location}' is not covered by this line yet, so name no outlet there. Say so, name a few covered "
-                f"cities, and offer {offer}. Covered: {coverage_summary()}."
+                "That is the whole country, not a place. Ask which city or area the caller is in, or their PIN code."
             )
         outlet_type = "workshop" if purpose == "service" else "showroom"
-        channel = None
-        if model_name and outlet_type == "showroom":
-            if model_name.strip().lower() in ("arena", "nexa"):
-                channel = model_name.strip().title()
-            else:
-                m = kb.find_model(model_name)
-                channel = m["channel"] if m else None
-        found = kb.rank_by_proximity([o for city in cities for o in kb.find_outlets(city, outlet_type, channel)], near)
-        if near:
-            found = found[:3]
-        label = f"{channel} {outlet_type}" if channel else outlet_type
-        by_pincode = len(re.sub(r"\D", "", near or "")) == 6
+        channel = self._channel(model_name)
+        label = f"{channel} {outlet_type}" if channel and outlet_type == "showroom" else outlet_type
+        found = kb.locate(location, near)
+        if found.options:
+            places = [p.city for p in found.options]
+            return {
+                "cities": places,
+                "hours": kb.outlet_hours(outlet_type),
+                "outlets": [],
+                "suggestion": f"'{near or location}' could be in {', '.join(places[:-1])} or {places[-1]}. Ask which "
+                f"city, offering {places[0]} as the likely one, then call find_outlets again.",
+            }
+        if found.place is None and found.state:
+            cities = kb.top_cities(found.state)
+            return {
+                "region": found.state,
+                "cities": cities,
+                "hours": kb.outlet_hours(outlet_type),
+                "outlets": [],
+                "suggestion": f"{found.state} has {label}s in many places. Ask which city or area the caller is in, "
+                f"naming a few of these: {', '.join(cities[:4])}.",
+            }
+        if found.place is None:
+            raise ValidationError(
+                f"'{found.unplaced or location}' was not found. Ask which city it is in, or the caller's PIN code."
+            )
+        place = found.place
+        picks = self._pick(place, outlet_type, channel)
+        in_city = 0
+        if place.kind == "city":
+            in_city = sum(
+                1
+                for o in kb.outlets()
+                if o["type"] == outlet_type
+                and (channel is None or outlet_type == "workshop" or o["channel"] == channel)
+                and (o["city"] == place.city or kb.km((o["lat"], o["lng"]), place.point) <= 12)
+            )
         result: dict[str, Any] = {
-            "cities": cities,
-            "hours": kb.outlet_hours(outlet_type),
+            "searched_near": place.name,
+            "cities": sorted({o["city"] for o, _ in picks}),
+            "hours": kb.outlet_hours(picks[0][0]),
             "outlets": [
                 {
                     "outlet_id": o["id"],
                     "name": o["name"],
                     "city": o["city"],
                     "address": o["address"],
+                    **({"distance_km": _distance(d)} if place.kind != "city" or not in_city else {}),
+                    **({"phone": o["phone"]} if o.get("phone") else {}),
+                    **({"hours": kb.outlet_hours(o)} if outlet_type == "showroom" else {}),
                     **({"sells": f"{o['channel']} models"} if outlet_type == "showroom" else {}),
+                    **({"services": "Nexa cars"} if outlet_type == "workshop" and o["channel"] == "Nexa" else {}),
                 }
-                for o in found
+                for o, d in picks
             ],
         }
-        if region:
-            result["region"] = region
-        if near:
-            result["closest_first_to"] = near
+        if place.approximate and place.kind == "pin":
+            result["note"] = f"{place.name} is placed approximately, from neighbouring PIN codes."
         if outlet_type == "showroom" and purpose == "test_drive":
             result["home_test_drive"] = "Available from every showroom: the car comes to the customer's home or office."
-        result["suggestion"] = self._outlet_suggestion(found, cities, near, label, by_pincode)
+        result["suggestion"] = self._outlet_suggestion(picks, place, found.unplaced, label, in_city)
         return result
 
     def _outlet(self, outlet_id: str, purpose: BookingKind) -> dict[str, Any]:
@@ -282,11 +359,10 @@ class SupportDesk:
         if free:
             where = " and ".join("at the showroom" if k == "test_drive" else "at home" for k in free)
             return f"{said} is free{'' if kinds == ['service'] else ' ' + where}."
-        open_h, close_h = OPEN_HOURS[o["type"]]
+        open_h, close_h = _open_window(o)
         if not open_h <= _hour(wanted) < close_h:
             return (
-                f"{said} is outside opening hours ({kb.outlet_hours(o['type'])}). Say so, then offer the closest "
-                "times listed."
+                f"{said} is outside opening hours ({kb.outlet_hours(o)}). Say so, then offer the closest times listed."
             )
         return f"{said} is not free. Offer the closest times listed."
 
@@ -455,15 +531,15 @@ class SupportDesk:
         if outlet_id:
             o = self._outlet(outlet_id, "callback")
         else:
-            _, cities = kb.resolve_location(location)
-            showrooms = [o for city in cities for o in kb.find_outlets(city, "showroom")]
-            if showrooms:
-                o = next((s for s in showrooms if m and s["channel"] == m["channel"]), showrooms[0])
+            place = kb.locate(location).place
+            nearest = kb.nearest_outlets(place, "showroom", m["channel"] if m else None, 1) if place else []
+            if nearest and nearest[0][1] <= 50:
+                o = nearest[0][0]
             else:
-                # Places this line doesn't cover yet go to the national sales desk instead of a local showroom.
+                # A place that can't be read, or far from any showroom, goes to the national sales desk.
                 o = {
                     "id": "NATIONAL",
-                    "city": location.strip().title(),
+                    "city": place.city if place else location.strip().title(),
                     "name": "Maruti Suzuki sales team",
                     "address": "",
                 }
