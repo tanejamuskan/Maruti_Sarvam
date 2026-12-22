@@ -1,0 +1,34 @@
+cities: 3111
+probe NRM/S Delhi 30 km: 68 rows, types=['S']
+probe NRM/1S Delhi 30 km: 0 rows, types=[]
+probe NRM/2S Delhi 30 km: 222 rows, types=['2S']
+  sample NRM/2S: {"channel": "NRM", "cityCd": "444", "cityDesc": "NEW DELHI", "consgCd": "DL05082", "addr1": "A 9, BLOCK A,", "addr2": "DDA MARKET", "addr3": "MATA SUNDARI LANE, DELHI", "category": "DDT", "ceoMail": "rajiv.jain@lmc.ind.in", "mapCd": "11387", "name": "LMC AUTOMOTIVE CO PVT LTD", "type": "2S", "phone": "7290096436", "superMail": "cp@lmc.ind.in", "email": null, "isActive": true, "latitude": "28.634793", "longitude": "77.231465", "locCd": "NDW", "location": "HCMR COMPLEX-SPR", "forCd": "08", "mulCd": "DL05", "mulSprCd": "DL05", "mulSrvCd": "DL05", "outletCd": "09", "parentGrp": "LKSMI", "pin": "110002", "region": "CENTRAL 1", "regionCd": "C1", "salesStockYardYN": "N", "sparesStockYardYN": "N", "stateDesc": "Delhi", "stateCd": "DL", "zone": "C", "outletType": null, "mosCategory": null, "mosNexaRoc": "563781", "mosArenaRoc": "554782", "dealerUniqueCd": "DL05-08-0009", "principleMapCode": 1, "distance": 3194.5305304500303, "msilTerminatedDate": null, "salLiveDate": null, "msilActDate": "2014-11-15 00:00:00", "srvLiveDate": "2014-11-15 00:00:00", "dealerPhoneNumber2": null, "mosBusinessHoursFrom": null, "mosBusinessHoursTo": null, "dealerType": "2S", "isEBookingAllowed": false, "isNonFunctional": false, "smartFinanceAvailable": false, "subscriptionServiceAvailable": false, "altEmail": null, "altPhoneNumber": "7290096436", "altDealerAddress": {"addressLine1": "A 9, Block A,", "addressLine2": "Dda Market", "addressLine3": "Mata Sundari Lane, Delhi", "pinCode": "110002"}, "websiteLink":
+probe NRM/3S Delhi 30 km: 6 rows, types=['3S']
+probe NRM/4S Delhi 30 km: 0 rows, types=[]
+probe NRM/B Delhi 30 km: 0 rows, types=[]
+probe NRM/BS Delhi 30 km: 0 rows, types=[]
+probe NRM/TV Delhi 30 km: 31 rows, types=['TV']
+probe NRM/W2 Delhi 30 km: 0 rows, types=[]
+probe NRM/S2 Delhi 30 km: 0 rows, types=[]
+probe EXC/S Delhi 30 km: 42 rows, types=['S']
+probe EXC/1S Delhi 30 km: 0 rows, types=[]
+probe EXC/2S Delhi 30 km: 33 rows, types=['2S']
+  sample EXC/2S: {"channel": "EXC", "cityCd": "053", "cityDesc": "DELHI", "consgCd": "08NN", "addr1": "C-46, INDUSTRIAL AREA,", "addr2": "OKHLA, PHASE 2", "addr3": "DELHI", "category": "DDL", "ceoMail": "vishal.sawhney@trsawhneymotors.com", "mapCd": "12603", "name": "T R SAWHNEY AUTOMOBILES PVT LTD", "type": "2S", "phone": "8929810820", "superMail": null, "email": null, "isActive": true, "latitude": "28.55978", "longitude": "77.2073", "locCd": "OKH", "location": "OKHLA-2S(NEXA)", "forCd": "08", "mulCd": "08NN", "mulSprCd": "08NN", "mulSrvCd": "08NN", "outletCd": "01", "parentGrp": "TRSAP", "pin": "110020", "region": "CENTRAL 1", "regionCd": "C1", "salesStockYardYN": "N", "sparesStockYardYN": "Y", "stateDesc": "Delhi", "stateCd": "DL", "zone": "C", "outletType": "O", "mosCategory": "N", "mosNexaRoc": "563781", "mosArenaRoc": "554782", "dealerUniqueCd": "08NN-08-0001", "principleMapCode": 1, "distance": 6020.130816680737, "msilTerminatedDate": null, "salLiveDate": null, "msilActDate": "2018-04-27 00:00:00", "srvLiveDate": "2018-04-27 00:00:00", "dealerPhoneNumber2": null, "mosBusinessHoursFrom": null, "mosBusinessHoursTo": null, "dealerType": "2S", "isEBookingAllowed": false, "isNonFunctional": false, "smartFinanceAvailable": false, "subscriptionServiceAvailable": false, "altEmail": null, "altPhoneNumber": null, "altDealerAddress": {"addressLine1": "C-46, Industrial Area,", "addressLine2": "Okhla, Phase 2", "addressLine3": "Delhi", "pinCode": "110020"}, "websiteLink": null, "businessHoursFrom":
+probe EXC/3S Delhi 30 km: 0 rows, types=[]
+probe EXC/4S Delhi 30 km: 0 rows, types=[]
+probe EXC/B Delhi 30 km: 0 rows, types=[]
+probe EXC/BS Delhi 30 km: 0 rows, types=[]
+probe EXC/TV Delhi 30 km: 0 rows, types=[]
+probe EXC/W2 Delhi 30 km: 0 rows, types=[]
+probe EXC/S2 Delhi 30 km: 0 rows, types=[]
+query points: 234 combos: [('NRM', '2S'), ('NRM', '3S'), ('NRM', 'S'), ('EXC', '2S'), ('EXC', '3S'), ('EXC', 'S')]
+  200 queries, 2370 unique, 54s
+  400 queries, 3960 unique, 78s
+  600 queries, 5152 unique, 108s
+  800 queries, 5536 unique, 129s
+  1000 queries, 6437 unique, 162s
+  1200 queries, 7439 unique, 189s
+  1400 queries, 8777 unique, 231s
+queries: 1404 failed: 0 unique: 8777 largest responses: [408, 411, 416, 420, 487]
+by channel/query/type: {'EXC/2S/type=2S': 580, 'EXC/S/type=S': 711, 'NRM/2S/type=2S': 4332, 'NRM/3S/type=3S': 1029, 'NRM/S/type=S': 2125}
+done in 233s
