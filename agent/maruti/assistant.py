@@ -13,6 +13,7 @@ from livekit.agents import Agent, ModelSettings, RunContext, ToolError, function
 
 from .bookings import Booking
 from .desk import SupportDesk
+from .knowledge import catalog
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
 from .validation import ValidationError
@@ -111,6 +112,14 @@ _YES = re.compile(
     r"do it|cancel it|हाँ|हां|जी)",
     re.I,
 )
+_DAY = re.compile(
+    r"\b(?:today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|aaj|kal|parso|"
+    r"\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*)\b|"
+    r"आज|कल|परसों|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार",
+    re.I,
+)
+_BOOKING_FLOW = re.compile(r"test ?drive|servic|\bbook|appointment|टेस्ट ड्राइव|सर्विस|बुक", re.I)
+_MODEL = re.compile("|".join(re.escape(m["name"]) for m in catalog()), re.I)
 _TEN_DIGITS = re.compile(r"(?:\d[\s-]?){10}")
 _ASKED_TO_BOOK = re.compile(
     r"shall i (?:book|go ahead|confirm|cancel|reschedule)|should i (?:book|cancel)|do you want me to (?:book|cancel)|"
@@ -179,6 +188,24 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         return (
             " The caller wants the earliest slot, so don't ask their area: call check_availability now, with no date "
             "unless they named a day, at the outlet they chose or else the first one listed."
+        )
+    outlets_found = any(
+        i.type == "function_call_output" and i.name == "find_outlets" and '"outlet_id"' in i.output for i in items
+    )
+    asked = " ".join(i.text_content or "" for i in items if i.type == "message" and i.role == "user")
+    models = {m.lower() for m in _MODEL.findall(text)}
+    fresh = "find_outlets" in called_this_turn or not models
+    if (
+        _DAY.search(text)
+        and outlets_found
+        and fresh
+        and len(models) < 2
+        and _BOOKING_FLOW.search(asked)
+        and not called_this_turn - {"find_outlets"}
+    ):
+        return (
+            " They gave a day: call check_availability for the day they said now, at the outlet they chose or else "
+            "the first one listed, instead of asking whether to check."
         )
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
         return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."

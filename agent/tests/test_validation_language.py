@@ -237,6 +237,17 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     emergency.add_message(role="assistant", content="Switch on your hazard lights.")
     emergency.add_message(role="user", content="The pedal goes all the way down.")
     assert "Don't repeat the safety line" in tool_hint(emergency, "The pedal goes all the way down.")
+    found = '{"outlets": [{"outlet_id": "S-1"}]}'
+    day = ChatContext.empty()
+    day.add_message(role="user", content="I want a Swift test drive in Pune.")
+    day.items.append(FunctionCall(call_id="f", name="find_outlets", arguments="{}"))
+    day.items.append(FunctionCallOutput(call_id="f", name="find_outlets", output=found, is_error=False))
+    day.add_message(role="assistant", content="Arena MY Car in Wakad is closest. Which day suits you?")
+    day.add_message(role="user", content="This Saturday, evening please.")
+    assert "check_availability for the day" in tool_hint(day, "This Saturday, evening please.")
+    switch = "Actually, make it the Baleno instead, and Sunday."
+    day.add_message(role="user", content=switch)
+    assert tool_hint(day, switch) == ""
     faq = "How many free services do I get on a new car?"
     assert "search_faq" in tool_hint(ctx_with(faq), faq)
     bengali = "আমার গাড়ির সার্ভিস কবে করাতে হবে? এটা এক বছর পুরনো।"
