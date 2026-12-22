@@ -1027,15 +1027,20 @@ def render(sc: Scenario, turns: list[Turn], results: list[tuple[str, str | None]
 async def main(selected: list[str]) -> int:
     scenarios = [s for s in SCENARIOS if not selected or s.name in selected or s.branch in selected]
     llm = build_llm()
-    gate = asyncio.Semaphore(int(os.getenv("EVAL_CONCURRENCY", "4")))
+    gate = asyncio.Semaphore(int(os.getenv("EVAL_CONCURRENCY", "2")))
 
     async def one(sc: Scenario) -> tuple[str, list[tuple[str, str | None]]]:
         async with gate:
             start = time.monotonic()
-            try:
-                turns, results = await run_scenario(sc, llm)
-            except Exception as e:
-                turns, results = [], [("ran without error", f"{type(e).__name__}: {e}")]
+            for attempt in range(3):
+                try:
+                    turns, results = await run_scenario(sc, llm)
+                    break
+                except Exception as e:
+                    turns, results = [], [("ran without error", f"{type(e).__name__}: {e}")]
+                    if "429" not in str(e) or attempt == 2:
+                        break
+                    await asyncio.sleep(20 * (attempt + 1))
             return render(sc, turns, results, time.monotonic() - start), results
 
     outcomes = await asyncio.gather(*(one(sc) for sc in scenarios))
