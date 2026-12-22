@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import difflib
 import gzip
+import hashlib
 import json
 import math
+import os
 import re
+import sqlite3
+import tempfile
 from collections import Counter
+from contextlib import closing
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -233,10 +238,71 @@ _NEIGHBOURS = {
 }
 
 
+def build_places_db(path: Path | None = None) -> Path:
+    """Copy places.json.gz into a read-only SQLite file. Every agent process then shares it through the OS page
+    cache instead of holding its own copy of 240,000 localities. Rebuilt when places.json.gz changes."""
+    source = DATA_DIR / "places.json.gz"
+    signature = hashlib.sha1(source.read_bytes()).hexdigest()
+    path = path or DATA_DIR / "places.db"
+    if path.exists():
+        try:
+            with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+                if db.execute("SELECT v FROM meta WHERE k = 'source'").fetchone() == (signature,):
+                    return path
+        except sqlite3.Error:
+            pass
+    if not os.access(path.parent, os.W_OK):
+        path = Path(tempfile.gettempdir()) / "maruti-places.db"
+        if path.exists():
+            return build_places_db(path)
+    with gzip.open(source, "rt", encoding="utf-8") as f:
+        data = json.load(f)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.unlink(missing_ok=True)
+    with closing(sqlite3.connect(tmp)) as db:
+        db.executescript(
+            """
+            CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);
+            CREATE TABLE pins (pin TEXT PRIMARY KEY, lat REAL, lng REAL, district TEXT, state TEXT) WITHOUT ROWID;
+            CREATE TABLE localities (key TEXT, name TEXT, lat REAL, lng REAL, district TEXT, state TEXT);
+            """
+        )
+        db.executemany("INSERT INTO pins VALUES (?, ?, ?, ?, ?)", ((pin, *v) for pin, v in data["pins"].items()))
+        db.executemany(
+            "INSERT INTO localities VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                (_key(name), name, lat, lng, district, state)
+                for name, lat, lng, _pin, district, state in data["localities"]
+            ),
+        )
+        db.execute("CREATE INDEX localities_key ON localities (key)")
+        db.execute("INSERT INTO meta VALUES ('source', ?)", (signature,))
+        db.commit()
+    os.replace(tmp, path)
+    return path
+
+
 @lru_cache(maxsize=1)
-def _places() -> dict[str, Any]:
-    with gzip.open(DATA_DIR / "places.json.gz", "rt", encoding="utf-8") as f:
-        return json.load(f)
+def _places_db() -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{build_places_db()}?mode=ro", uri=True, check_same_thread=False)
+
+
+def _localities(key: str) -> list[tuple[str, float, float, str, str]]:
+    """(name, lat, lng, district, state) of every locality with this name key."""
+    return (
+        _places_db().execute("SELECT name, lat, lng, district, state FROM localities WHERE key = ?", (key,)).fetchall()
+    )
+
+
+def _is_locality(key: str) -> bool:
+    return _places_db().execute("SELECT 1 FROM localities WHERE key = ? LIMIT 1", (key,)).fetchone() is not None
+
+
+@lru_cache(maxsize=256)
+def _locality_keys(prefix: str) -> list[str]:
+    end = prefix[:-1] + chr(ord(prefix[-1]) + 1)
+    query = "SELECT DISTINCT key FROM localities WHERE key >= ? AND key < ?"
+    return [k for (k,) in _places_db().execute(query, (prefix, end))]
 
 
 def km(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -286,6 +352,14 @@ def outlets() -> list[dict[str, Any]]:
     return _dealers()["outlets"]
 
 
+def warm_up() -> None:
+    """Load the outlet indexes and open the places file, so the first location a caller gives is answered at once."""
+    _outlets_by_id()
+    _city_index()
+    _state_index()
+    _is_locality("koramangala")
+
+
 @lru_cache(maxsize=1)
 def _outlets_by_id() -> dict[str, dict[str, Any]]:
     return {o["id"]: o for o in outlets()}
@@ -330,38 +404,23 @@ def _state_index() -> dict[str, str]:
     return index
 
 
-@lru_cache(maxsize=1)
-def _locality_index() -> dict[str, list[list[Any]]]:
-    index: dict[str, list[list[Any]]] = {}
-    for row in _places()["localities"]:
-        index.setdefault(_key(row[0]), []).append(row)
-    return index
-
-
-@lru_cache(maxsize=1)
-def _locality_names_by_prefix() -> dict[str, list[str]]:
-    by: dict[str, list[str]] = {}
-    for name in _locality_index():
-        by.setdefault(name[:2], []).append(name)
-    return by
-
-
 def city_place(c: dict[str, Any]) -> Place:
     return Place(c["name"], c["lat"], c["lng"], "city", c["name"], c["state"], approximate=True)
 
 
 def pin_place(pin: str) -> Place | None:
     """Where a PIN code is. An unknown code falls back to a neighbouring one, then to its sorting district."""
-    pins = _places()["pins"]
-    if pin in pins:
-        lat, lng, district, state = pins[pin]
-        return Place(f"PIN code {pin}", lat, lng, "pin", district, state)
+    db = _places_db()
+    query = "SELECT lat, lng, district, state FROM pins WHERE pin = ?"
+    if row := db.execute(query, (pin,)).fetchone():
+        return Place(f"PIN code {pin}", *row[:2], "pin", *row[2:])
     for step in (1, -1, 2, -2, 3, -3):
         near = f"{int(pin) + step:06d}"
-        if near[:3] == pin[:3] and near in pins:
-            lat, lng, district, state = pins[near]
-            return Place(f"PIN code {pin}", lat, lng, "pin", district, state, approximate=True)
-    same = [v for k, v in pins.items() if k[:3] == pin[:3]]
+        if near[:3] == pin[:3] and (row := db.execute(query, (near,)).fetchone()):
+            return Place(f"PIN code {pin}", *row[:2], "pin", *row[2:], approximate=True)
+    same = db.execute(
+        "SELECT lat, lng, district, state FROM pins WHERE pin BETWEEN ? AND ?", (f"{pin[:3]}000", f"{pin[:3]}999")
+    ).fetchall()
     if not same:
         return None
     lat = sorted(v[0] for v in same)[len(same) // 2]
@@ -415,23 +474,21 @@ def _match_area(text: str, city: dict[str, Any] | None, state: str | None) -> li
     key = _AREA_ALIASES.get(key, key)
     if len(key) < 2:
         return []
-    index = _locality_index()
     around = (city["lat"], city["lng"]) if city else None
     states_ok = ({city["state"]} | _NEIGHBOURS.get(city["state"], set())) if city else ({state} if state else None)
 
-    def keep(rows: list[list[Any]]) -> list[list[Any]]:
-        rows = [r for r in rows if states_ok is None or r[5] in states_ok]
+    def keep(rows: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
+        rows = [r for r in rows if states_ok is None or r[4] in states_ok]
         if around:
             rows = sorted((r for r in rows if km((r[1], r[2]), around) <= 40), key=lambda r: km((r[1], r[2]), around))
         return rows
 
-    rows = keep(index.get(key, []) + (index.get(_DIRECTIONS.sub("", key), []) if _DIRECTIONS.search(key) else []))
+    rows = keep(_localities(key) + (_localities(_DIRECTIONS.sub("", key)) if _DIRECTIONS.search(key) else []))
     if not rows and len(key) >= 5:
-        names = _locality_names_by_prefix().get(key[:2], [])
-        close = difflib.get_close_matches(key, names, n=5, cutoff=0.84 if len(key) >= 7 else 0.9)
-        rows = keep([r for name in close for r in index[name]])
+        close = difflib.get_close_matches(key, _locality_keys(key[:2]), n=5, cutoff=0.84 if len(key) >= 7 else 0.9)
+        rows = keep([r for name in close for r in _localities(name)])
     places: list[Place] = []
-    for name, lat, lng, _pin, district, st in rows:
+    for name, lat, lng, district, st in rows:
         if any(km((lat, lng), p.point) < 15 for p in places):
             continue
         places.append(Place(f"{name}, {city['name'] if city else district}", lat, lng, "area", district, st))
@@ -467,7 +524,7 @@ def locate(location: str, near: str | None = None) -> Located:
                 state = state or st
                 continue
             words = part.split()
-            if _key(part) in _locality_index():
+            if _is_locality(_key(part)):
                 words = words[:1]
             for i in range(1, len(words)):
                 head, tail = " ".join(words[:i]), " ".join(words[i:])

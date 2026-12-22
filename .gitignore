@@ -10,3 +10,4 @@ node_modules/
 web/next-env.d.ts
 secrets.env
 data_raw/
+agent/maruti/data/places.db*

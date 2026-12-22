@@ -14,7 +14,7 @@ COPY --chown=appuser:appuser . .
 RUN mkdir -p /app/data && chown appuser:appuser /app/data
 
 USER appuser
-# Pre-download VAD / turn-detector weights so cold starts are fast.
-RUN python agent.py download-files
+# Pre-download VAD / turn-detector weights and build the places file so cold starts are fast.
+RUN python agent.py download-files && python -c "from maruti.knowledge import build_places_db; build_places_db()"
 
 CMD ["python", "agent.py", "start"]

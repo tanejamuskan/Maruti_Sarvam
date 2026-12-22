@@ -23,7 +23,7 @@ from livekit.plugins import openai, sarvam, silero
 
 from maruti.assistant import MarutiAssistant, publish_ui_event
 from maruti.call_guard import CallGuard
-from maruti.knowledge import stt_keyterms
+from maruti.knowledge import stt_keyterms, warm_up
 from maruti.language import TTS_LANGUAGES
 from maruti.prompts import greeting_for
 
@@ -88,6 +88,7 @@ def build_tts(language: str):
 
 def prewarm(proc: JobProcess) -> None:
     proc.userdata["vad"] = silero.VAD.load()
+    warm_up()
 
 
 server = AgentServer()
