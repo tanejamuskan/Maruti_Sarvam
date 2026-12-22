@@ -193,11 +193,6 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         i.type == "function_call_output" and i.name == "troubleshoot" and '"say_first"' in i.output
         for i in items[prev_user + 1 : last_user]
     )
-    if just_said_first and not called_this_turn:
-        return (
-            " Don't repeat the safety line you just gave: in one or two short sentences, give the next step that "
-            "fits what they said."
-        )
     wonders = re.search(r"\bam i (?:talking|speaking)|\bare you (?:a|an|real)\b", text, re.I)
     if _PERSON.search(text) and not wonders and "transfer_to_human" not in called:
         return (
@@ -218,6 +213,11 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             " The caller said yes: call the tool for it now (book_test_drive, book_service, reschedule_booking, "
             "cancel_booking or request_sales_callback) with the details already agreed, without reading them back "
             "again."
+        )
+    if just_said_first and not called_this_turn:
+        return (
+            " Don't repeat the safety line you just gave: in one or two short sentences, give the next step that "
+            "fits what they said."
         )
     if _CAR_PROBLEM.search(text) and not _BOOKING.search(text) and "troubleshoot" not in called:
         also = ", and search_faq for the warranty," if _WARRANTY.search(text) else ""
@@ -250,6 +250,7 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         and fresh
         and len(models) < 2
         and _BOOKING_FLOW.search(asked)
+        and "check_availability" not in called
         and not called_this_turn - {"find_outlets"}
     ):
         return (
