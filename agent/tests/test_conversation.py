@@ -246,3 +246,33 @@ async def test_booking_details_need_the_matching_number(desk):
         result.expect.next_event().is_function_call(name="get_booking")
         out = json.loads(result.expect.next_event().is_function_call_output().event().item.output)
         assert out["verified"] is True and out["time"] == slot and "9876543210" not in json.dumps(out)
+
+
+async def test_null_strings_from_the_model_do_not_fail_tool_validation(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            [("get_car_info", {"model_name": "Brezza", "budget_lakh": "null", "fuel": "null", "seats": "null"})],
+            [("transfer_to_human", {"reason": "wants a person", "about_recent_service": "false"})],
+            "A customer care advisor will call you back shortly.",
+        ]
+        result = await session.run(user_input="What does the Brezza cost? Also I want a person.")
+        result.expect.next_event().is_function_call(name="get_car_info")
+        out = result.expect.next_event().is_function_call_output()
+        assert not out.event().item.is_error and "Brezza" in out.event().item.output
+        call = result.expect.next_event().is_function_call(name="transfer_to_human")
+        assert json.loads(call.event().item.arguments) == {"reason": "wants a person", "about_recent_service": False}
+        out = result.expect.next_event().is_function_call_output()
+        assert not out.event().item.is_error and "customer care advisor" in out.event().item.output
+
+
+async def test_end_call_after_a_goodbye_finishes_the_run(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [[("end_call", {})], "Thank you for calling Maruti Suzuki. Have a great day."]
+        result = await asyncio.wait_for(session.run(user_input="That's all, thank you. Bye."), timeout=10)
+        result.expect.next_event().is_function_call(name="end_call")
+        out = result.expect.next_event().is_function_call_output()
+        assert not out.event().item.is_error
