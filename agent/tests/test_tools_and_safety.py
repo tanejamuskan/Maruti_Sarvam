@@ -62,6 +62,26 @@ def test_cleaned_arguments_pass_livekit_validation():
     assert validated_arguments(agent.transfer_to_human, _args(agent.transfer_to_human, raw))["reason"]
 
 
+async def test_a_lookup_that_fails_once_is_retried_but_a_booking_change_is_not(desk):
+    agent = MarutiAssistant(desk=desk)
+    calls = []
+
+    def outlets(*args):
+        calls.append("outlets")
+        if len(calls) == 1:
+            raise RuntimeError("database busy")
+        return {"outlets": []}
+
+    def cancel_booking(*args):
+        calls.append("cancel")
+        raise RuntimeError("database busy")
+
+    assert await agent._call(outlets, "Pune", "buy") == {"outlets": []}
+    with pytest.raises(RuntimeError):
+        await agent._call(cancel_booking, "TD-1", "9876543210")
+    assert calls == ["outlets", "outlets", "cancel"]
+
+
 @pytest.mark.parametrize(
     "raw", ["+91 98111 22333", "plus 91 98111 22333", "0091 98111 22333", "098111 22333", "98111-22333"]
 )

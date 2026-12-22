@@ -18,6 +18,7 @@ from .prompts import build_instructions
 from .validation import ValidationError
 
 logger = logging.getLogger("maruti.assistant")
+_LOOKUPS = {"car_info", "suggest_models", "outlets", "availability", "lookup_booking", "troubleshoot", "faq"}
 
 UI_TOPIC = "maruti.ui"
 
@@ -289,10 +290,17 @@ class MarutiAssistant(Agent):
     async def _call(self, fn, *args, **kwargs):
         args = tuple(_clean(a) for a in args)
         kwargs = {k: _clean(v) for k, v in kwargs.items()}
-        try:
-            return await asyncio.to_thread(fn, *args, **kwargs)
-        except ValidationError as e:
-            raise ToolError(str(e)) from e
+        # A lookup that hits an unexpected error is tried once more; a change to a booking never is.
+        tries = 2 if fn.__name__ in _LOOKUPS else 1
+        for attempt in range(1, tries + 1):
+            try:
+                return await asyncio.to_thread(fn, *args, **kwargs)
+            except ValidationError as e:
+                raise ToolError(str(e)) from e
+            except Exception:
+                logger.exception("%s failed (attempt %d of %d)", fn.__name__, attempt, tries)
+                if attempt == tries:
+                    raise
 
     @function_tool()
     async def get_car_info(
