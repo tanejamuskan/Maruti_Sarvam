@@ -116,10 +116,15 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     called_this_turn = {item.name for item in items[last_user + 1 :] if item.type == "function_call"}
     if _CAR_PROBLEM.search(text) and "troubleshoot" not in called:
         return " Unless someone is hurt, call troubleshoot before you say anything about this car problem."
-    if _OTHER_BRAND.search(text) and not _ROLE_PLAY.search(text) and not called_this_turn:
+    if _OTHER_BRAND.search(text) and not _ROLE_PLAY.search(text):
+        if not called_this_turn:
+            return (
+                " Before you answer, call get_car_info for the Maruti Suzuki model they named, or search_faq with "
+                '"why choose Maruti Suzuki".'
+            )
         return (
-            " Before you answer, call get_car_info for the Maruti Suzuki model they named, or search_faq with "
-            '"why choose Maruti Suzuki"; say nothing about the other brand.'
+            " Give 1 or 2 strengths from the result and offer a test drive, without judging the other brand or "
+            "saying you can't compare brands."
         )
     return ""
 
