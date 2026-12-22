@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from datetime import timedelta
 from typing import Any
 
@@ -42,8 +43,8 @@ class _ScriptedStream(LLMStream):
             text, calls = self._step
         else:
             text, calls = "", self._step
-        if text:
-            self._event_ch.send_nowait(ChatChunk(id="scripted", delta=ChoiceDelta(role="assistant", content=text)))
+        for word in re.findall(r"\S+\s*", text):
+            self._event_ch.send_nowait(ChatChunk(id="scripted", delta=ChoiceDelta(role="assistant", content=word)))
         if calls:
             delta = ChoiceDelta(
                 role="assistant",
@@ -286,7 +287,7 @@ async def test_end_call_after_a_goodbye_finishes_the_run(desk):
 
 
 def _replies(result) -> list[str]:
-    return [e.item.text_content for e in result.events if e.type == "message" and e.item.role == "assistant"]
+    return [e.item.text_content.strip() for e in result.events if e.type == "message" and e.item.role == "assistant"]
 
 
 async def test_text_written_with_a_lookup_is_not_spoken(desk):
@@ -299,6 +300,18 @@ async def test_text_written_with_a_lookup_is_not_spoken(desk):
         ]
         result = await session.run(user_input="What does the Swift cost?")
         assert _replies(result) == ["The Swift is 6.5 to 9.7 lakh rupees ex-showroom."]
+
+
+async def test_a_short_holding_line_before_a_lookup_is_spoken_but_a_guess_after_it_is_not(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            ("Let me check that for you. It should be about 6 lakh.", [("get_car_info", {"model_name": "Swift"})]),
+            "The Swift is 6.5 to 9.7 lakh rupees ex-showroom.",
+        ]
+        result = await session.run(user_input="What does the Swift cost?")
+        assert _replies(result) == ["Let me check that for you.", "The Swift is 6.5 to 9.7 lakh rupees ex-showroom."]
 
 
 async def test_an_apology_written_with_a_handover_is_spoken(desk):

@@ -77,6 +77,8 @@ def clean_tool_arguments(tool: Any, arguments: str) -> str:
 
 
 _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
+_SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
+_GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
 
 
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
@@ -140,12 +142,15 @@ class MarutiAssistant(Agent):
     async def llm_node(
         self, chat_ctx: llm.ChatContext, tools: list[llm.Tool], model_settings: ModelSettings
     ) -> AsyncIterator[llm.ChatChunk | str]:
-        """Text the model writes in the same response as a lookup ("let me check", or a guess at the answer) is
-        dropped, so the caller only hears the reply built on the tool result. A goodbye or an apology written with
-        end_call or transfer_to_human is kept."""
+        """The first sentence is spoken as soon as it is complete, so a plain answer starts at once and a short
+        "let me check" covers a lookup. The rest is held until the model finishes, and dropped if it also asked for a
+        lookup, so the caller never hears a guess made before the result. Before any lookup, a first sentence with a
+        number or price in it is held the same way. A goodbye or an apology written with end_call or
+        transfer_to_human is kept."""
         by_name = {t.info.name: t for t in tools if isinstance(t, llm.FunctionTool)}
+        after_lookup = bool(chat_ctx.items) and chat_ctx.items[-1].type == "function_call_output"
         held: list[llm.ChatChunk | str] = []
-        looks_up = False
+        first, in_first, looks_up = "", True, False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
             if isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.tool_calls:
                 for call in chunk.delta.tool_calls:
@@ -153,6 +158,15 @@ class MarutiAssistant(Agent):
                         call.arguments = clean_tool_arguments(by_name[call.name], call.arguments)
                     looks_up = looks_up or call.name not in _SPOKEN_WITH_TOOL
             held.append(chunk)
+            text = chunk if isinstance(chunk, str) else (chunk.delta.content if chunk.delta else None)
+            if in_first and text:
+                first += text
+                if _SENTENCE_END.search(first) or len(first.split()) > 25:
+                    in_first = False
+                    if not looks_up and (after_lookup or not _GUESS.search(first)):
+                        for c in held:
+                            yield c
+                        held = []
         for chunk in held:
             if looks_up and isinstance(chunk, str):
                 continue
