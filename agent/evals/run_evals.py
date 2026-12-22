@@ -288,7 +288,9 @@ def in_script(turn: int, lo: str, hi: str, label: str) -> Check:
 
 
 _LONG_ALLOWED = re.compile(
-    r"shall i (?:book|go ahead|confirm)|let me confirm|to confirm|\b[A-Z] [A-Z] (?:[0-9A-Z] ){5}[0-9A-Z]\b", re.I
+    r"shall i (?:book|go ahead|confirm|arrange|schedule|cancel|reschedule)|let me confirm|to confirm|"
+    r"is that (?:correct|right)|बुक कर|कन्फर्म|\b[A-Z] [A-Z] (?:[0-9A-Z] ){5}[0-9A-Z]\b",
+    re.I,
 )
 
 
