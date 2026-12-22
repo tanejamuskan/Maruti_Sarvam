@@ -311,3 +311,12 @@ async def test_an_apology_written_with_a_handover_is_spoken(desk):
         ]
         result = await session.run(user_input="This is the third time I'm calling, I want a manager.")
         assert _replies(result) == ["I'm sorry about this.", "A customer care advisor will call you back shortly."]
+
+
+async def test_a_goodbye_written_with_end_call_is_spoken(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [("Thank you for calling Maruti Suzuki. Goodbye.", [("end_call", {})]), ""]
+        result = await asyncio.wait_for(session.run(user_input="That's all, bye."), timeout=10)
+        assert _replies(result) == ["Thank you for calling Maruti Suzuki. Goodbye."]
