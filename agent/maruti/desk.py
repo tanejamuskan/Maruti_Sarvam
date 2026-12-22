@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import timedelta
 from typing import Any, Literal
 
@@ -51,8 +52,19 @@ def _distance(d: float) -> float:
     return round(d, 1) if d < 10 else float(round(d))
 
 
-def _how_far(d: float) -> str:
+def _how_far(d: float, o: dict[str, Any] | None = None) -> str:
+    if o and o.get("approximate"):
+        return f"somewhere in {o['city']} (its exact spot isn't listed)"
     return "under a kilometre away" if d < 1 else f"about {_distance(d):g} km away"
+
+
+def _spoken_phone(phone: str) -> str:
+    """A landline grouped the way people read it out: 022 4303 0324, 0141 234 5678."""
+    digits = re.sub(r"\D", "", phone)
+    if len(digits) != 11 or not digits.startswith("0"):
+        return phone
+    code = 3 if digits[1:3] in {"11", "20", "22", "33", "40", "44", "79", "80"} else 4
+    return f"{digits[:code]} {digits[code:-4]} {digits[-4:]}"
 
 
 def _open_window(o: dict[str, Any]) -> tuple[int, int]:
@@ -172,9 +184,14 @@ class SupportDesk:
 
     @staticmethod
     def _outlet_suggestion(
-        picks: list[tuple[dict[str, Any], float]], place: kb.Place, unplaced: str | None, label: str, in_city: int
+        picks: list[tuple[dict[str, Any], float]],
+        place: kb.Place,
+        unplaced: str | None,
+        label: str,
+        by_channel: Counter,
     ) -> str:
         first, d = picks[0]
+        in_city = sum(by_channel.values())
         if place.kind == "city" and in_city == 0:
             return (
                 f"There is no {label} in {place.city}. The nearest is {first['name']} in {first['city']}, about "
@@ -187,9 +204,15 @@ class SupportDesk:
                 else ""
             )
             if in_city > len(picks):
+                split = (
+                    f" ({by_channel['Arena']} Arena and {by_channel['Nexa']} Nexa)"
+                    if label == "showroom" and len(by_channel) > 1
+                    else ""
+                )
                 return (
-                    f"{lead}{place.city} has {in_city} {label}s and the caller's area isn't known yet, so give no "
-                    "distances. Ask the caller's area or PIN code to find the closest, unless one of these suits them."
+                    f"{lead}{place.city} has {in_city} {label}s{split} and the caller's area isn't known yet, so give "
+                    "no distances. Ask the caller's area or PIN code to find the closest, unless one of these suits "
+                    "them."
                 )
             if len(picks) == 1 or in_city == 1:
                 return f"{lead}{first['name']} is the only {label} in {place.city}. Use it; don't ask the caller to choose."
@@ -200,7 +223,7 @@ class SupportDesk:
                 "away. Say how far it is, then offer it or a callback."
             )
         mixed = len({o["channel"] for o, _ in picks}) > 1 and label == "showroom"
-        return f"{first['name']} is the closest to {place.name}, {_how_far(d)}. Suggest it and move on" + (
+        return f"{first['name']} is the closest to {place.name}, {_how_far(d, first)}. Suggest it and move on" + (
             "; say which outlets are Arena and which Nexa if the caller has no model in mind." if mixed else "."
         )
 
@@ -240,39 +263,49 @@ class SupportDesk:
             )
         place = found.place
         picks = self._pick(place, outlet_type, channel)
-        in_city = 0
+        in_city: Counter[str] = Counter()
         if place.kind == "city":
-            in_city = sum(
-                1
+            in_city = Counter(
+                o["channel"]
                 for o in kb.outlets()
                 if o["type"] == outlet_type
                 and (channel is None or outlet_type == "workshop" or o["channel"] == channel)
                 and (o["city"] == place.city or kb.km((o["lat"], o["lng"]), place.point) <= 12)
             )
+
+        def entry(o: dict[str, Any], d: float, measured: bool) -> dict[str, Any]:
+            return {
+                "outlet_id": o["id"],
+                "name": o["name"],
+                "city": o["city"],
+                "address": o["address"],
+                **({"distance": _how_far(d, o)} if measured else {}),
+                **({"distance_km": _distance(d)} if measured and not o.get("approximate") else {}),
+                **({"phone": _spoken_phone(o["phone"])} if o.get("phone") else {}),
+                **({"hours": kb.outlet_hours(o)} if outlet_type == "showroom" else {}),
+                **({"sells": f"{o['channel']} models"} if outlet_type == "showroom" else {}),
+                **({"services": "Nexa cars"} if outlet_type == "workshop" and o["channel"] == "Nexa" else {}),
+            }
+
+        measured = place.kind != "city" or not in_city
         result: dict[str, Any] = {
             "searched_near": place.name,
             "cities": sorted({o["city"] for o, _ in picks}),
             "hours": kb.outlet_hours(picks[0][0]),
-            "outlets": [
-                {
-                    "outlet_id": o["id"],
-                    "name": o["name"],
-                    "city": o["city"],
-                    "address": o["address"],
-                    **({"distance_km": _distance(d)} if place.kind != "city" or not in_city else {}),
-                    **({"phone": o["phone"]} if o.get("phone") else {}),
-                    **({"hours": kb.outlet_hours(o)} if outlet_type == "showroom" else {}),
-                    **({"sells": f"{o['channel']} models"} if outlet_type == "showroom" else {}),
-                    **({"services": "Nexa cars"} if outlet_type == "workshop" and o["channel"] == "Nexa" else {}),
-                }
-                for o, d in picks
-            ],
+            "outlets": [entry(o, d, measured) for o, d in picks],
         }
         if place.approximate and place.kind == "pin":
             result["note"] = f"{place.name} is placed approximately, from neighbouring PIN codes."
         if outlet_type == "showroom" and purpose == "test_drive":
             result["home_test_drive"] = "Available from every showroom: the car comes to the customer's home or office."
         result["suggestion"] = self._outlet_suggestion(picks, place, found.unplaced, label, in_city)
+        if found.also and (other := self._pick(found.also, outlet_type, channel)):
+            o, d = other[0]
+            result["also_near"] = {"searched_near": found.also.name, "outlets": [entry(o, d, False)]}
+            result["suggestion"] = (
+                f"The caller named two places. Offer one {label} in each, {picks[0][0]['name']} for "
+                f"{place.name} and {o['name']} for {found.also.name}, and ask which suits them."
+            )
         return result
 
     def _outlet(self, outlet_id: str, purpose: BookingKind) -> dict[str, Any]:

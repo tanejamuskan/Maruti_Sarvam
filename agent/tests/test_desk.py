@@ -1,10 +1,12 @@
+import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import pytest
 
 from maruti import knowledge as kb
 from maruti.bookings import BookingStore
-from maruti.desk import SupportDesk
+from maruti.desk import SupportDesk, _spoken_phone
 from maruti.validation import ValidationError, normalize_slot, today_ist
 
 
@@ -307,9 +309,43 @@ def test_closest_outlets_by_pincode_and_area(desk):
     assert by_pin["searched_near"] == "PIN code 411045"
     distances = [o["distance_km"] for o in by_pin["outlets"]]
     assert distances == sorted(distances) and distances[0] < 5 and len(distances) <= 4
-    by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Thane")
-    assert by_area["searched_near"] == "Thane, Mumbai" and by_area["outlets"][0]["distance_km"] < 5
+    by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Lower Parel")
+    assert by_area["searched_near"] == "Lower Parel, Mumbai" and by_area["outlets"][0]["distance_km"] < 5
+    assert by_area["outlets"][0]["distance"] == "under a kilometre away"
     assert "home_test_drive" in by_area
+
+
+def test_two_named_towns_get_one_outlet_each(desk):
+    res = desk.outlets("Gurgaon", "test_drive", near="Noida")
+    assert {res["searched_near"], res["also_near"]["searched_near"]} == {"Gurugram", "Noida"}
+    assert "two places" in res["suggestion"]
+
+
+def test_a_city_wide_answer_splits_arena_and_nexa(desk):
+    res = desk.outlets("Bengaluru", "test_drive")
+    assert re.search(r"Bengaluru has \d+ showrooms \(\d+ Arena and \d+ Nexa\)", res["suggestion"])
+    assert all("distance" not in o for o in res["outlets"])
+
+
+def test_parallel_lookups_share_the_places_database():
+    # The model may look up two places at once; each tool call runs in its own thread.
+    asks = [("Bengaluru", "Koramangla"), ("Mumbai", "Andheri West"), ("Kolkata", "Salt Lake"), ("Pune", "Banerr")]
+    asks += [("Hyderabad", "Banjara Hils"), ("Chennai", "Velacheri"), ("Delhi", "Lajpat Nagr"), ("Noida", "Sec 62")]
+
+    def look_up_all(_):
+        return [str(kb.locate(city, near).place) for city, near in asks * 5]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(look_up_all, range(8)))
+    assert all(r == results[0] for r in results)
+
+
+@pytest.mark.parametrize(
+    ("phone", "spoken"),
+    [("02243030324", "022 4303 0324"), ("01412345678", "0141 234 5678"), ("08046801234", "080 4680 1234")],
+)
+def test_landlines_are_grouped_by_their_std_code(phone, spoken):
+    assert _spoken_phone(phone) == spoken
 
 
 def test_home_test_drive_uses_its_own_capacity(desk):
@@ -429,7 +465,7 @@ def test_car_info_is_speakable_and_suggests_models(desk):
         ("Pune", "Kharadi", "Kharadi, Pune"),
         ("Hyderabad", "Madhapur", "Madhapur, Hyderabad"),
         ("Chennai", "T Nagar", "Thyagaraya Nagar, Chennai"),
-        ("Mumbai", "Thane", "Thane, Mumbai"),
+        ("Mumbai", "Thane", "Thane"),
         ("Andheri West Mumbai", None, "Andheri, Mumbai"),
         ("Bangalore", "560 034", "PIN code 560034"),
         ("Delhi", "Connaught Place", "Connaught Place, Delhi"),

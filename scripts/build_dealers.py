@@ -352,7 +352,15 @@ def outlet(r: dict, kind: str) -> dict | None:
         area_from_location(r.get("location")),
         *address_places(r, city),
     ]
-    area = next((a for a in areas[:2] if a), "") or area_from_address(r, city) or city
+    # "Tal-Mulshi" names the taluka and "Express Highway" a road through many places; prefer a locality.
+    plain = [a for a in areas if a and not ADMIN_PREFIX.match(a) and not GENERIC_AREA.match(a)]
+    area = (
+        next((a for a in areas[:2] if a in plain), "")
+        or next((a for a in areas[:2] if a and not ADMIN_PREFIX.match(a)), "")
+        or (plain[0] if plain else "")
+        or ADMIN_PREFIX.sub("", next((a for a in areas if a), "")).strip()
+        or city
+    )
     if kind == "showroom":
         name = f"{channel} {dealer}, {area}"
     else:
@@ -377,6 +385,12 @@ def outlet(r: dict, kind: str) -> dict | None:
     }
 
 
+ADMIN_PREFIX = re.compile(r"(?i)^(?:tal(?:uka)?|teh(?:sil)?|dist(?:t|rict)?)\b[\s.:-]*")
+GENERIC_AREA = re.compile(
+    r"(?i)^(?:village|industrial (?:estate|area)|main road|bye? ?pass(?: road)?|(?:national |express )?highway)$"
+)
+
+
 def place_key(name: str) -> str:
     return re.sub(r"[^a-z]", "", name.lower())
 
@@ -390,14 +404,13 @@ def fix_areas(outlets: list[dict], reference: dict[str, list[tuple[float, float,
         pts = [(a, b) for a, b, st in reference.get(place_key(area), []) if st == o["state"]]
         return min((km((o["lat"], o["lng"]), q) for q in pts), default=None)
 
-    generic = re.compile(r"(?i)^(?:industrial (?:estate|area)|main road|bye? ?pass(?: road)?|(?:national )?highway)$")
     fixed = 0
     for o in outlets:
         d = distance(o, o["area"])
         if d is None or d <= 8:
             continue
         for other in o["_areas"]:
-            if generic.match(other):
+            if GENERIC_AREA.match(other):
                 continue
             near = distance(o, other)
             if near is not None and near <= 3 and o["name"].endswith(o["area"]):
@@ -580,10 +593,36 @@ def build_places(
         if pin in pin_point and d in district_point and km(pin_point[pin], district_point[d]) > 200:
             del pin_point[pin]
 
+    # Some outlets carry another branch's coordinates (an Adoni showroom at a Hyderabad spot). Where the outlet's
+    # area is a post office of its PIN code and two or more of that PIN's offices agree on a spot far from the
+    # outlet, the outlet moves there, unless GeoNames puts a place of that name nearer the outlet's own spot.
+    named = defaultdict(list)
+    if geonames and geonames.exists():
+        with gzip.open(geonames, "rt", encoding="utf-8") as f:
+            for line in f:
+                _id, name, ascii_name, lat, lng, *_ = line.rstrip("\n").split("\t")
+                named[place_key(ascii_name or name)].append((float(lat), float(lng)))
+    moved = 0
+    for o in outlets:
+        pin, key = o["pincode"], place_key(o["area"])
+        if not pin or pin not in pin_point or o.get("approximate"):
+            continue
+        at, here = pin_point[pin], (o["lat"], o["lng"])
+        offices_here = [x for x in by_pin[pin] if x["p"] and km(x["p"], at) <= 5]
+        if (
+            km(here, at) > 15
+            and len(offices_here) >= 2
+            and key in {place_key(x["name"]) for x in offices_here}
+            and min((km(q, at) for q in named[key]), default=0) < min((km(q, here) for q in named[key]), default=1)
+        ):
+            o["lat"], o["lng"], o["approximate"] = round(at[0], 6), round(at[1], 6), True
+            moved += 1
+    print(f"outlets moved to the post office of their own area and PIN code: {moved}")
+
     # Maruti's own coordinates for outlets are more precise than the directory's; trust them where they disagree.
     outlet_pts = defaultdict(list)
     for o in outlets:
-        if o["pincode"]:
+        if o["pincode"] and not o.get("approximate"):
             outlet_pts[o["pincode"]].append((o["lat"], o["lng"]))
     fixed = 0
     for pin, pts in outlet_pts.items():
@@ -677,9 +716,13 @@ def build_places(
     return pins, localities, districts
 
 
-def post_office_points(csv_path: Path) -> dict[str, list[tuple[str, tuple[float, float]]]]:
-    """Post-office names (letters only) and where they are, from the India Post directory."""
+def post_office_points(
+    csv_path: Path,
+) -> tuple[dict[str, list[tuple[str, tuple[float, float]]]], dict[str, tuple[float, float]]]:
+    """Post-office names (letters only) and where they are, and where each PIN code is (the middle of its post
+    offices), from the India Post directory."""
     points = defaultdict(list)
+    by_pin = defaultdict(list)
     with open(csv_path, encoding="utf-8", errors="replace") as f:
         for r in csv.DictReader(f):
             try:
@@ -691,7 +734,21 @@ def post_office_points(csv_path: Path) -> dict[str, list[tuple[str, tuple[float,
             if 6 < lat < 37.5 and 68 < lng < 97.6:
                 key = re.sub(r"[^a-z]", "", office_name(r["officename"]).lower())
                 points[key].append((state_name(r["statename"]), (lat, lng)))
-    return points
+                by_pin[re.sub(r"\D", "", r["pincode"])].append((lat, lng))
+    # The directory reuses some placeholder coordinates across unrelated PIN codes.
+    pins_at = defaultdict(set)
+    for pin, pts in by_pin.items():
+        for p in pts:
+            pins_at[(round(p[0], 3), round(p[1], 3))].add(pin)
+    pin_points = {}
+    for pin, pts in by_pin.items():
+        pts = [p for p in pts if len(pins_at[(round(p[0], 3), round(p[1], 3))]) < 3]
+        if pts:
+            mid = median_point(pts)
+            near = [p for p in pts if km(p, mid) <= 25]
+            if near:
+                pin_points[pin] = median_point(near)
+    return points, pin_points
 
 
 def spaced_city_names(cities: list[dict], localities: list[list]) -> dict[tuple[str, str], str]:
@@ -744,7 +801,7 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
     # The locator's city list often gives a town another town's coordinates (Raipur in Chhattisgarh sits at Raipur
     # in West Bengal), and a few outlets carry a town name that isn't theirs. So a city's centre is the middle of
     # its own outlets, and post-office names (India Post) decide which town names are real where they are used.
-    offices = post_office_points(pincode_csv)
+    offices, pin_at = post_office_points(pincode_csv)
 
     def named_near(name: str, state: str, p: tuple[float, float], limit_km: float) -> bool:
         names = (
@@ -787,6 +844,58 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
             o["city"] = nearest[1][0]
             moved += 1
     print(f"outlets moved from another state's town name to the nearest city: {moved}")
+
+    def master_point(c: dict) -> tuple[str, str, tuple[float, float] | None]:
+        name, state = city_name(c.get("cityDesc") or ""), state_name(c.get("stateDesc") or "")
+        p = coords(c)
+        if not (p and named_near(name, state, p, 30)):
+            same = [q for st, q in offices.get(re.sub(r"[^a-z]", "", name.lower()), []) if st == state]
+            p = median_point(same) if same and all(km(q, median_point(same)) <= 30 for q in same) else None
+        return name, state, p
+
+    towns = {(name, state): p for name, state, p in map(master_point, master) if name and p}
+    # An outlet far from the rest of its town: if its PIN code is in the town, the locator's coordinates are wrong
+    # and the PIN code's are used; if its PIN code is where the coordinates say, the town name is wrong and the
+    # outlet goes to the nearest town (a Madanapalle showroom filed under Chittoor).
+    centre = centres(rows)
+    placed = renamed = 0
+    for o in rows:
+        here, town = (o["lat"], o["lng"]), centre[(o["city"], o["state"])]
+        pin = pin_at.get(o["pincode"])
+        if km(here, town) <= 40 or not pin:
+            continue
+        if km(here, pin) > 30 and (
+            km(pin, town) <= 40
+            # A town with few outlets has no reliable middle; its post offices say where it is.
+            or (named_near(o["city"], o["state"], pin, 30) and not named_near(o["city"], o["state"], here, 30))
+        ):
+            o["lat"], o["lng"] = round(pin[0], 6), round(pin[1], 6)
+            placed += 1
+        elif km(here, pin) <= 30:
+            nearest = min(
+                (
+                    (km(p, here), k)
+                    for k, p in {**towns, **centre}.items()
+                    if k[1] == o["state"] and k != (o["city"], o["state"])
+                ),
+                default=None,
+            )
+            if nearest and nearest[0] <= 25:
+                o["city"] = nearest[1][0]
+                renamed += 1
+    sizes = Counter((o["city"], o["state"]) for o in rows)
+    centre = centres(rows)
+    guessed = 0
+    for o in rows:
+        key = (o["city"], o["state"])
+        if sizes[key] >= 5 and km((o["lat"], o["lng"]), centre[key]) > 40 and not pin_at.get(o["pincode"]):
+            # Better the middle of its town than hundreds of kilometres away.
+            o["lat"], o["lng"], o["approximate"] = round(centre[key][0], 6), round(centre[key][1], 6), True
+            guessed += 1
+    print(
+        f"outlets placed at their PIN code: {placed}; at the middle of their town: {guessed}; "
+        f"filed under the nearest town: {renamed}"
+    )
     rows.sort(key=lambda o: (o["state"], o["city"], o["type"], o["channel"], o["name"]))
 
     cities: dict[tuple[str, str], dict] = {
@@ -794,13 +903,9 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
     }
     unplaced = 0
     for c in master:
-        name, state = city_name(c.get("cityDesc") or ""), state_name(c.get("stateDesc") or "")
+        name, state, p = master_point(c)
         if not name or (name, state) in cities:
             continue
-        p = coords(c)
-        if not (p and named_near(name, state, p, 30)):
-            same = [q for st, q in offices.get(re.sub(r"[^a-z]", "", name.lower()), []) if st == state]
-            p = median_point(same) if same and all(km(q, median_point(same)) <= 30 for q in same) else None
         if p:
             cities[(name, state)] = {"name": name, "state": state, "lat": p[0], "lng": p[1]}
         else:

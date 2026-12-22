@@ -9,6 +9,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import threading
 from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass
@@ -292,9 +293,23 @@ def build_places_db(path: Path | None = None) -> Path:
     return path
 
 
+_thread = threading.local()
+_build_lock = threading.Lock()
+
+
 @lru_cache(maxsize=1)
+def _places_db_path() -> Path:
+    with _build_lock:
+        return build_places_db()
+
+
 def _places_db() -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{build_places_db()}?mode=ro", uri=True, check_same_thread=False)
+    """A read-only connection for this thread: tool calls run in parallel threads, and one SQLite connection
+    can't serve two of them at once."""
+    db = getattr(_thread, "db", None)
+    if db is None:
+        db = _thread.db = sqlite3.connect(f"file:{_places_db_path()}?mode=ro", uri=True)
+    return db
 
 
 def _localities(key: str) -> list[tuple[str, float, float, str, str]]:
@@ -371,6 +386,7 @@ class Located:
     state: str | None = None
     options: list[Place] | None = None
     unplaced: str | None = None
+    also: Place | None = None
 
 
 def outlets() -> list[dict[str, Any]]:
@@ -589,14 +605,14 @@ def locate(location: str, near: str | None = None) -> Located:
                 return Located(place=p)
 
     cities: list[dict[str, Any]] = []
+    near_cities: list[dict[str, Any]] = []
     state: str | None = None
     near_areas: list[str] = []
     areas: list[str] = []
     for text, is_near in ((location, False), (near, True)):
         for part in _parts(text or ""):
             if found := _match_city(part):
-                # A city given as the caller's area (Thane for Mumbai) is a place to measure from.
-                (near_areas.append(part) if is_near else cities.extend(found))
+                (near_cities if is_near else cities).extend(found[:1] if is_near else found)
                 continue
             if st := _match_state(part):
                 state = state or st
@@ -626,6 +642,16 @@ def locate(location: str, near: str | None = None) -> Located:
     city = cities[0] if cities else None
     region_state = state if state and state != NCR else None
 
+    # A town given as the caller's area: the same town under another name (Bombay for Mumbai) adds nothing, a
+    # neighbouring one (Thane for Mumbai) is where to measure from, and a distant one (works in Gurgaon, lives in
+    # Noida) is a second place to offer.
+    for other in near_cities:
+        if city is None:
+            cities, city = [other], other
+        elif other["name"] != city["name"] and not near_areas:
+            apart = km((other["lat"], other["lng"]), (city["lat"], city["lng"]))
+            return Located(place=city_place(other), also=city_place(city) if apart > 25 else None)
+
     unplaced = None
     for area in near_areas + areas:
         if city and _key(area) == _key(city["name"]):
@@ -639,8 +665,9 @@ def locate(location: str, near: str | None = None) -> Located:
             continue
         if city or len(hits) == 1:
             return Located(place=hits[0])
-        busy = sorted(hits, key=lambda p: -_showrooms_near(p.point))
-        if _showrooms_near(busy[0].point) >= 3 * max(1, _showrooms_near(busy[1].point)):
+        # The Andheri people mean is the one with showrooms around it, not a village of the same name.
+        busy = sorted(hits, key=lambda p: -_showrooms_near(p.point, 6))
+        if _showrooms_near(busy[0].point, 6) >= 3 * max(1, _showrooms_near(busy[1].point, 6)):
             return Located(place=busy[0])
         return Located(options=busy[:4])
 
@@ -686,7 +713,8 @@ def nearest_outlets(
         for o in outlets()
         if o["type"] == outlet_type and (channel is None or o["channel"] == channel)
     ]
-    found.sort(key=lambda x: x[1])
+    # An outlet placed at its town's centre (its own spot unknown) ranks behind one measured nearly as close.
+    found.sort(key=lambda x: x[1] + (3 if x[0].get("approximate") else 0))
     return found[:limit]
 
 
