@@ -26,7 +26,8 @@ from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
 from maruti.validation import today_ist
 
-Step = str | list[tuple[str, dict[str, Any]]]
+Calls = list[tuple[str, dict[str, Any]]]
+Step = str | Calls | tuple[str, Calls]
 
 
 class _ScriptedStream(LLMStream):
@@ -36,16 +37,22 @@ class _ScriptedStream(LLMStream):
 
     async def _run(self) -> None:
         if isinstance(self._step, str):
-            delta = ChoiceDelta(role="assistant", content=self._step)
+            text, calls = self._step, []
+        elif isinstance(self._step, tuple):
+            text, calls = self._step
         else:
+            text, calls = "", self._step
+        if text:
+            self._event_ch.send_nowait(ChatChunk(id="scripted", delta=ChoiceDelta(role="assistant", content=text)))
+        if calls:
             delta = ChoiceDelta(
                 role="assistant",
                 tool_calls=[
                     FunctionToolCall(name=n, arguments=json.dumps(a), call_id=f"call_{i}_{n}")
-                    for i, (n, a) in enumerate(self._step)
+                    for i, (n, a) in enumerate(calls)
                 ],
             )
-        self._event_ch.send_nowait(ChatChunk(id="scripted", delta=delta))
+            self._event_ch.send_nowait(ChatChunk(id="scripted", delta=delta))
 
 
 class ScriptedLLM(LLM):
@@ -246,3 +253,70 @@ async def test_booking_details_need_the_matching_number(desk):
         result.expect.next_event().is_function_call(name="get_booking")
         out = json.loads(result.expect.next_event().is_function_call_output().event().item.output)
         assert out["verified"] is True and out["time"] == slot and "9876543210" not in json.dumps(out)
+
+
+async def test_null_strings_from_the_model_do_not_fail_tool_validation(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            [("get_car_info", {"model_name": "Brezza", "budget_lakh": "null", "fuel": "null", "seats": "null"})],
+            [("transfer_to_human", {"reason": "wants a person", "about_recent_service": "false"})],
+            "A customer care advisor will call you back shortly.",
+        ]
+        result = await session.run(user_input="What does the Brezza cost? Also I want a person.")
+        result.expect.next_event().is_function_call(name="get_car_info")
+        out = result.expect.next_event().is_function_call_output()
+        assert not out.event().item.is_error and "Brezza" in out.event().item.output
+        call = result.expect.next_event().is_function_call(name="transfer_to_human")
+        assert json.loads(call.event().item.arguments) == {"reason": "wants a person", "about_recent_service": False}
+        out = result.expect.next_event().is_function_call_output()
+        assert not out.event().item.is_error and "customer care advisor" in out.event().item.output
+
+
+async def test_end_call_after_a_goodbye_finishes_the_run(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [[("end_call", {})], "Thank you for calling Maruti Suzuki. Have a great day."]
+        result = await asyncio.wait_for(session.run(user_input="That's all, thank you. Bye."), timeout=10)
+        result.expect.next_event().is_function_call(name="end_call")
+        out = result.expect.next_event().is_function_call_output()
+        assert not out.event().item.is_error
+
+
+def _replies(result) -> list[str]:
+    return [e.item.text_content for e in result.events if e.type == "message" and e.item.role == "assistant"]
+
+
+async def test_text_written_with_a_lookup_is_not_spoken(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            ("The Swift costs about 5 lakh. Let me check.", [("get_car_info", {"model_name": "Swift"})]),
+            "The Swift is 6.5 to 9.7 lakh rupees ex-showroom.",
+        ]
+        result = await session.run(user_input="What does the Swift cost?")
+        assert _replies(result) == ["The Swift is 6.5 to 9.7 lakh rupees ex-showroom."]
+
+
+async def test_an_apology_written_with_a_handover_is_spoken(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [
+            ("I'm sorry about this.", [("transfer_to_human", {"reason": "complaint"})]),
+            "A customer care advisor will call you back shortly.",
+        ]
+        result = await session.run(user_input="This is the third time I'm calling, I want a manager.")
+        assert _replies(result) == ["I'm sorry about this.", "A customer care advisor will call you back shortly."]
+
+
+async def test_a_goodbye_written_with_end_call_is_spoken(desk):
+    llm = ScriptedLLM()
+    async with llm, AgentSession(llm=llm) as session:
+        await session.start(MarutiAssistant(desk=desk))
+        llm.steps = [("Thank you for calling Maruti Suzuki. Goodbye.", [("end_call", {})]), ""]
+        result = await asyncio.wait_for(session.run(user_input="That's all, bye."), timeout=10)
+        assert _replies(result) == ["Thank you for calling Maruti Suzuki. Goodbye."]

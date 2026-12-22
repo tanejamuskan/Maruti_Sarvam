@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
+import re
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import Any, Literal
 
@@ -51,6 +53,32 @@ def _clean(value: Any) -> Any:
     return value
 
 
+def clean_tool_arguments(tool: Any, arguments: str) -> str:
+    """Rewrite a tool call's JSON arguments before LiveKit validates them: "null", "None" and "" mean not given
+    (the parameter's default applies, or None if it has none), and "true" or "false" become booleans."""
+    try:
+        args = json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        return arguments
+    if not isinstance(args, dict):
+        return arguments
+    params = inspect.signature(tool).parameters
+    cleaned: dict[str, Any] = {}
+    for key, value in args.items():
+        value = _clean(value)
+        param = params.get(key)
+        if param is not None and isinstance(value, str) and re.match(r"(float|int)\b", str(param.annotation)):
+            number = re.search(r"\d+(?:\.\d+)?", value)
+            value = (float if "float" in str(param.annotation) else int)(float(number.group())) if number else None
+        if value is None and param is not None and param.default is not inspect.Parameter.empty:
+            continue
+        cleaned[key] = value
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
+_SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
+
+
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     """Remind the LLM which language and script to answer in, judged from the caller's latest clear message.
 
@@ -62,8 +90,6 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
         return chat_ctx
     lang = next((x for m in reversed(users) if (x := caller_language(m.text_content or ""))), None)
     hint = reply_language_hint(lang)
-    if not hint:
-        return chat_ctx
     ctx = chat_ctx.copy()
     last = users[-1]
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
@@ -114,7 +140,24 @@ class MarutiAssistant(Agent):
     async def llm_node(
         self, chat_ctx: llm.ChatContext, tools: list[llm.Tool], model_settings: ModelSettings
     ) -> AsyncIterator[llm.ChatChunk | str]:
+        """Text the model writes in the same response as a lookup ("let me check", or a guess at the answer) is
+        dropped, so the caller only hears the reply built on the tool result. A goodbye or an apology written with
+        end_call or transfer_to_human is kept."""
+        by_name = {t.info.name: t for t in tools if isinstance(t, llm.FunctionTool)}
+        held: list[llm.ChatChunk | str] = []
+        looks_up = False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
+            if isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.tool_calls:
+                for call in chunk.delta.tool_calls:
+                    if call.name in by_name:
+                        call.arguments = clean_tool_arguments(by_name[call.name], call.arguments)
+                    looks_up = looks_up or call.name not in _SPOKEN_WITH_TOOL
+            held.append(chunk)
+        for chunk in held:
+            if looks_up and isinstance(chunk, str):
+                continue
+            if looks_up and isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.content:
+                chunk = chunk.model_copy(update={"delta": chunk.delta.model_copy(update={"content": None})})
             yield chunk
 
     async def _call(self, fn, *args, **kwargs):
@@ -136,7 +179,8 @@ class MarutiAssistant(Agent):
     ) -> str:
         """Maruti Suzuki catalogue: body type, indicative price, fuel options, seats, mileage and highlights.
         With model_name, returns that model. Without it, returns up to 3 models that fit the caller's budget, fuel
-        and number of people, best fit first.
+        and number of people, best fit first. Call it before you describe, price or compare any model: once per
+        model when comparing two, and for the Maruti Suzuki model a caller weighs against another brand.
 
         Args:
             model_name: Model name in English, e.g. "Brezza", "Grand Vitara", "WagonR".
@@ -145,7 +189,7 @@ class MarutiAssistant(Agent):
             seats: How many people usually travel.
         """
         if not model_name:
-            return _json(await self._call(self.desk.suggest_models, budget_lakh, fuel, seats))
+            return _json(await self._call(self.desk.suggest_models, budget_lakh or None, fuel, seats or None))
         info = await self._call(self.desk.car_info, model_name)
         await publish_ui_event({"type": "car_info", "data": info})
         return _json(info)
@@ -186,9 +230,11 @@ class MarutiAssistant(Agent):
         time_of_day: str | None = None,
         requested_time: str | None = None,
         model_name: str | None = None,
+        home_test_drive: bool = False,
     ) -> str:
         """Check free time slots at an outlet. Each result has `day`, the date as Riya should say it. For test
-        drives it returns both showroom_slots (at the showroom) and home_slots (the car comes to the customer).
+        drives it returns both showroom_slots (at the showroom) and home_slots (the car comes to the customer),
+        and next_home_slots when that day has no home slot.
 
         Args:
             outlet_id: Outlet ID returned by find_outlets, e.g. "S-19NJ-19-000A".
@@ -200,9 +246,20 @@ class MarutiAssistant(Agent):
             requested_time: A specific time the caller asked for, e.g. "9 PM" or "10 AM". The tool says whether it
                 is free or outside opening hours, and returns the closest free times.
             model_name: For test drives, the model, so a showroom that doesn't sell it is caught.
+            home_test_drive: True when the caller wants the car brought home; only home slots are returned, and
+                with no date, the earliest days that have one.
         """
         return _json(
-            await self._call(self.desk.availability, outlet_id, date, purpose, time_of_day, requested_time, model_name)
+            await self._call(
+                self.desk.availability,
+                outlet_id,
+                date,
+                purpose,
+                time_of_day,
+                requested_time,
+                model_name,
+                home_only=home_test_drive,
+            )
         )
 
     @function_tool()
@@ -230,8 +287,8 @@ class MarutiAssistant(Agent):
             date: Date as YYYY-MM-DD.
             slot: Time slot from check_availability, e.g. "11 AM".
             home_test_drive: True if the customer wants the car brought to their home or office.
-            home_address: Required for a home test drive: address with a landmark, in English.
-            fuel_preference: Optional fuel type, e.g. "Petrol", "CNG", "Strong Hybrid".
+            home_address: Only for a home test drive: address with a landmark, in English. Omit it for the showroom.
+            fuel_preference: Only if the caller mentioned one, e.g. "CNG". Never ask for it.
             reminder_channel: How the customer wants confirmation and reminders: "SMS", "WhatsApp" or "both".
         """
         booking: Booking = await self._call(
@@ -419,21 +476,24 @@ class MarutiAssistant(Agent):
 
     @function_tool()
     async def transfer_to_human(self, context: RunContext, reason: str, about_recent_service: bool = False) -> str:
-        """Hand the caller to a human advisor or manager. Call it in the same turn as your apology, the first time
-        the caller asks for a manager or a person, or is clearly upset or complaining.
+        """Ask a human advisor or manager to call the caller back; the call itself is not transferred. Call it in
+        the same turn as your apology, the first time the caller asks for a manager or a person, is clearly upset
+        or complaining, or threatens social media or court.
 
         Args:
             reason: Short English summary of why, for the advisor.
             about_recent_service: True if the complaint is about a service or repair the workshop did recently.
         """
         await publish_ui_event({"type": "handoff", "data": {"reason": reason}})
+        who = "service manager" if about_recent_service else "customer care advisor"
         follow_up = (
             " Also say the service manager can arrange a free re-inspection, since the problem came after their visit."
             if about_recent_service
             else ""
         )
         return (
-            "Handover logged. Tell the caller a Maruti Suzuki service manager will call them back shortly."
+            f"Callback request logged; the call is not transferred. Tell the caller a Maruti Suzuki {who} will call "
+            "them back shortly. Never say you are connecting or transferring them now."
             + follow_up
             + " If you don't have their name and 10-digit mobile number yet, ask for them now, in one question."
         )

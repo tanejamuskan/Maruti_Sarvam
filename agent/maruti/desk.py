@@ -9,6 +9,7 @@ from typing import Any, Literal
 from . import knowledge as kb
 from .bookings import SERVICE_TYPES, Booking, BookingKind, BookingStore, new_booking_id
 from .validation import (
+    MAX_DAYS_AHEAD,
     ValidationError,
     clean_name,
     normalize_phone,
@@ -28,6 +29,7 @@ OPEN_HOURS = {"showroom": (10, 21), "workshop": (9, 18)}
 ROADSIDE_ASSISTANCE = "1800 102 1800"
 HELPLINE = "1800 102 1800"
 REMINDER_CHANNELS = {"sms": "SMS", "whatsapp": "WhatsApp", "both": "SMS and WhatsApp"}
+_ON_HIGHWAY = re.compile(r"\b(highway|expressway|motorway|nh ?\d+)\b", re.I)
 
 
 def _reminder(channel: str | None) -> str:
@@ -120,11 +122,16 @@ class SupportDesk:
     def car_info(self, model_name: str) -> dict[str, Any]:
         m = kb.find_model(model_name)
         if not m:
-            names = ", ".join(x["name"] for x in kb.catalog())
-            raise ValidationError(f"No Maruti Suzuki model matches '{model_name}'. Current models: {names}.")
+            names = ", ".join(f"{x['name']} ({x['body'].lower()})" for x in kb.catalog())
+            raise ValidationError(
+                f"'{model_name}' is not in the current Maruti Suzuki range. Say so plainly, and suggest the current "
+                f"model with the same body type, if any. Current models: {names}."
+            )
         return {
             **_model_summary(m),
-            "note": "Indicative sample prices. On-road price varies by city and variant.",
+            "note": "Indicative sample prices. On-road price varies by city and variant. A feature that isn't in "
+            "highlights isn't listed for this model: say so, without guessing, and that the showroom confirms "
+            "variant features.",
         }
 
     def suggest_models(
@@ -283,8 +290,11 @@ class SupportDesk:
         time_of_day: TimeOfDay | None = None,
         requested_time: str | None = None,
         model_name: str | None = None,
+        home_only: bool = False,
     ) -> dict[str, Any]:
-        """Free slots, as spoken times ("4 PM"). For test drives, returns both showroom and home test drive slots.
+        """Free slots, as spoken times ("4 PM"). For test drives, returns both showroom and home test drive slots,
+        or only home slots with home_only. A test-drive day without a home slot also gets next_home_slots, the
+        next day that has one.
 
         With requested_time, each list holds the free times closest to it, and the result says whether that exact
         time is free and whether it is outside opening hours.
@@ -300,6 +310,8 @@ class SupportDesk:
         kinds: list[BookingKind] = (
             ["test_drive", "home_test_drive"] if purpose in ("test_drive", "home_test_drive") else [purpose]
         )
+        if home_only and purpose != "service":
+            kinds = ["home_test_drive"]
         allow_sunday = purpose != "service"
         wanted = normalize_slot(requested_time) if requested_time else None
 
@@ -344,17 +356,31 @@ class SupportDesk:
             result[label(k)] = slots
         if wanted:
             result["requested_time"] = self._requested_time_note(o, d, kinds, wanted)
+        if "home_test_drive" in kinds and not result["home_slots"]:
+            last = today_ist() + timedelta(days=MAX_DAYS_AHEAD)
+            later = [x for x in (d + timedelta(days=i) for i in range(1, 15)) if x <= last]
+            for tod in dict.fromkeys([time_of_day, None]):
+                hit = next((x for x in later if self._home_slots(o, x, tod)), None)
+                if hit:
+                    result["next_home_slots"] = {**day_fields(hit), "home_slots": self._home_slots(o, hit, tod)[:3]}
+                    break
         if not any_free:
             other = [s for k in kinds for s in self.store.available_slots(k, o["id"], d)]
             if other and time_of_day:
                 times = ", ".join(spoken_time(s) for s in sorted(set(other))[:3])
                 result["message"] = f"No {time_of_day} slots on this date. Other times that day: {times}."
             else:
-                nxt = self.availability(o["id"], None, purpose, time_of_day)["earliest"]
+                nxt = self.availability(o["id"], None, purpose, time_of_day, home_only=home_only)["earliest"]
                 result["message"] = "Fully booked on this date."
                 if nxt:
                     result["next_available"] = nxt[0]
         return result
+
+    def _home_slots(self, o: dict[str, Any], d: Any, time_of_day: TimeOfDay | None) -> list[str]:
+        return [
+            spoken_time(s)
+            for s in _filter_slots(self.store.available_slots("home_test_drive", o["id"], d), time_of_day)
+        ]
 
     def _requested_time_note(self, o: dict[str, Any], d: Any, kinds: list[BookingKind], wanted: str) -> str:
         said = spoken_time(wanted)
@@ -563,7 +589,7 @@ class SupportDesk:
         return self.store.create(booking)
 
     def troubleshoot(self, issue: str) -> dict[str, Any]:
-        hits = kb.search_troubleshooting(issue)
+        hits = kb.search_troubleshooting(issue, k=3)
         if not hits:
             return {
                 "found": False,
@@ -571,7 +597,9 @@ class SupportDesk:
                 "roadside_assistance": ROADSIDE_ASSISTANCE,
             }
         g = hits[0].item
-        return {
+        if _ON_HIGHWAY.search(issue):
+            g = next((h.item for h in hits if h.item["id"] == f"{g['id']}-highway"), g)
+        result = {
             "found": True,
             "guide_id": g["id"],
             "title": g["title"],
@@ -581,6 +609,12 @@ class SupportDesk:
             "recommended_service": g["recommended_service"],
             "roadside_assistance": ROADSIDE_ASSISTANCE,
         }
+        if g.get("say_first"):
+            result["say_first"] = g["say_first"]
+            result["message"] = (
+                "Say say_first now, before any question, in the caller's language. Then one or two steps per turn."
+            )
+        return result
 
     def faq(self, question: str) -> dict[str, Any]:
         hits = kb.search_faq(question)

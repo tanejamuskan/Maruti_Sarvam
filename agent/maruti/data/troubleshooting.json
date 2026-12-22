@@ -62,12 +62,14 @@
       "id": "engine-overheating",
       "title": "Engine overheating or temperature warning",
       "severity": "critical",
+      "say_first": "Please pull over safely and switch off the engine, and don't open the radiator or coolant cap while it is hot. Roadside assistance is on 1800 102 1800 if you need a tow.",
       "symptoms": ["overheating", "temperature warning", "steam from bonnet", "coolant light", "engine hot", "red temperature light"],
       "steps": [
         "Pull over safely as soon as possible and switch off the engine.",
         "Do not open the radiator or coolant cap while the engine is hot; it can cause serious burns.",
         "Wait at least 30 minutes for the engine to cool down.",
-        "Once cool, check the coolant level in the reservoir and look for leaks under the car."
+        "Once cool, check the coolant level in the reservoir and look for leaks under the car.",
+        "Don't drive on with the temperature needle in the red; call roadside assistance for a tow."
       ],
       "escalate_if": "always. Do not continue driving with an overheating engine; call roadside assistance.",
       "recommended_service": "Running repair"
@@ -76,6 +78,7 @@
       "id": "brake-issue",
       "title": "Brake problem",
       "severity": "critical",
+      "say_first": "Switch on your hazard lights, pump the brake pedal quickly and shift down one gear at a time. Then pull the handbrake up slowly and steer to the side, away from traffic, keeping the engine running until you stop.",
       "symptoms": ["brakes not working", "brake failure", "brake pedal soft", "brake warning light", "brake noise", "car pulling when braking", "brake nahi lag rahe"],
       "steps": [
         "If the pedal sinks or braking feels weak while driving: switch on the hazard lights, pump the brake pedal quickly, and shift down one gear at a time to slow the car.",
@@ -91,9 +94,10 @@
       "id": "flat-tyre",
       "title": "Flat or punctured tyre",
       "severity": "medium",
-      "symptoms": ["flat tyre", "puncture", "tyre pressure warning", "tyre burst", "tyre low air"],
+      "symptoms": ["flat tyre", "puncture", "tyre pressure warning", "tyre burst", "tyre low air", "flat tyre in parking", "puncture at home"],
       "steps": [
         "Turn on hazard lights and stop on a flat, safe surface away from traffic.",
+        "On a highway or expressway, don't change the tyre beside traffic; wait behind the barrier and call roadside assistance.",
         "The spare wheel, jack and wheel spanner are under the boot floor.",
         "Loosen the wheel nuts slightly before jacking up the car, then lift, replace the wheel and tighten nuts in a criss-cross pattern.",
         "If your car has a tyre repair kit instead of a spare, follow the instructions on the kit for a temporary fix."
@@ -105,6 +109,7 @@
       "id": "breakdown-on-road",
       "title": "Car stopped or broke down on a road or highway",
       "severity": "critical",
+      "say_first": "Switch on your hazard lights now, then get everyone out on the side away from traffic and wait behind the barrier, well off the road. Roadside assistance is on 1800 102 1800.",
       "symptoms": ["car died on highway", "car stopped in the middle of the road", "breakdown on highway", "car stalled in traffic", "engine died while driving", "stuck on expressway", "gaadi beech raste mein band ho gayi"],
       "steps": [
         "Switch on the hazard lights at once. If the car is still rolling, steer it onto the shoulder or as far left as you can.",
@@ -119,6 +124,7 @@
       "id": "waterlogged",
       "title": "Car stalled in water or flooded",
       "severity": "critical",
+      "say_first": "Please don't try to start it again; water in the engine can cause severe damage. If the water is rising, get everyone out to higher ground, and call roadside assistance on 1800 102 1800 for a tow.",
       "symptoms": ["stuck in water", "car stopped in rainwater", "flooded car", "waterlogged", "water entered engine", "car drowned in flood", "paani mein band ho gayi"],
       "steps": [
         "Do not try to start the engine again; water drawn into the engine can cause severe damage.",
@@ -127,6 +133,36 @@
       ],
       "escalate_if": "always. The car must be towed and checked before it is started.",
       "recommended_service": "Insurance claim repair"
+    },
+    {
+      "id": "flat-tyre-highway",
+      "title": "Tyre trouble on a highway or expressway",
+      "severity": "critical",
+      "say_first": "Switch on your hazard lights, pull fully onto the shoulder and get everyone out on the side away from traffic, behind the barrier. Please don't change the tyre beside fast traffic; roadside assistance on 1800 102 1800 will help.",
+      "symptoms": ["tyre on the highway", "tyre on the expressway", "expressway puncture", "highway burst", "stuck on the expressway with a tyre"],
+      "steps": [
+        "Switch on the hazard lights and pull fully onto the shoulder or as far left as you can, away from fast traffic.",
+        "Get everyone out on the side away from traffic and wait behind the barrier or well off the road.",
+        "Don't change it beside fast traffic. Call roadside assistance to fix it or tow the car.",
+        "If it is safe to walk there, place the warning triangle about 50 metres behind the car."
+      ],
+      "escalate_if": "always on a highway or expressway; wait for roadside assistance.",
+      "recommended_service": "Wheel alignment and balancing"
+    },
+    {
+      "id": "keys-locked-in",
+      "title": "Keys locked inside the car",
+      "severity": "medium",
+      "say_first": "If a child or pet is locked inside, call 112 right away. Otherwise the quickest way in is your spare key, and roadside assistance on 1800 102 1800 can help; please don't force a door or window.",
+      "symptoms": ["keys locked inside the car", "locked my keys in the car", "key locked inside", "locked out of my car", "car locked with key inside", "chabi andar reh gayi"],
+      "steps": [
+        "If a child or pet is locked inside, call 112 right away.",
+        "Check every door and the boot; one of them may still be unlocked.",
+        "If someone has the spare key, ask them to bring it; it is the quickest and safest way in.",
+        "Call roadside assistance for help. Don't force a door or window, which can damage the lock and glass."
+      ],
+      "escalate_if": "a child or pet is inside, or there is no spare key.",
+      "recommended_service": "Running repair"
     },
     {
       "id": "low-mileage",

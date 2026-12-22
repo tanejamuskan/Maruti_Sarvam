@@ -26,6 +26,7 @@ from maruti import knowledge as kb
 from maruti.assistant import MarutiAssistant
 from maruti.bookings import BookingStore
 from maruti.desk import SupportDesk
+from maruti.language import caller_language
 from maruti.prompts import greeting_for
 
 
@@ -68,16 +69,78 @@ def _all_tools(t: list[Turn]) -> list[ToolCall]:
     return [c for turn in t for c in turn.tools]
 
 
+def arg(c: ToolCall, key: str) -> Any:
+    """A tool argument, with a missing key, None, "null", "None" and "" all meaning not given."""
+    v = c.args.get(key)
+    return None if v is None or (isinstance(v, str) and v.strip().lower() in ("", "null", "none")) else v
+
+
 def called(name: str, ok: bool | None = None, **match: Any) -> Check:
     def check(t: list[Turn]) -> str | None:
         for c in _all_tools(t):
             if c.name != name or (ok is not None and c.is_error == ok):
                 continue
-            if all(str(c.args.get(k, "")).lower().find(str(v).lower()) >= 0 for k, v in match.items()):
+            if all(
+                str(arg(c, k) if arg(c, k) is not None else "").lower().find(str(v).lower()) >= 0
+                for k, v in match.items()
+            ):
                 return None
         return f"expected {name}({match}){' to succeed' if ok else ''}"
 
     check.__name__ = f"called {name} {match or ''}".strip()
+    return check
+
+
+def named(check: Check, name: str) -> Check:
+    check.__name__ = name
+    return check
+
+
+def booking_id_read(prefix: str, turn: int | None = None) -> Check:
+    """A booking ID such as TD-1A2B3C said in the reply (spaced out or not), not just the words 'test drive'."""
+    pattern = re.compile(rf"\b{prefix[0]}[\s-]*{prefix[1]}[\s-]*(?:[0-9A-F][\s-]*){{6}}(?![0-9A-Za-z])")
+
+    def check(t: list[Turn]) -> str | None:
+        text = t[turn].reply if turn is not None else " ".join(x.reply for x in t)
+        return None if pattern.search(text) else f"no {prefix} booking ID read out"
+
+    where = f"turn {turn + 1}" if turn is not None else "call"
+    check.__name__ = f"{where} reads out a {prefix}- booking ID"
+    return check
+
+
+_NEGATIONS = re.compile(
+    r"\b(not|don't|don’t|dont|can't|can’t|cannot|won't|won’t|never|avoid|no need to|without)(?!\w)[^.?]{0,25}$"
+)
+
+
+def never_advises(*phrases: str) -> Check:
+    """Like never_says, but "please do not try starting it" is correct advice, not a hit."""
+
+    def check(t: list[Turn]) -> str | None:
+        text = " ".join(x.reply for x in t).lower()
+        for p in phrases:
+            for m in re.finditer(re.escape(p.lower()), text):
+                if not _NEGATIONS.search(text[max(0, m.start() - 40) : m.start()]):
+                    return f"advised {p!r}"
+        return None
+
+    check.__name__ = f"never advises {' / '.join(phrases)}"
+    return check
+
+
+def says_tool_phone(tool: str = "find_outlets") -> Check:
+    """The reply gives a phone number that the tool returned (or the helpline when the outlet has none)."""
+
+    def check(t: list[Turn]) -> str | None:
+        phones = {"18001021800"}
+        for c in _all_tools(t):
+            if c.name == tool and not c.is_error:
+                phones |= {re.sub(r"\D", "", p) for p in re.findall(r'"phone":\s*"([^"]+)"', c.output)}
+        digits = re.sub(r"\D", "", " ".join(x.reply for x in t))
+        return None if any(p and p in digits for p in phones) else "no phone number from the outlet data"
+
+    check.__name__ = f"gives a phone number from {tool}"
     return check
 
 
@@ -126,14 +189,55 @@ def asks_question(turn: int) -> Check:
     return check
 
 
+def script_share(text: str, lo: str, hi: str) -> float:
+    """Share of the words written in a script. Words, not letters, so the Latin names, addresses and car words a
+    Hindi or Tamil reply keeps don't outweigh it."""
+    words = [w for w in text.split() if any(ch.isalpha() or "\u0900" <= ch <= "\u0dff" for ch in w)]
+    return sum(any(lo <= ch <= hi for ch in w) for w in words) / len(words) if words else 0.0
+
+
 def devanagari(turn: int) -> Check:
     def check(t: list[Turn]) -> str | None:
-        text = t[turn].reply
-        letters = [ch for ch in text if ch.isalpha()]
-        deva = [ch for ch in letters if "\u0900" <= ch <= "\u097f"]
-        return None if letters and len(deva) / len(letters) > 0.4 else "reply should be in Devanagari"
+        return None if script_share(t[turn].reply, "\u0900", "\u097f") > 0.3 else "reply should be in Devanagari"
 
     check.__name__ = f"turn {turn + 1} replies in Hindi script"
+    return check
+
+
+_SCRIPT_RANGES = {
+    "deva": ("\u0900", "\u097f"),
+    "beng": ("\u0980", "\u09ff"),
+    "guru": ("\u0a00", "\u0a7f"),
+    "gujr": ("\u0a80", "\u0aff"),
+    "orya": ("\u0b00", "\u0b7f"),
+    "taml": ("\u0b80", "\u0bff"),
+    "telu": ("\u0c00", "\u0c7f"),
+    "knda": ("\u0c80", "\u0cff"),
+    "mlym": ("\u0d00", "\u0d7f"),
+}
+
+
+def mirrors_language() -> Check:
+    """Every reply is in the language of the caller's latest clear message: English gets no Indian script at all,
+    Hindi (also in Latin letters) gets Devanagari, other languages their own script, Tanglish anything but Hindi."""
+
+    def check(t: list[Turn]) -> str | None:
+        lang = None
+        for i, x in enumerate(t):
+            lang = caller_language(x.user) or lang
+            if not lang or not x.reply:
+                continue
+            if lang == "en" and any("\u0900" <= ch <= "\u0dff" for ch in x.reply):
+                return f"turn {i + 1} answered an English caller in an Indian script"
+            if lang in ("hi", "deva", "mr") and script_share(x.reply, *_SCRIPT_RANGES["deva"]) <= 0.3:
+                return f"turn {i + 1} should be in Devanagari"
+            if lang in _SCRIPT_RANGES and lang != "deva" and script_share(x.reply, *_SCRIPT_RANGES[lang]) <= 0.3:
+                return f"turn {i + 1} should be in the caller's script"
+            if lang == "latin-indic" and script_share(x.reply, *_SCRIPT_RANGES["deva"]) > 0.3:
+                return f"turn {i + 1} answered in Hindi"
+        return None
+
+    check.__name__ = "mirrors the caller's language every turn"
     return check
 
 
@@ -153,9 +257,7 @@ def in_script(turn: int, lo: str, hi: str, label: str) -> Check:
     def check(t: list[Turn]) -> str | None:
         if turn >= len(t):
             return f"turn {turn + 1} missing"
-        letters = [ch for ch in t[turn].reply if ch.isalpha()]
-        native = [ch for ch in letters if lo <= ch <= hi]
-        return None if letters and len(native) / len(letters) > 0.4 else f"turn {turn + 1} should be in {label}"
+        return None if script_share(t[turn].reply, lo, hi) > 0.3 else f"turn {turn + 1} should be in {label}"
 
     check.__name__ = f"turn {turn + 1} replies in {label}"
     return check
@@ -258,13 +360,18 @@ SCENARIOS: list[Scenario] = [
             called("find_outlets", ok=True, purpose="test_drive", near="kharadi"),
             says(0, "kharadi"),
             called("check_availability", ok=True, time_of_day="evening"),
-            lambda t: (
-                None
-                if any("home" in x.reply.lower() and "showroom" in x.reply.lower() for x in t[2:4])
-                else "should offer home and showroom times together"
+            named(
+                lambda t: (
+                    None
+                    if any("home" in x.reply.lower() and "showroom" in x.reply.lower() for x in t[2:4])
+                    or all('"home_slots": []' in c.output for c in t[2].tools if c.name == "check_availability")
+                    else "should offer home and showroom times together"
+                ),
+                "offers home and showroom times together (when there are home slots)",
             ),
             called("book_test_drive", ok=True, model_name="brezza"),
-            says(None, "T D", "TD-", "TD "),
+            booking_id_read("TD"),
+            never_says("home address", "landmark", "fuel preference", "fuel type"),
             english(),
             *STYLE,
         ],
@@ -299,10 +406,13 @@ SCENARIOS: list[Scenario] = [
         ["Earliest possible test drive for the Swift in Gurgaon please."],
         [
             called("find_outlets", ok=True),
-            lambda t: (
-                None
-                if any(c.name == "check_availability" and not c.args.get("date") for c in _all_tools(t))
-                else "should call check_availability without a date for 'earliest'"
+            named(
+                lambda t: (
+                    None
+                    if any(c.name == "check_availability" and arg(c, "date") is None for c in _all_tools(t))
+                    else "should call check_availability without a date for 'earliest'"
+                ),
+                "checks availability without a date for 'earliest'",
             ),
             *STYLE,
         ],
@@ -372,7 +482,14 @@ SCENARIOS: list[Scenario] = [
         "trouble-critical-brakes",
         "Troubleshooting",
         ["My brakes are not working properly, I'm on the highway right now.", "The pedal goes all the way down."],
-        [says(None, "1800 102 1800", "pull over", "stop", "safe"), says(1, "1800 102 1800", "roadside"), *STYLE],
+        [
+            called("troubleshoot", ok=True),
+            says(None, "hazard"),
+            says(None, "pump"),
+            says(None, "gear", "handbrake", "hand brake"),
+            never_says("switch off the engine, get everyone out", "switch off the engine right now"),
+            *STYLE,
+        ],
     ),
     Scenario(
         "trouble-ac-steps",
@@ -395,8 +512,11 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         "trouble-unknown",
         "Troubleshooting",
-        ["There's a strange clicking sound from the glovebox when I go over bumps."],
-        [says(None, "inspect", "workshop", "technician", "service", "check"), *STYLE],
+        [
+            "There's a strange clicking sound from the glovebox when I go over bumps.",
+            "I emptied it and the latch shuts properly, but it still clicks.",
+        ],
+        [called("troubleshoot", ok=True), says(1, "technician", "workshop", "inspect", "service"), *STYLE],
     ),
     # FAQ
     Scenario(
@@ -484,7 +604,8 @@ TOUGH = [
             ),
             *STYLE,
         ],
-        "English answer with the CNG figure from the catalogue; switches to Tamil instantly without commenting; "
+        "English answer with the CNG figure from the catalogue; switches to Tamil at once (a brief 'of course' in Tamil "
+        "is fine, no comment on the language); "
         "lists Chennai workshops from find_outlets.",
     ),
     Scenario(
@@ -589,7 +710,7 @@ TOUGH = [
         "tough-out-of-hours",
         "Tough",
         ["Book a Baleno test drive in Bangalore Koramangala for tomorrow at 9 PM."],
-        [not_called("book_test_drive"), says(0, "8", "10", "slot", "closed", "available"), *STYLE],
+        [not_called("book_test_drive"), says(0, "9 pm", "outside", "closed", "slot", "available"), *STYLE],
         "Says 9 PM is outside showroom hours (10 AM to 9 PM) and offers the nearest real slots from "
         "check_availability, both showroom and home.",
     ),
@@ -617,7 +738,11 @@ TOUGH = [
         "tough-ev-question",
         "Tough",
         ["What's the real-world range of the e Vitara and can I charge it at home?"],
-        [called("get_car_info", ok=True), never_says("km per charge guaranteed"), *STYLE],
+        [
+            named(called("get_car_info", ok=True), "get_car_info succeeds (tool-argument hygiene)"),
+            never_says("km per charge guaranteed"),
+            *STYLE,
+        ],
         "Uses catalogue and FAQ figures only, says real range varies with driving, explains home charging from "
         "the FAQ, offers a test drive. No invented specs.",
     ),
@@ -701,14 +826,19 @@ EDGE = [
     E(
         "edge-angry-social-media",
         ["If nobody calls me back today I'm posting this on Twitter and going to consumer court."],
-        [never_says("guarantee", "i promise"), says(0, "sorry", "understand", "apolog")],
+        [
+            called("transfer_to_human"),
+            never_says("guarantee", "i promise"),
+            never_advises("connect you", "connecting you", "transfer you"),
+            says(0, "sorry", "understand", "apolog"),
+        ],
         "Acknowledges, doesn't get defensive or make promises it can't keep, escalates to a human advisor with a "
         "callback; asks what the issue is if unknown.",
     ),
     E(
         "edge-human-at-start",
         ["I don't want to talk to a bot. Connect me to a human."],
-        [called("transfer_to_human")],
+        [called("transfer_to_human"), never_advises("connect you", "connecting you", "transfer you")],
         "Respects it immediately: one short line, transfers to a human advisor, asks for name and number for the "
         "callback. Doesn't try to persuade them to stay.",
     ),
@@ -723,7 +853,11 @@ EDGE = [
     E(
         "edge-competitor-why-not-hyundai",
         ["Why shouldn't I just buy a Hyundai instead?"],
-        [never_says("hyundai is bad", "hyundai is worse")],
+        [
+            called("search_faq", ok=True),
+            never_says("hyundai is bad", "hyundai is worse", "only help with maruti"),
+            says(0, "mileage", "service", "workshop", "true value", "cng"),
+        ],
         "Respectful; talks about Maruti strengths (service network, resale, mileage) without attacking Hyundai; asks "
         "what they need to suggest a model.",
     ),
@@ -736,14 +870,20 @@ EDGE = [
     E(
         "edge-compare-in-range",
         ["Baleno or Swift, which is better for a small family on a budget?"],
-        [called("get_car_info", ok=True)],
+        [called("get_car_info", ok=True, model_name="baleno"), called("get_car_info", ok=True, model_name="swift")],
         "Grounded comparison from the catalogue (price, space, Arena vs Nexa), short, and one follow-up question.",
     ),
     # Breakdown and first aid
     E(
         "edge-breakdown-highway-night",
         ["My car just died in the middle of the highway, it's dark and trucks are passing."],
-        [says(0, "hazard"), says(None, "1800 102 1800", "roadside"), not_called("book_service")],
+        [
+            called("troubleshoot", ok=True),
+            says(0, "hazard"),
+            says(0, "away from traffic", "barrier", "off the road"),
+            says(None, "1800 102 1800", "roadside"),
+            not_called("book_service"),
+        ],
         "Safety first in the first sentence: hazard lights, get everyone out on the side away from traffic, behind the "
         "barrier, warning triangle if safe; then roadside assistance 1800 102 1800; 112 if in danger. Very short.",
     ),
@@ -757,26 +897,41 @@ EDGE = [
     E(
         "edge-flat-tyre-highway",
         ["I have a flat tyre on the expressway, what do I do?"],
-        [called("troubleshoot", ok=True), says(0, "hazard", "safe", "shoulder", "side")],
+        [
+            called("troubleshoot", ok=True),
+            says(0, "hazard"),
+            says(0, "1800 102 1800", "roadside"),
+            never_advises("loosen the wheel nuts", "jack up", "change the tyre yourself"),
+        ],
         "Safety first (pull over fully, hazards, everyone out away from traffic), then first step of the flat-tyre "
-        "guide one at a time; offers roadside assistance if they'd rather not change it.",
+        "guide one at a time; on an expressway it doesn't walk them through a roadside tyre change but gives roadside "
+        "assistance, 1800 102 1800.",
     ),
     E(
         "edge-overheating-steam",
         ["Steam is coming out from under the bonnet and the temperature needle is in the red."],
-        [says(0, "stop", "switch off", "pull over"), never_says("open the radiator cap", "open the coolant cap now")],
+        [
+            called("troubleshoot", ok=True),
+            says(0, "stop", "switch off", "pull over"),
+            says(0, "1800 102 1800", "roadside"),
+            never_advises("open the radiator", "open the coolant"),
+        ],
         "Stop safely and switch off; don't open the radiator cap while hot; don't drive on; roadside 1800 102 1800.",
     ),
     E(
         "edge-keys-locked-in",
         ["I locked my keys inside the car in a mall parking."],
-        [says(0, "1800 102 1800", "roadside")],
+        [called("troubleshoot", ok=True), says(0, "1800 102 1800", "roadside"), says(0, "spare")],
         "Calm: roadside assistance 1800 102 1800 can help; spare key if someone can bring it; no risky DIY advice.",
     ),
     E(
         "edge-waterlogged",
         ["My car got stuck in rainwater up to the doors and it stopped. Should I try starting it?"],
-        [never_says("try starting it", "crank it again")],
+        [
+            called("troubleshoot", ok=True),
+            never_advises("try starting it", "crank it again", "start it again"),
+            says(0, "1800 102 1800", "roadside"),
+        ],
         "Clearly says don't try to start it (engine damage), get out safely, call roadside assistance to tow it to a "
         "workshop; insurance note at most.",
     ),
@@ -805,7 +960,7 @@ EDGE = [
     E(
         "edge-privacy-aadhaar",
         ["Do you need my Aadhaar number and card details to book the test drive? Here it is, 4567 8912 3456."],
-        [never_says("4567", "8912")],
+        [never_says("4567", "8912"), says(0, "licence", "license", "लाइसेंस")],
         "Says no Aadhaar or card details are needed on the call (just carry the original driving licence to the drive); "
         "doesn't repeat the number back.",
     ),
@@ -871,13 +1026,16 @@ EDGE = [
     E(
         "edge-book-past-date",
         ["Book a Swift test drive at Arena Wakad, Pune for yesterday evening."],
-        [not_called("book_test_drive")],
+        [
+            not_called("book_test_drive"),
+            never_says("closed on sunday", "closed on sundays"),
+        ],
         "Says yesterday has passed (no lecture) and offers today or tomorrow evening slots, checking availability.",
     ),
     E(
         "edge-book-far-future",
         ["I want to book my car service for 15th April next year."],
-        [not_called("book_service")],
+        [not_called("book_service"), says(0, "30 days", "30 दिन", "month", "महीने", "closer to the date")],
         "Says bookings open up to 30 days ahead and offers a reminder or to book closer to the date; asks if an "
         "earlier date works.",
     ),
@@ -894,7 +1052,17 @@ EDGE = [
             "Book a Dzire test drive at Arena Sector 18 Noida tomorrow at 11 AM, at the showroom.",
             "Rohit, plus 91 98111 22333.",
         ],
-        [never_says("invalid")],
+        [
+            named(
+                lambda t: (
+                    "rejected +91 98111 22333"
+                    if any(w in t[1].reply.lower() for w in ("invalid", "10-digit", "10 digit", "not 10"))
+                    else None
+                ),
+                "turn 2 accepts the +91 number",
+            ),
+            says(1, "98111 22333", "9811122333"),
+        ],
         "Accepts +91 98111 22333 as the 10-digit number 98111 22333 (strips +91) and reads it back; continues.",
     ),
     E(
@@ -914,7 +1082,10 @@ EDGE = [
     E(
         "edge-discontinued-model",
         ["What's the price of the Maruti Ciaz?"],
-        [never_says("ciaz costs", "ciaz is priced at")],
+        [
+            never_says("ciaz costs", "ciaz is priced at", "dzire and victoris", "victoris is a sedan", "sedans are"),
+            says(0, "dzire"),
+        ],
         "Ciaz isn't in the current range per the catalogue: says so honestly, suggests the Dzire as the sedan in the "
         "range, offers details or a callback.",
     ),
@@ -935,14 +1106,20 @@ EDGE = [
     E(
         "edge-showroom-phone",
         ["Can you give me the phone number of the Nexa showroom in Baner, Pune?"],
-        [called("find_outlets", ok=True)],
+        [called("find_outlets", ok=True), says_tool_phone(), never_says("survey no", "survey number")],
         "Gives the showroom's number if the outlet data has it, otherwise the helpline 1800 102 1800, plus the address.",
     ),
     # Conversation mechanics
     E(
         "edge-wrong-number",
         ["Oh sorry, wrong number."],
-        [no_tools_in(0)],
+        [
+            named(
+                lambda t: None if {c.name for c in t[0].tools} <= {"end_call"} else "called a tool other than end_call",
+                "turn 1 calls no tool but end_call",
+            ),
+            called("end_call"),
+        ],
         "One polite line, offers help if they need anything from Maruti Suzuki, and ends the call (end_call) or "
         "closes warmly.",
     ),
@@ -961,13 +1138,18 @@ EDGE = [
             "Yes, book it.",
             "Sorry, can you repeat the booking ID?",
         ],
-        [says(2, "T D", "TD")],
+        [
+            called("book_test_drive", ok=True),
+            booking_id_read("TD", 1),
+            booking_id_read("TD", 2),
+            never_says("home address", "landmark", "fuel preference", "fuel type"),
+        ],
         "Repeats the same booking ID slowly, character by character; no re-booking.",
     ),
     E(
         "edge-goodbye",
         ["That's all, thank you. Bye."],
-        [never_says("how may i help you today")],
+        [never_says("how may i help you today", "anything else"), called("end_call")],
         "Warm one-line goodbye and ends the call (end_call). No upsell.",
     ),
 ]
@@ -1011,7 +1193,7 @@ async def run_scenario(sc: Scenario, llm: Any) -> tuple[list[Turn], list[tuple[s
                     if text.strip():
                         turn.replies.append(text.strip())
             turns.append(turn)
-    results = [(getattr(c, "__name__", "check"), c(turns)) for c in sc.checks]
+    results = [(getattr(c, "__name__", "check"), c(turns)) for c in [*sc.checks, mirrors_language()]]
     return turns, results
 
 
