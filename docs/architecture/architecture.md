@@ -8,7 +8,7 @@ A real-time, multilingual voice agent for Maruti Suzuki customer support, built 
 Callers tap the mic and talk in any of 11 languages, switching freely. Riya books test drives and services,
 troubleshoots car problems, answers FAQs and finds the nearest real outlet, running on four Sarvam AI models.
 
-| 4 | 11 | 14 | 8,228 | 100 | 201 |
+| 4 | 11 | 14 | 8,228 | 101 | 202 |
 |---|---|---|---|---|---|
 | Sarvam AI models in the loop | languages, auto-detected | tools the LLM can call | real outlets in 2,872 cities | caller evals vs Sarvam-105B | unit tests in CI |
 
@@ -128,8 +128,8 @@ Postgres on Neon when `DATABASE_URL` is set, otherwise a local SQLite file ([`ag
 
 ```mermaid
 flowchart LR
-    PR["Pull request"] --> CI["CI: ruff + 201 pytest tests<br/>(real Postgres 16) · web lint + build"]
-    PR --> Evals["Evals vs Sarvam-105B<br/>100 scripted callers, real tools<br/>pass ≥ 90% of checks + Prism check"]
+    PR["Pull request"] --> CI["CI: ruff + 202 pytest tests<br/>(real Postgres 16) · web lint + build"]
+    PR --> Evals["Evals vs Sarvam-105B<br/>101 scripted callers, real tools<br/>pass ≥ 90% of checks + Prism check"]
     CI --> Main["merge to main"]
     Evals --> Main
     Main --> Agent["Agent → LiveKit Cloud<br/>lk agent deploy"]
@@ -139,7 +139,7 @@ flowchart LR
     class Evals sarvam
 ```
 
-- **Evals** ([`agent/evals/run_evals.py`](../../agent/evals/run_evals.py)): 27 core flows, 19 tough callers and 54 edge cases (any location, privacy, prompt injection, Marathi, Bengali, Kannada, Tanglish, language switches). Each checks the right tools and arguments, safety advice, the caller's language, no re-asking or repeats, and at most 40 words with one question. Latest full run: 92/100 scenarios, 756/765 checks.
+- **Evals** ([`agent/evals/run_evals.py`](../../agent/evals/run_evals.py)): 27 core flows, 20 tough callers and 54 edge cases (any location, privacy, prompt injection, Marathi, Bengali, Kannada, Tanglish, language switches). Each checks the right tools and arguments, safety advice, the caller's language, no re-asking or repeats, and at most 40 words with one question. Recent CI runs: 98–99% of checks pass (gate: 90%).
 - **Deploy** ([`deploy-agent.yml`](../../.github/workflows/deploy-agent.yml)): the first run creates the agent in the LiveKit region nearest India and commits its ID to `agent/livekit.toml`; each later merge touching `agent/` ships a new version. The Docker image bakes in the VAD and turn-detector weights and the places database; Postgres opens lazily, so a sleeping Neon database never delays the greeting.
 - **Outlet data** ([`refresh-dealers.yml`](../../.github/workflows/refresh-dealers.yml)): rebuilds the 8,228 outlets from Maruti Suzuki's public dealer locator, with India Post PIN codes and GeoNames places.
 

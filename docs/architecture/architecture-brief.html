@@ -193,7 +193,7 @@
 <section class="page">
   <div class="topline">
     <span class="eyebrow">Architecture brief · Muskan Taneja</span>
-    <span class="links">Live app <a href="https://maruti-sarvam.vercel.app/">maruti-sarvam.vercel.app</a><span class="sep">|</span>Code <a href="https://github.com/tanejamuskan/Tata_Sarvam">github.com/tanejamuskan/Tata_Sarvam</a></span>
+    <span class="links">Live app <a href="https://maruti-sarvam.vercel.app/">maruti-sarvam.vercel.app</a><span class="sep">|</span>Code <a href="https://github.com/tanejamuskan/Maruti_Sarvam">github.com/tanejamuskan/Maruti_Sarvam</a></span>
   </div>
   <h1>Riya: a real-time, multilingual voice agent for <span class="accent">Maruti Suzuki</span></h1>
   <p class="lede">Callers tap the mic and talk in any of 11 languages, switching freely. Riya books test drives and
@@ -204,8 +204,8 @@
     <div class="chip"><div class="n">11</div><div class="l">languages,<br>auto-detected</div></div>
     <div class="chip"><div class="n">14</div><div class="l">tools the LLM<br>can call</div></div>
     <div class="chip"><div class="n">8,228</div><div class="l">real outlets in<br>2,872 cities</div></div>
-    <div class="chip"><div class="n">100</div><div class="l">caller evals vs<br>Sarvam-105B</div></div>
-    <div class="chip"><div class="n">201</div><div class="l">unit tests<br>in CI</div></div>
+    <div class="chip"><div class="n">101</div><div class="l">caller evals vs<br>Sarvam-105B</div></div>
+    <div class="chip"><div class="n">202</div><div class="l">unit tests<br>in CI</div></div>
   </div>
 
   <div class="sec-head">
@@ -508,7 +508,7 @@
 <section class="page">
   <div class="p2-head">
     <div class="t">What Riya does, and how she is kept <span>reliable</span></div>
-    <div class="r">Counts read from the code, 23 Dec 2026</div>
+    <div class="r">Counts read from the code, 24 Dec 2026</div>
   </div>
 
   <div class="sec-head">
@@ -558,7 +558,7 @@
         <li><b>Call discipline.</b> 12 s of silence → "are you still there?", twice → goodbye; 10-minute cap with a 1-minute warning; 3 off-topic redirects end the call.</li>
         <li><b>Fails soft.</b> Lookups retry once, bookings never; if Postgres is down a local file takes over; if Prism is down the lead is kept unscored.</li>
       </ul>
-      <div class="evalbox"><b>What the 100 evals cover.</b> 27 core flows, 19 tough callers and 54 edge cases (any location, privacy, prompt injection, Marathi, Bengali, Kannada, Tanglish, language switches). Each checks the right tools and arguments, safety advice, the caller's language, no re-asking or repeats, and at most 40 words with one question. Latest full run: <b>92/100 scenarios, 756/765 checks</b>.</div>
+      <div class="evalbox"><b>What the 101 evals cover.</b> 27 core flows, 20 tough callers and 54 edge cases (any location, privacy, prompt injection, Marathi, Bengali, Kannada, Tanglish, language switches). Each checks the right tools and arguments, safety advice, the caller's language, no re-asking or repeats, and at most 40 words with one question. Recent CI runs: <b><span style="white-space:nowrap">98–99%</span> of checks pass</b> (gate: 90%).</div>
     </div>
     <div>
       <div class="sec-head"><h2><span class="num">6</span>Data and analytics</h2></div>
@@ -592,12 +592,12 @@
 
         <rect x="82" y="0" width="118" height="48" rx="6" fill="#fff" stroke="#334155"/>
         <text class="qt" x="89" y="14">CI</text>
-        <text class="qd" x="89" y="27">ruff + 201 pytest tests,</text>
+        <text class="qd" x="89" y="27">ruff + 202 pytest tests,</text>
         <text class="qd" x="89" y="38">real Postgres 16; web build</text>
 
         <rect x="210" y="0" width="130" height="48" rx="6" fill="#fff3e9" stroke="#e8620c" stroke-width="1.3"/>
         <text class="qs" x="217" y="14">Evals vs Sarvam-105B</text>
-        <text class="qd" x="217" y="27">100 scripted callers, real</text>
+        <text class="qd" x="217" y="27">101 scripted callers, real</text>
         <text class="qd" x="217" y="38">tools; pass ≥ 90% of checks</text>
 
         <path d="M72,24 L80,24" stroke="#334155" stroke-width="1.2" marker-end="url(#q)"/>
@@ -638,7 +638,7 @@
 
   <div class="foot">
     <span>Riya · architecture brief · page 2 of 2</span>
-    <span>github.com/tanejamuskan/Tata_Sarvam · maruti-sarvam.vercel.app</span>
+    <span>github.com/tanejamuskan/Maruti_Sarvam · maruti-sarvam.vercel.app</span>
   </div>
 </section>
 </body>
