@@ -233,6 +233,14 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     ):
         assert "find_outlets" in tool_hint(ctx_with(where), where)
         assert tool_hint(ctx_with(where, calls=("find_outlets",)), where) == ""
+    aged = "I need to get my Baleno serviced in Bangalore. It's about 6 months old and has run 5,000 km."
+    assert "which service is due" in tool_hint(ctx_with(aged), aged)
+    assert "which service is due" in tool_hint(ctx_with(aged, calls=("find_outlets",)), aged)
+    named = "Book the second free service for my Baleno, it has run 5,000 km."
+    assert "which service is due" not in tool_hint(ctx_with(named), named)
+    where_aged = "Where can I service my Swift in Pune? It's a year old."
+    assert "find_outlets" in tool_hint(ctx_with(where_aged), where_aged)
+    assert "which service is due" in tool_hint(ctx_with(where_aged), where_aged)
     schedule = "Where can I find the service schedule for the Swift?"
     assert "find_outlets" not in tool_hint(ctx_with(schedule), schedule)
     pin = "I want a test drive of the Swift. My PIN code is 400607."

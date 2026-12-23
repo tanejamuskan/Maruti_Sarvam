@@ -196,6 +196,11 @@ _PERSON = re.compile(
     re.I,
 )
 _NO_ID = re.compile(r"(?:don'?t|do not) (?:know|have)|no idea|pata nahi|नहीं पता", re.I)
+_CAR_AGE = re.compile(
+    r"\b\d[\d,.]*\s?k?\s?(?:km|kms|kilomet(?:er|re)s?)\b|\b(?:\d+|a|an|one|two|three|six)\s+(?:months?|years?|yrs?)\s+old\b",
+    re.I,
+)
+_SERVICE_NAMED = re.compile(r"\b(?:first|second|third|1st|2nd|3rd|free|paid)\s+service", re.I)
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _DAY_MONTH = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(" + "|".join(_MONTHS) + r")[a-z]*", re.I)
 _MONTH_DAY = re.compile(r"\b(" + "|".join(_MONTHS) + r")[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)
@@ -342,6 +347,15 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             + " and ".join("hours" if k == "hours" else "phone numbers" for k in wants)
             + "; never give them from memory."
         )
+    due = (
+        " They gave the car's age or kilometres: in this reply, say which service is due: 1st free at 1 month or "
+        "1,000 km, 2nd at 6 months or 5,000 km, 3rd at 12 months or 10,000 km, whichever comes first, then paid."
+        if _CAR_AGE.search(text)
+        and re.search(r"servic|सर्विस", text, re.I)
+        and not _SERVICE_NAMED.search(text)
+        and "book_service" not in called
+        else ""
+    )
     if (
         _OUTLET.search(text)
         and (_PIN.search(text) or _ASKS.search(text))
@@ -349,7 +363,7 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     ):
         return (
             " Call find_outlets with the place they gave, even just a city or state, before you name, place or count"
-            " any outlet; never name one from memory."
+            " any outlet; never name one from memory." + due
         )
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
         return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."
@@ -358,7 +372,7 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             " If they asked what a car costs, call get_car_info before you say any figure, and quote only its "
             "ex-showroom range."
         )
-    return ""
+    return due
 
 
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
