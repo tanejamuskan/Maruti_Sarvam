@@ -250,6 +250,16 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     where_aged = "Where can I service my Swift in Pune? It's a year old."
     assert "find_outlets" in tool_hint(ctx_with(where_aged), where_aged)
     assert "which service is due" in tool_hint(ctx_with(where_aged), where_aged)
+    past = "Book a Swift test drive at Arena Wakad, Pune for yesterday evening."
+    assert "That day has passed" in tool_hint(ctx_with(past), past)
+    assert "That day has passed" in tool_hint(ctx_with(past, calls=("find_outlets",)), past)
+    assert "That day has passed" not in tool_hint(ctx_with(past, calls=("check_availability",)), past)
+    for event in (
+        "I booked a test drive yesterday, what's the status?",
+        "I booked a service last week, can I reschedule?",
+        "My car was serviced yesterday and now the AC is noisy.",
+    ):
+        assert "That day has passed" not in tool_hint(ctx_with(event), event)
     schedule = "Where can I find the service schedule for the Swift?"
     assert "find_outlets" not in tool_hint(ctx_with(schedule), schedule)
     pin = "I want a test drive of the Swift. My PIN code is 400607."

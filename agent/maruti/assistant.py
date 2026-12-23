@@ -202,6 +202,12 @@ _PERSON = re.compile(
     re.I,
 )
 _NO_ID = re.compile(r"(?:don'?t|do not) (?:know|have)|no idea|pata nahi|नहीं पता", re.I)
+# A past day asked for ("book it for yesterday"), not a past event ("I booked it yesterday").
+_PAST_DAY = re.compile(
+    r"\b(?:for|on)\s+(?:yesterday|last (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|"
+    r"\bbook\b[^.?]{0,60}\b(?:yesterday|last (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
+    re.I,
+)
 _FIRE = re.compile(r"\b(?:smoke|smoking|flames?|fire)\b(?! extinguisher)|धुआं|धुआँ|आग", re.I)
 _NOT_FIRE = re.compile(
     r"\b(?:no|not|without|any)\s+(?:\w+\s+)?(?:smoke|fire|flames?)\b|smell\w*\s+(?:like|of)\s+smoke|exhaust|silencer|"
@@ -294,6 +300,11 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         return (
             " That date is more than 30 days away: say bookings open up to 30 days ahead and offer to book closer to "
             "the date or an earlier date, without naming its weekday."
+        )
+    if _BOOKING_FLOW.search(text) and _PAST_DAY.search(text) and "check_availability" not in called_this_turn:
+        return (
+            " That day has passed: say so in a few words, giving no other reason, and call check_availability for the "
+            "same time today or tomorrow at the outlet they named (find_outlets first if you have no outlet ID)."
         )
     if re.search(r"booking", text, re.I) and _NO_ID.search(text) and "get_booking" not in called:
         return (
