@@ -497,6 +497,12 @@ def test_a_no_to_an_offer_gets_one_nudge_then_riya_lets_go_and_ends_the_call():
     assert say(ctx, "Swift ka mileage 24 km hai.", "Nahi bas, theek hai") == DONE_HINT
     assert say(ctx, "Is there anything else I can help with?", "No, what about the Baleno?") != DONE_HINT
 
+    early = ChatContext.empty()
+    early.add_message(role="user", content="Swift ki price kya hai?")
+    price = "Swift की कीमत 6.5 से 9.7 लाख है। क्या आप कुछ और जानना चाहेंगे?"
+    assert say(early, price, "Nahi, test drive book nahi karni.") == PUSH_BACK_HINT
+    assert say(early, "ठीक है, पर test drive free है।", "Nahi, bas.") == DONE_HINT
+
     for firm in ("No, I'm not interested.", "Maybe later.", "No, I don't want a test drive or a callback."):
         one = ChatContext.empty()
         one.add_message(role="user", content="What's the Brezza price?")

@@ -235,9 +235,8 @@ PUSH_BACK_HINT = (
 )
 LET_GO_HINT = (
     " They said no again, or firmly: let it go. In a few warm words say that's absolutely fine, never mention or "
-    "offer it again, offer nothing else, and ask whether there is anything else you can help with, unless you asked "
-    "that in your last reply or they said they're done: then thank them, say goodbye and call end_call in this same "
-    "reply. Call no other tool."
+    "offer it again, offer nothing else, and ask whether there is anything else you can help with. Call no tool, "
+    "and don't end the call yet."
 )
 DONE_HINT = (
     " They have nothing else: in one short sentence recap anything booked or promised, thank them, say goodbye and "
@@ -431,7 +430,9 @@ def declined_offer(chat_ctx: llm.ChatContext, text: str) -> str:
         for i in chat_ctx.items
     )
     upset = caller_mood([text]) in ("anxious", "frustrated", "disappointed")
-    return LET_GO_HINT if earlier or firm or emergency or upset else PUSH_BACK_HINT
+    if not (earlier or firm or emergency or upset):
+        return PUSH_BACK_HINT
+    return DONE_HINT if earlier and (_BAS.search(text) or _ANYTHING_ELSE.search(pairs[-1][0])) else LET_GO_HINT
 
 
 def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
@@ -479,7 +480,9 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     if leaving and "end_call" not in called_this_turn:
         return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
     nothing_else = (
-        (_ANYTHING_ELSE.search(before) or _BAS.search(text)) and _DONE.search(text) and not _MORE.search(text)
+        (_ANYTHING_ELSE.search(before) or _BAS.search(text))
+        and _DONE.search(text)
+        and not (_MORE.search(text) or _REFUSE.search(text) or _OFFERED_THING.search(text))
     )
     if nothing_else and len(text.split()) <= 8 and "end_call" not in called_this_turn:
         return DONE_HINT
