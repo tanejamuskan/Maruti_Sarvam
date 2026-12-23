@@ -18,7 +18,7 @@ from .emotion import GUIDANCE, VOICE, Mood, caller_mood
 from .knowledge import catalog, safety_line
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
-from .validation import ValidationError, today_ist
+from .validation import ValidationError, normalize_phone, today_ist
 
 logger = logging.getLogger("maruti.assistant")
 _LOOKUPS = {"car_info", "suggest_models", "outlets", "availability", "lookup_booking", "troubleshoot", "faq"}
@@ -151,6 +151,8 @@ NEWS_ONLY_HINT = (
 )
 _GAVE_NUMBER = re.compile(r"(?:\d[\s-]*){7}")
 _TOLD_FIGURES = 3
+# Safety numbers may be said again whenever they help; never list them as things not to repeat.
+_SAFETY_FIGURE = re.compile(r"1800 ?102 ?1800|\b112\b|roadside", re.I)
 _ASKED_AGAIN = re.compile(
     r"repeat|again|once more|didn'?t (?:catch|hear)|pardon|dobara|phir se|fir se|kya bola|फिर से|दोबारा", re.I
 )
@@ -556,7 +558,7 @@ def news_only_hint(chat_ctx: llm.ChatContext) -> str:
     if not answers:
         return ""
     sentences = [s.strip() for a in answers for s in re.split(r"(?<=[.!?।])\s+", a) if s.strip()]
-    figures = [s for s in sentences if _GUESS.search(s) and not s.endswith("?")]
+    figures = [s for s in sentences if _GUESS.search(s) and not s.endswith("?") and not _SAFETY_FIGURE.search(s)]
     told = list(dict.fromkeys(reversed(figures)))[:_TOLD_FIGURES]
     if not told:
         return NEWS_ONLY_HINT
@@ -581,11 +583,18 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     ctx = chat_ctx.copy()
     last = users[-1]
     extra = tool_hint(chat_ctx, last.text_content or "")
+    safety = bool(_SAFETY_FIGURE.search(extra))
     feel = GUIDANCE[caller_mood([m.text_content or "" for m in users])]
     extra = f" {feel}{extra}" if feel else extra
     text = last.text_content or ""
-    if not (_ASKED_AGAIN.search(text) or _CAR_PROBLEM.search(text) or _GAVE_NUMBER.search(text)):
+    if not (safety or _ASKED_AGAIN.search(text) or _CAR_PROBLEM.search(text) or _GAVE_NUMBER.search(text)):
         extra += news_only_hint(chat_ctx)
+    elif _GAVE_NUMBER.search(text):
+        try:
+            phone = normalize_phone(text)
+            extra += f" Read their mobile number back in this reply: {phone[:5]} {phone[5:]}."
+        except ValidationError:
+            pass
     after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
     reminder = f"[{hint}]" if after_tool else f"[{hint} {BREVITY_HINT}{extra}]"

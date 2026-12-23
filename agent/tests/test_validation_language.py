@@ -519,7 +519,10 @@ def test_after_the_first_reply_only_news_is_said_unless_asked_again():
     ctx.add_message(role="user", content="Now the brake pedal goes all the way down.")
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
     ctx.add_message(role="user", content="Rohit, plus 91 98111 22333.")
-    assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
+    reminder = with_language_hint(ctx).items[-1].text_content
+    assert (
+        "Say only what's new" not in reminder and "Read their mobile number back in this reply: 98111 22333" in reminder
+    )
 
 
 def test_mobile_numbers_are_masked_in_transcripts_written_or_spoken():
@@ -531,3 +534,21 @@ def test_mobile_numbers_are_masked_in_transcripts_written_or_spoken():
     assert mask_phones("slot 10 9876543210") == "slot 10 98XXXXXX10"
     for kept in ("PIN 411016", "call 1800 102 1800", "Booking TD-3DF513 at 11 AM", "do char ek"):
         assert mask_phones(kept) == kept
+
+
+def test_safety_numbers_are_never_listed_as_things_not_to_repeat():
+    from livekit.agents.llm import ChatContext
+
+    from maruti.assistant import with_language_hint
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content="My car is burning, there's smoke from the bonnet!")
+    ctx.add_message(
+        role="assistant",
+        content="Get everyone out and away from the car. If there is fire, call 112. Roadside assistance is on "
+        "1800 102 1800. Are you safe?",
+    )
+    ctx.add_message(role="user", content="Okay, we are all out. Which workshop can fix it?")
+    reminder = with_language_hint(ctx).items[-1].text_content
+    assert "roadside assistance on 1800 102 1800 will tow" in reminder
+    assert "Say only what's new" not in reminder and "You already said" not in reminder
