@@ -258,6 +258,11 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     switch = "Actually, make it the Baleno instead, and Sunday."
     day.add_message(role="user", content=switch)
     assert tool_hint(day, switch) == ""
+    bye = "That's all, thank you. Bye."
+    assert "end_call" in tool_hint(ctx_with(bye), bye)
+    kannada_ac = "ನನ್ನ ಕಾರಿನ AC ಸರಿಯಾಗಿ ತಣ್ಣಗಾಗುತ್ತಿಲ್ಲ."
+    assert "troubleshoot" in tool_hint(ctx_with(kannada_ac), kannada_ac)
+    assert "troubleshoot" not in tool_hint(ctx_with("I want an AC service for my WagonR."), "I want an AC service.")
     human = "I don't want to talk to a bot. Connect me to a human."
     assert "transfer_to_human now" in tool_hint(ctx_with(human), human)
     robot = "Wait, am I talking to a real person or a robot?"

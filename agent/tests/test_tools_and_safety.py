@@ -196,6 +196,12 @@ def test_the_prompt_leaves_every_safety_line_to_troubleshoot():
     assert "troubleshoot before you say anything" in text
 
 
+def test_a_warning_light_leads_with_what_red_and_yellow_mean(desk):
+    res = desk.troubleshoot("A warning light came on in my dashboard")
+    assert res["guide_id"] == "warning-lights" and "red, stop safely" in res["say_first"]
+    assert "yellow" in res["say_first"] and "word for word" in res["message"]
+
+
 def test_ordinary_problems_have_no_urgent_line(desk):
     for issue in ("flat tyre in my parking", "AC not cooling", "glovebox clicking"):
         res = desk.troubleshoot(issue)

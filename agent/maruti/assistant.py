@@ -134,16 +134,19 @@ _SPOKEN_WITH_TOOL = {"end_call", "transfer_to_human"}
 _SENTENCE_END = re.compile(r"[.!?।](?:\s|$)")
 _GUESS = re.compile(r"\d|\blakh\b|rupees|लाख|₹", re.I)
 BREVITY_HINT = (
-    "At most 30 words in 2 short sentences, counting a question as one of them, with only what answers the caller "
-    "and without restating what they said; only a booking read-back or a say_first safety line may be longer."
+    "At most 30 words: one sentence with only what answers the caller, without restating what they said, then at "
+    "most one short question that offers one thing, not a choice of two; only a booking read-back or a say_first "
+    "safety line may be longer."
 )
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
     r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|warning light|dashboard light|"
-    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|ब्रेक|धुआ|आग",
+    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|ब्रेक|धुआ|आग|not cooling|"
+    r"isn'?t cooling|warm air|ठंडी नहीं|ठंडा नहीं|ತಣ್ಣಗಾಗುತ್ತಿಲ್ಲ|குளிரவில்லை|చల్లగా లేదు",
     re.I,
 )
 _BOOKING = re.compile(r"\bbook|appointment", re.I)
+_BYE = re.compile(r"\b(?:bye|goodbye|that'?s all|that is all|nothing else)\b|बाय|बस इतना ही", re.I)
 _WARRANTY = re.compile(r"warrant", re.I)
 _CAR_PRICE = re.compile(r"price|cost|how much|lakh|on-road|on road|kitne ka|कीमत|दाम|कितने", re.I)
 _OTHER_BRAND = re.compile(
@@ -256,6 +259,9 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         i.type == "function_call_output" and i.name == "troubleshoot" and '"say_first"' in i.output
         for i in items[prev_user + 1 : last_user]
     )
+    leaving = _BYE.search(text) and (re.search(r"\bbye\b|goodbye|बाय", text, re.I) or len(text.split()) <= 8)
+    if leaving and "end_call" not in called_this_turn:
+        return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
     wonders = re.search(r"\bam i (?:talking|speaking)|\bare you (?:a|an|real)\b", text, re.I)
     if _PERSON.search(text) and not wonders and "transfer_to_human" not in called:
         return (
@@ -298,8 +304,8 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         )
     if _EARLIEST.search(text) and "find_outlets" in called and "check_availability" not in called:
         return (
-            " The caller wants the earliest slot, so don't ask their area: call check_availability now, with no date "
-            "unless they named a day, at the outlet they chose or else the first one listed."
+            " The caller wants the earliest slot, so don't ask their area or whether to check: call check_availability "
+            "now, with no date unless they named a day, at the outlet they chose or else the first one listed."
         )
     outlets_found = any(
         i.type == "function_call_output" and i.name == "find_outlets" and '"outlet_id"' in i.output for i in items
@@ -501,9 +507,10 @@ class MarutiAssistant(Agent):
         Args:
             model_name: Model name in English, e.g. "Brezza", "Grand Vitara", "WagonR".
             budget_lakh: The figure the caller gave, in lakh rupees, e.g. 10 for "under 10 lakh". Leave it out if
-                they gave none, and with model_name.
+                they gave none ("on a budget" is not a figure), and with model_name.
             fuel: "Petrol", "CNG", "Strong Hybrid" or "Electric", if the caller has a preference.
-            seats: How many people usually travel, if the caller said. Leave it out with model_name.
+            seats: How many people usually travel, if the caller gave a number ("a small family" is not one).
+                Leave it out with model_name.
         """
         if not model_name:
             return _json(await self._call(self.desk.suggest_models, budget_lakh or None, fuel, seats or None))
