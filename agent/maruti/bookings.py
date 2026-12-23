@@ -93,14 +93,29 @@ class _Postgres:
 
 
 class BookingStore:
-    """Bookings and registered callers, in Postgres when DATABASE_URL is set (such as a Supabase project), so they
-    survive redeploys, or else in a local SQLite file."""
+    """Bookings, registered callers and call reasons, in Postgres when DATABASE_URL is set (such as a Neon or
+    Supabase project), so they survive redeploys, or else in a local SQLite file."""
 
     def __init__(self, path: str | os.PathLike[str] | None = None) -> None:
         self._lock = threading.RLock()
-        url = None if path else os.getenv("DATABASE_URL")
+        # Postgres is reached on first use, from a tool's worker thread, so a database waking from sleep never
+        # holds up the greeting.
+        self._url = None if path else os.getenv("DATABASE_URL")
+        self._path = path
+        if not self._url:
+            self._use_file()
+
+    def _use_file(self) -> None:
+        self.path = str(self._path or os.getenv("BOOKINGS_DB", Path(__file__).resolve().parents[1] / "bookings.db"))
+        self._conn = sqlite3.connect(self.path, check_same_thread=False)
+        self._create_tables()
+
+    def _ready(self) -> None:
+        url, self._url = self._url, None
+        if not url:
+            return
         # Two calls starting at once can race on CREATE TABLE, so the second try usually succeeds.
-        for attempt in (1, 2) if url else ():
+        for attempt in (1, 2):
             try:
                 self._conn: Any = _Postgres(url)
                 self._create_tables()
@@ -108,9 +123,7 @@ class BookingStore:
             except Exception:
                 if attempt == 2:
                     logger.exception("DATABASE_URL is unusable; keeping bookings in a local file for now")
-        self.path = str(path or os.getenv("BOOKINGS_DB", Path(__file__).resolve().parents[1] / "bookings.db"))
-        self._conn = sqlite3.connect(self.path, check_same_thread=False)
-        self._create_tables()
+        self._use_file()
 
     def _create_tables(self) -> None:
         self._conn.execute(
@@ -127,7 +140,7 @@ class BookingStore:
                 caller_turns INTEGER)"""
         )
         if isinstance(self._conn, _Postgres):
-            # Supabase serves the public schema over its web API; with row level security on and no policies, only
+            # Supabase (and Neon's optional Data API) serve the public schema over a web API; with row level security on and no policies, only
             # the tables' owner (this connection) can read them.
             for table in ("bookings", "customers", "calls"):
                 self._conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
@@ -135,10 +148,12 @@ class BookingStore:
 
     def _rows(self, sql: str, params: tuple[Any, ...]) -> list[tuple[Any, ...]]:
         with self._lock:
+            self._ready()
             return self._conn.execute(sql, params).fetchall()
 
     def _write(self, sql: str, params: tuple[Any, ...]) -> None:
         with self._lock:
+            self._ready()
             self._conn.execute(sql, params)
             self._conn.commit()
 
@@ -168,6 +183,7 @@ class BookingStore:
 
     def calls(self) -> list[dict[str, Any]]:
         with self._lock:
+            self._ready()
             cursor = self._conn.execute("SELECT * FROM calls ORDER BY started_at")
             names = [d[0] for d in cursor.description]
             return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]

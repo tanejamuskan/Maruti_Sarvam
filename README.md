@@ -79,7 +79,7 @@ flowchart LR
 | **Manage bookings** | Look up a booking, or reschedule or cancel it after verifying the mobile number. Customers choose SMS, WhatsApp or both for reminders. |
 | **Human handoff** | Escalates when the caller is upset or complaining, in an emergency, when Riya couldn't solve it, or when they ask for a person a second time; a calm first ask gets what Riya can do instead. |
 
-Bookings and registered callers are stored in Postgres when `DATABASE_URL` is set (a free Supabase project works),
+Bookings and registered callers are stored in Postgres when `DATABASE_URL` is set (a free Neon or Supabase project works),
 or else in a local SQLite file, with masked phone numbers in anything sent to the browser. Set
 `BOOKINGS_WEBHOOK_URL` to mirror each booking to a Google Sheet, Zapier or a CRM.
 
@@ -166,14 +166,14 @@ Tests: `cd agent && pip install pytest pytest-asyncio && python -m pytest -q`
 The first run creates the agent in the region closest to India and commits `agent/livekit.toml` with its ID. After
 that, every push to `main` that changes `agent/` deploys a new version automatically.
 
-Optional `DATABASE_URL` secret: without it, bookings and registered callers live in a file inside the agent's
-container and are wiped by every deploy. To keep them, create a free project on [supabase.com](https://supabase.com),
-click **Connect**, copy the **Session pooler** connection string (LiveKit Cloud may not reach the IPv6-only direct
-connection), put in your database password, and add it as the `DATABASE_URL` repository secret. The next deploy
-passes it to the agent, which creates its tables (bookings, customers and calls) itself. It turns on row level
-security for them, so Supabase's public web API can't read them; only the agent's own connection can. If the database can't be reached, calls carry on with
-the local file. A free Supabase project pauses after a week without calls; Supabase emails first, and resuming it
-from the dashboard keeps all data.
+Optional `DATABASE_URL` secret: without it, bookings, registered callers and call reasons live in a file inside
+the agent's container and are wiped by every deploy. To keep them, create a free Postgres project on
+[neon.com](https://neon.com), click **Connect**, turn on **Connection pooling**, copy the connection string and add
+it as the `DATABASE_URL` repository secret. The next deploy passes it to the agent, which creates its tables
+(bookings, customers and calls) on its first call and turns on row level security for them, so only its own
+connection can read them. A free Neon database sleeps after 5 idle minutes and wakes by itself on the next query.
+A Supabase project's **Session pooler** string works the same way, though Indian internet providers have blocked
+Supabase before. If the database can't be reached, calls carry on with the local file.
 
 **Agent → LiveKit Cloud from your terminal**
 
@@ -206,7 +206,7 @@ their words, booking IDs, the tools Riya used, language, mood, duration, number 
 caller was new or returning. Mobile numbers are masked. Reasons are roadside_emergency, service_booking,
 test_drive, sales_enquiry, car_problem, manage_booking, question, complaint_or_person, other and no_request.
 They are worked out from what the caller said and which tools ran, so logging adds nothing to the call. For
-example, in Supabase's SQL editor:
+example, in the database's SQL editor:
 
 ```sql
 select reason, outcome, count(*) as calls, round(avg(duration_seconds)) as avg_seconds

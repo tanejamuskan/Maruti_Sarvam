@@ -222,7 +222,9 @@ async def entrypoint(ctx: JobContext) -> None:
 
     guard.start()
     caller = await ctx.wait_for_participant()
-    assistant.set_caller_id(caller.attributes.get("sip.phoneNumber") or metadata.get("caller_phone"))
+    await asyncio.to_thread(
+        assistant.set_caller_id, caller.attributes.get("sip.phoneNumber") or metadata.get("caller_phone")
+    )
     await session.say(greeting_for(greeting_language, ASSISTANT_NAME), allow_interruptions=True)
 
 

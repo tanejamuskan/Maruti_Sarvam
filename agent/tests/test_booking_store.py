@@ -68,8 +68,8 @@ def test_an_unusable_database_url_falls_back_to_a_local_file(monkeypatch, tmp_pa
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=1")
     monkeypatch.setenv("BOOKINGS_DB", str(tmp_path / "fallback.db"))
     store = BookingStore()
-    assert store.path == str(tmp_path / "fallback.db")
     store.register("9811122333", "Rohit Sharma")
+    assert store.path == str(tmp_path / "fallback.db")
     assert BookingStore().customer("9811122333")["name"] == "Rohit Sharma"
 
 
