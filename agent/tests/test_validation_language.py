@@ -437,6 +437,12 @@ def test_a_turned_down_time_gets_something_new_and_an_emergency_gets_help_today(
         one = ChatContext.empty()
         one.add_message(role="user", content=fire)
         assert "Smoke or fire" in tool_hint(one, fire)
+    brakes = ChatContext.empty()
+    brakes.add_message(role="user", content="My brakes are not working, I'm on the highway right now.")
+    brakes.items.append(FunctionCall(call_id="b", name="troubleshoot", arguments="{}"))
+    out = '{"guide": "brake-issue", "severity": "critical"}'
+    brakes.items.append(FunctionCallOutput(call_id="b", name="troubleshoot", output=out, is_error=False))
+    assert "offer no booking slot" not in tool_hint(brakes, "My brakes are not working, I'm on the highway right now.")
     smell = "There's a burning smell from the AC"
     one = ChatContext.empty()
     one.add_message(role="user", content=smell)

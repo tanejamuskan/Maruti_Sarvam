@@ -327,7 +327,8 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         )
     callers = [i.text_content or "" for i in items if i.type == "message" and i.role == "user"]
     emergency = any(
-        i.type == "function_call_output" and i.name == "troubleshoot" and _SEVERE.search(i.output) for i in items
+        i.type == "function_call_output" and i.name == "troubleshoot" and _SEVERE.search(i.output)
+        for i in items[:last_user]
     ) or any(_FIRE.search(u) and not _NOT_FIRE.search(u) for u in callers[:-1])
     if (
         emergency

@@ -68,7 +68,10 @@ GUIDANCE: dict[Mood, str] = {
     "anything you said before, and fix it fast; if they are clearly upset, follow Upset callers and handover.",
     "confused": "The caller sounds confused: say it more simply, one thing at a time.",
     "disappointed": "The caller sounds let down: acknowledge how they feel in a few warm words before anything else.",
-    "happy": "The caller sounds happy: share it in a few warm words (congratulations on a new car), then help.",
+    "happy": (
+        "The caller sounds happy: share it once in a few warm words (congratulations on a new car), with no "
+        "exclamation mark, then help."
+    ),
     "neutral": "",
 }
 
