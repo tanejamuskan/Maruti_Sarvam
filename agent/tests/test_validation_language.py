@@ -308,9 +308,17 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     day.add_message(role="assistant", content="Arena MY Car in Wakad is closest. Which day suits you?")
     day.add_message(role="user", content="This Saturday, evening please.")
     assert "check_availability for the day" in tool_hint(day, "This Saturday, evening please.")
+    day.items.append(FunctionCall(call_id="c", name="check_availability", arguments="{}"))
+    day.items.append(FunctionCallOutput(call_id="c", name="check_availability", output="{}", is_error=False))
+    day.add_message(role="assistant", content="Saturday has 5 PM at the showroom. Shall I book it?")
+    day.add_message(role="user", content="Yes, Saturday 5 PM is fine.")
+    assert tool_hint(day, "Yes, Saturday 5 PM is fine.") == ""
     switch = "Actually, make it the Baleno instead, and Sunday."
     day.add_message(role="user", content=switch)
     assert tool_hint(day, switch) == ""
+    day.items.append(FunctionCall(call_id="n", name="find_outlets", arguments="{}"))
+    day.items.append(FunctionCallOutput(call_id="n", name="find_outlets", output=found, is_error=False))
+    assert "check_availability for the day" in tool_hint(day, switch)
     bye = "That's all, thank you. Bye."
     assert "end_call" in tool_hint(ctx_with(bye), bye)
     kannada_ac = "ನನ್ನ ಕಾರಿನ AC ಸರಿಯಾಗಿ ತಣ್ಣಗಾಗುತ್ತಿಲ್ಲ."

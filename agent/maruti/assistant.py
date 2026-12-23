@@ -152,6 +152,7 @@ _CAR_PROBLEM = re.compile(
     re.I,
 )
 _BOOKING = re.compile(r"\bbook|appointment", re.I)
+_CHANGE = re.compile(r"\b(?:actually|instead|rather|change|make it|switch|no,? wait)\b|बदल|की जगह", re.I)
 _PRICE_ASK = re.compile(r"\bprice|\bcost|how much|on-?road|kitne ka|ki(?:ee)?mat|keemat|कीमत|दाम", re.I)
 _BYE = re.compile(r"\b(?:bye|goodbye|that'?s all|that is all|nothing else)\b|बाय|बस इतना ही", re.I)
 _WARRANTY = re.compile(r"warrant", re.I)
@@ -361,7 +362,7 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         and fresh
         and len(models) < 2
         and _BOOKING_FLOW.search(asked)
-        and "check_availability" not in called
+        and ("check_availability" not in called or _CHANGE.search(text))
         and not called_this_turn - {"find_outlets"}
     ):
         return (
