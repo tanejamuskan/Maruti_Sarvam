@@ -94,3 +94,11 @@ def test_call_reasons_are_kept_in_postgres_once_per_call(postgres):
     BookingStore().record_call(record)
     [row] = BookingStore().calls()
     assert row == record and row["reason"] == "roadside_emergency" and row["duration_seconds"] == 120
+
+    import psycopg
+
+    with psycopg.connect(postgres) as conn:
+        locked = conn.execute(
+            "SELECT relname FROM pg_class WHERE relname IN ('bookings', 'customers', 'calls') AND relrowsecurity"
+        ).fetchall()
+    assert len(locked) == 3

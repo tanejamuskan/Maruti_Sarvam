@@ -126,6 +126,11 @@ class BookingStore:
                 booking_ids TEXT, tools TEXT, caller_status TEXT, caller_phone TEXT, caller_mood TEXT,
                 caller_turns INTEGER)"""
         )
+        if isinstance(self._conn, _Postgres):
+            # Supabase serves the public schema over its web API; with row level security on and no policies, only
+            # the tables' owner (this connection) can read them.
+            for table in ("bookings", "customers", "calls"):
+                self._conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         self._conn.commit()
 
     def _rows(self, sql: str, params: tuple[Any, ...]) -> list[tuple[Any, ...]]:

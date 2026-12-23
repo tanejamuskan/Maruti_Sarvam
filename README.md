@@ -170,7 +170,8 @@ Optional `DATABASE_URL` secret: without it, bookings and registered callers live
 container and are wiped by every deploy. To keep them, create a free project on [supabase.com](https://supabase.com),
 click **Connect**, copy the **Session pooler** connection string (LiveKit Cloud may not reach the IPv6-only direct
 connection), put in your database password, and add it as the `DATABASE_URL` repository secret. The next deploy
-passes it to the agent, which creates its tables (bookings, customers and calls) itself. If the database can't be reached, calls carry on with
+passes it to the agent, which creates its tables (bookings, customers and calls) itself. It turns on row level
+security for them, so Supabase's public web API can't read them; only the agent's own connection can. If the database can't be reached, calls carry on with
 the local file. A free Supabase project pauses after a week without calls; Supabase emails first, and resuming it
 from the dashboard keeps all data.
 
