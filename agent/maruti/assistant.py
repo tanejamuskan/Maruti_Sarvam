@@ -227,11 +227,10 @@ _MORE = re.compile(
     re.I,
 )
 PUSH_BACK_HINT = (
-    " They said no to what you offered. Push back once, gently, and call no tool: acknowledge their no in a few "
-    "words, give one honest reason it could still help them, tied to what they said (busy: the car can come to "
-    "their home or office at a time that suits them; only checking prices: a test drive is free, takes a short "
-    "while and commits them to nothing; a service: doorstep pick-up and drop saves them the trip), then ask once "
-    "whether they'd like that, making it clear it's fine either way. Never repeat what you already said."
+    " They said no to what you offered. Push back once, gently, in at most 25 words, and call no tool: a few words "
+    "of acknowledgement, one honest reason it could still help them, tied to what they said (busy: the car can come "
+    "to their home or office; only checking prices: a test drive is free and commits them to nothing; a service: "
+    "doorstep pick-up and drop saves the trip), and one short question that leaves it up to them."
 )
 LET_GO_HINT = (
     " They said no again, or firmly: let it go. In a few warm words say that's absolutely fine, never mention or "
