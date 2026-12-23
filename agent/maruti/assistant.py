@@ -224,6 +224,13 @@ _DAY_MONTH = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(" + "|".join(
 _MONTH_DAY = re.compile(r"\b(" + "|".join(_MONTHS) + r")[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)
 
 
+def _in_brief(model: dict[str, Any]) -> str:
+    """'the Fronx is a Nexa crossover from 7.5 lakh', from the catalogue."""
+    body = model["body"] if model["body"][:2].isupper() else model["body"][0].lower() + model["body"][1:]
+    article = "an" if model["channel"][0] in "AEIOU" else "a"
+    return f"the {model['name']} is {article} {model['channel']} {body} from {model['price_lakh'][0]:g} lakh"
+
+
 def _beyond_booking_window(text: str) -> bool:
     """Whether the caller named a date more than 30 days ahead, e.g. "15th April next year"."""
     if re.search(r"next year|agle saal|अगले साल", text, re.I):
@@ -392,6 +399,19 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         return (
             " Call find_outlets with the place they gave, even just a city or state, before you name, place or count"
             " any outlet; never name one from memory." + due
+        )
+    looked_up = {
+        str(json.loads(i.arguments or "{}").get("model_name") or "").lower()
+        for i in items[last_user + 1 :]
+        if i.type == "function_call" and i.name == "get_car_info"
+    }
+    pair = [m for m in catalog() if m["name"].lower() in models][:2]
+    if len(pair) == 2 and all(m["name"].lower() in looked_up for m in pair):
+        example = "; ".join(_in_brief(m) for m in pair)
+        return (
+            " Two models: in at most 30 words, one short sentence per model, then one short question. For example: "
+            f"'{example[0].upper()}{example[1:]}. Would you like a test drive?' Swap in the difference they asked "
+            "about, such as mileage or size."
         )
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
         return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."

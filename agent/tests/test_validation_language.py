@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 import pytest
@@ -260,6 +261,14 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
         "My car was serviced yesterday and now the AC is noisy.",
     ):
         assert "That day has passed" not in tool_hint(ctx_with(event), event)
+    pair = "What's the difference between the Brezza and the Fronx?"
+    assert "Two models" not in tool_hint(ctx_with(pair, calls=("get_car_info",)), pair)
+    both = ctx_with(pair)
+    for i, name in enumerate(("Brezza", "Fronx")):
+        both.items.append(FunctionCall(call_id=str(i), name="get_car_info", arguments=json.dumps({"model_name": name})))
+    assert "'The Brezza is an Arena compact SUV from 8.7 lakh; the Fronx is a Nexa crossover from 7.5" in tool_hint(
+        both, pair
+    )
     schedule = "Where can I find the service schedule for the Swift?"
     assert "find_outlets" not in tool_hint(ctx_with(schedule), schedule)
     pin = "I want a test drive of the Swift. My PIN code is 400607."
