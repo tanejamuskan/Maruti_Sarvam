@@ -519,4 +519,7 @@ def test_after_the_first_reply_only_news_is_said_unless_asked_again():
     ctx.add_message(role="user", content="Now the brake pedal goes all the way down.")
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
     ctx.add_message(role="user", content="Rohit, plus 91 98111 22333.")
-    assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
+    reminder = with_language_hint(ctx).items[-1].text_content
+    assert (
+        "Say only what's new" not in reminder and "Read their mobile number back in this reply: 98111 22333" in reminder
+    )

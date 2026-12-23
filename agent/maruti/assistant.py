@@ -18,7 +18,7 @@ from .emotion import GUIDANCE, VOICE, Mood, caller_mood
 from .knowledge import catalog, safety_line
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
-from .validation import ValidationError, today_ist
+from .validation import ValidationError, normalize_phone, today_ist
 
 logger = logging.getLogger("maruti.assistant")
 _LOOKUPS = {"car_info", "suggest_models", "outlets", "availability", "lookup_booking", "troubleshoot", "faq"}
@@ -586,6 +586,12 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     text = last.text_content or ""
     if not (_ASKED_AGAIN.search(text) or _CAR_PROBLEM.search(text) or _GAVE_NUMBER.search(text)):
         extra += news_only_hint(chat_ctx)
+    elif _GAVE_NUMBER.search(text):
+        try:
+            phone = normalize_phone(text)
+            extra += f" Read their mobile number back in this reply: {phone[:5]} {phone[5:]}."
+        except ValidationError:
+            pass
     after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
     reminder = f"[{hint}]" if after_tool else f"[{hint} {BREVITY_HINT}{extra}]"
