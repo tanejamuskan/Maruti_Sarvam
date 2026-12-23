@@ -343,6 +343,25 @@ def test_outlets_the_locator_put_at_another_spot_are_at_their_own_locality(desk)
     assert "Tathawade" not in desk.outlets("Pune", "service")["outlets"][0]["name"]
 
 
+def test_outlets_outside_their_own_pin_code_are_moved_into_it(desk):
+    # The locator puts a Wakad and a Mundhwa workshop in Shivajinagar and a Moshi one at Pune's own map point.
+    for pin in ("411016", "411005"):
+        for purpose in ("service", "test_drive"):
+            names = " ".join(o["name"] for o in desk.outlets(pin, purpose)["outlets"])
+            assert not re.search(r"Wakad|Bhumkar|Mundhwa|Borhade|Lohgaon", names), names
+    wakad = desk.outlets("Pune", "service", near="Wakad")["outlets"]
+    assert any("MY Car" in o["name"] for o in wakad[:2])
+    bhumkar = next(o for o in kb.outlets() if o["name"] == "Nexa Service MY Car, Bhumkar Chowk")
+    assert kb.km((bhumkar["lat"], bhumkar["lng"]), kb.pin_place("411016").point) > 8
+
+
+def test_an_outlet_named_after_a_road_its_address_never_mentions_takes_its_address_area(desk):
+    # The locator names Chowgule's Erandwane Nexa workshop "Pune Satara Road"; a Shivajinagar caller heard Satara Road.
+    names = [o["name"] for o in desk.outlets("Pune", "service", model_name="Baleno", near="411016")["outlets"]]
+    assert "Nexa Service Chowgule Industries, Erandwane" in names
+    assert not any("Satara" in n for n in names), names
+
+
 def test_two_named_towns_get_one_outlet_each(desk):
     res = desk.outlets("Gurgaon", "test_drive", near="Noida")
     assert {res["searched_near"], res["also_near"]["searched_near"]} == {"Gurugram", "Noida"}

@@ -145,6 +145,15 @@ BREVITY_HINT = (
     "most one short question that offers one thing, not a choice of two; only a booking read-back or a say_first "
     "safety line may be longer."
 )
+NEWS_ONLY_HINT = (
+    " Say only what's new: don't restate anything you already told them in this call (a schedule, timings, a "
+    "price, a rule), and move to the next step; reading back a name or number they just gave is fine."
+)
+_GAVE_NUMBER = re.compile(r"(?:\d[\s-]*){7}")
+_TOLD_FIGURES = 3
+_ASKED_AGAIN = re.compile(
+    r"repeat|again|once more|didn'?t (?:catch|hear)|pardon|dobara|phir se|fir se|kya bola|फिर से|दोबारा", re.I
+)
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
     r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|warning light|dashboard light|"
@@ -507,6 +516,23 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     return due
 
 
+def news_only_hint(chat_ctx: llm.ChatContext) -> str:
+    """Once Riya has answered the caller (the greeting doesn't count), remind her not to restate anything, quoting
+    her latest statements with figures in them (a service schedule, a price), which are what she tends to repeat."""
+    items = [i for i in chat_ctx.items if i.type == "message" and i.role in ("user", "assistant")]
+    first_user = next((n for n, i in enumerate(items) if i.role == "user"), len(items))
+    answers = [i.text_content or "" for i in items[first_user:] if i.role == "assistant"]
+    if not answers:
+        return ""
+    sentences = [s.strip() for a in answers for s in re.split(r"(?<=[.!?।])\s+", a) if s.strip()]
+    figures = [s for s in sentences if _GUESS.search(s) and not s.endswith("?")]
+    told = list(dict.fromkeys(reversed(figures)))[:_TOLD_FIGURES]
+    if not told:
+        return NEWS_ONLY_HINT
+    quoted = "; ".join(f'"{s}"' for s in reversed(told))
+    return f"{NEWS_ONLY_HINT} You already said {quoted}; don't say these or their figures again."
+
+
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     """Remind the LLM which language and script to answer in, judged from the caller's latest clear message, to
     keep the reply short, and which tool a car problem or another brand needs.
@@ -526,6 +552,9 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     extra = tool_hint(chat_ctx, last.text_content or "")
     feel = GUIDANCE[caller_mood([m.text_content or "" for m in users])]
     extra = f" {feel}{extra}" if feel else extra
+    text = last.text_content or ""
+    if not (_ASKED_AGAIN.search(text) or _CAR_PROBLEM.search(text) or _GAVE_NUMBER.search(text)):
+        extra += news_only_hint(chat_ctx)
     after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
     reminder = f"[{hint}]" if after_tool else f"[{hint} {BREVITY_HINT}{extra}]"

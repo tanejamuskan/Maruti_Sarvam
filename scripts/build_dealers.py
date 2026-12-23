@@ -1,6 +1,6 @@
 """Build the outlet and place files that Riya searches.
 
-    python scripts/build_dealers.py RAW_DIR PINCODE_CSV [GEONAMES_PLACES]
+    python scripts/build_dealers.py RAW_DIR PINCODE_CSV [GEONAMES_PLACES] [PIN_BOUNDARIES]
 
 RAW_DIR holds the snapshots from scripts/fetch_dealers.py (maruti_dealers_raw.json.gz, maruti_cities.json.gz)
 and scripts/fetch_workshops.py (maruti_workshops_raw.json.gz, maruti_sales_grid_check.json.gz). Sales outlets
@@ -8,6 +8,8 @@ and scripts/fetch_workshops.py (maruti_workshops_raw.json.gz, maruti_sales_grid_
 Directory with coordinates, from data.gov.in (Government Open Data License - India). GEONAMES_PLACES is the
 populated places, roads and landmarks from GeoNames' India dump (CC BY 4.0), as fetched by
 .github/workflows/fetch-geo.yml; it adds city neighbourhoods that are not post-office names (Powai, Kharadi).
+PIN_BOUNDARIES is India Post's All India Pincode Boundary GeoJSON from data.gov.in (Government Open Data License -
+India): it places each PIN code, and moves outlets whose coordinates fall well outside their own PIN code.
 
 Writes agent/maruti/data/dealers.json (every showroom and workshop, the locator's cities, state names) and
 agent/maruti/data/places.json.gz (where each PIN code and post-office locality is, to place a caller).
@@ -316,6 +318,38 @@ def address_places(r: dict, city: str, lines: tuple[str, ...] = ("addr3", "addr2
     return places
 
 
+def sound_key(name: str) -> str:
+    """A spelling-tolerant key for a place name: Vagholi and Wagholi, Mundhva and Mundhwa, Lohgaon and Lohegaon."""
+    s = re.sub(r"(.)\1+", r"\1", re.sub(r"[^a-z]", "", name.lower()).replace("v", "w").replace("h", ""))
+    key = s[:1] + re.sub(r"[aeiouy]", "", s[1:])
+    return key if len(key) >= 3 else ""
+
+
+# Words in post office names that say nothing about where an address is.
+_GENERIC_WORDS = set(
+    "road rd market bazar bazaar station colony nagar industrial estate area city town camp cantonment civil lines "
+    "police head office gpo main university college hospital court collectorate secretariat bus stand railway new old "
+    "east west north south central upper lower extension phase sector block village post the and of".split()
+)
+
+
+def address_keys(o: dict) -> list[str]:
+    """Sound keys of every run of one to three words in the outlet's address, except runs of only generic words or
+    the outlet's city and state. The outlet's name is left out: the locator's label often names another branch."""
+    keys: dict[str, None] = {}
+    for part in re.split(r"[,()/|]", o["address"]):
+        words = re.findall(r"[a-z]+", part.lower())
+        for n in (1, 2, 3):
+            for i in range(len(words) - n + 1):
+                run = words[i : i + n]
+                if all(w in _GENERIC_WORDS for w in run):
+                    continue
+                key = sound_key(" ".join(run))
+                if key and key not in (sound_key(o["city"]), sound_key(o["state"])):
+                    keys[key] = None
+    return list(keys)
+
+
 def area_from_address(r: dict, city: str) -> str:
     return next(iter(address_places(r, city, ("addr3", "addr2"))), "")
 
@@ -388,6 +422,61 @@ def km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 6371 * 2 * math.asin(math.sqrt(h))
 
 
+# PIN code boundaries: India Post's All India Pincode Boundary (data.gov.in). Each PIN code maps to its polygons,
+# each an outer ring and holes, as (lng, lat) pairs.
+Polygons = list[list[list[tuple[float, float]]]]
+
+
+def load_boundaries(path: Path | None) -> dict[str, Polygons]:
+    if not path or not path.exists():
+        return {}
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        features = json.load(f)["features"]
+    out: dict[str, Polygons] = defaultdict(list)
+    for feature in features:
+        g, pin = (feature["geometry"], re.sub(r"\D", "", str(feature["properties"].get("Pincode") or "")))
+        if g and len(pin) == 6:
+            rings = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+            out[pin].extend([[tuple(p[:2]) for p in ring] for ring in poly] for poly in rings)
+    return dict(out)
+
+
+def _in_ring(p: tuple[float, float], ring: list[tuple[float, float]]) -> bool:
+    lat, lng = p
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
+        if (y1 > lat) != (y2 > lat) and lng < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def in_boundary(p: tuple[float, float], polys: Polygons) -> bool:
+    return any(_in_ring(p, poly[0]) and not any(_in_ring(p, hole) for hole in poly[1:]) for poly in polys)
+
+
+def km_outside(p: tuple[float, float], polys: Polygons) -> float:
+    """How far a point is outside a PIN code's boundary (to its nearest corner), 0 inside it."""
+    if in_boundary(p, polys):
+        return 0.0
+    return min(km(p, (y, x)) for poly in polys for x, y in poly[0])
+
+
+def boundary_centre(polys: Polygons) -> tuple[float, float] | None:
+    """The centroid of a PIN code's largest polygon, when it falls inside the boundary."""
+    best = (0.0, None)
+    for poly in polys:
+        ring, a = poly[0], 0.0
+        cx = cy = 0.0
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
+            c = x1 * y2 - x2 * y1
+            a, cx, cy = a + c, cx + (x1 + x2) * c, cy + (y1 + y2) * c
+        if a and abs(a) > best[0]:
+            best = (abs(a), (cy / (3 * a), cx / (3 * a)))
+    p = best[1]
+    return (round(p[0], 6), round(p[1], 6)) if p and in_boundary(p, polys) else None
+
+
 def median_point(points: list[tuple[float, float]]) -> tuple[float, float]:
     return (round(statistics.median(p[0] for p in points), 5), round(statistics.median(p[1] for p in points), 5))
 
@@ -441,6 +530,7 @@ def outlet(r: dict, kind: str) -> dict | None:
         "lat": p[0],
         "lng": p[1],
         "_areas": [a for a in dict.fromkeys(areas) if a and a != area],
+        "_location_area": areas[1],
         "_town_in_address": re.sub(r"[^a-z]", "", city.lower()) in re.sub(r"[^a-z]", "", raw_address(r).lower()),
     }
 
@@ -455,10 +545,22 @@ def place_key(name: str) -> str:
     return re.sub(r"[^a-z]", "", name.lower())
 
 
+def road_elsewhere(o: dict) -> bool:
+    """Whether the outlet is named after a road its own address never mentions (an Erandwane workshop named Pune
+    Satara Road)."""
+    if not re.search(r"(?i)\b(?:road|rd|highway|marg)\b", o["area"]):
+        return False
+    words = [w for w in re.findall(r"[a-z]+", o["area"].lower()) if w not in _GENERIC_WORDS | {"rd", "highway", "marg"}]
+    keys = set(address_keys(o))
+    named = [sound_key(w) for w in words if sound_key(w) and sound_key(w) != sound_key(o["city"])]
+    return bool(named) and not any(k in keys for k in named)
+
+
 def fix_areas(outlets: list[dict], reference: dict[str, list[tuple[float, float, str]]]) -> int:
     """The locator's outlet names sometimes carry another branch's area (a Frazer Town workshop named JP Nagar).
-    When post offices or GeoNames put the named area far from the outlet but an area from its own address or
-    location code is right there, name the outlet after that one instead."""
+    When post offices or GeoNames put the named area far from the outlet, or don't know it and the outlet's own
+    address doesn't name it either (an Erandwane workshop named Pune Satara Road), but an area from its own address
+    or location code is right there, name the outlet after that one instead."""
 
     def distance(o: dict, area: str) -> float | None:
         pts = [(a, b) for a, b, st in reference.get(place_key(area), []) if st == o["state"]]
@@ -467,18 +569,37 @@ def fix_areas(outlets: list[dict], reference: dict[str, list[tuple[float, float,
     fixed = 0
     for o in outlets:
         d = distance(o, o["area"])
-        if d is None or d <= 8:
+        if d is not None and d <= 8:
             continue
-        for other in o["_areas"]:
-            if GENERIC_AREA.match(other):
-                continue
-            near = distance(o, other)
-            if near is not None and near <= 3 and o["name"].endswith(o["area"]):
-                o["name"] = o["name"][: -len(o["area"])] + other
-                o["area"] = other
-                fixed += 1
-                break
+        if d is None and not road_elsewhere(o):
+            continue
+        candidates = [
+            a for a in o["_areas"] if not GENERIC_AREA.match(a) and (d or sound_key(a) != sound_key(o["city"]))
+        ]
+        near = [a for a in candidates if (n := distance(o, a)) is not None and n <= 3]
+        # Unknown to post offices and GeoNames (Erandwane is Yerandwane there), but the location code and the
+        # address agree on it.
+        agreed = [
+            a
+            for a in candidates
+            if d is None
+            and a == o["_location_area"]
+            and place_key(a) in place_key(o["address"])
+            and distance(o, a) is None
+            and not LANDMARK.search(a)
+        ]
+        other = next(iter(near + agreed), None)
+        if other and o["name"].endswith(o["area"]):
+            o["name"] = o["name"][: -len(o["area"])] + other
+            o["area"] = other
+            fixed += 1
     return fixed
+
+
+LANDMARK = re.compile(
+    r"(?i)\d|\b(?:petrol|pump|chowk|naka|college|polytechnic|hospital|medical|association|school|temple|hotel|bank|"
+    r"nh|road|rd|highway|bypass)\b"
+)
 
 
 def office_name(raw: str) -> str:
@@ -588,7 +709,10 @@ def build_places(
     geonames: Path | None,
     busy_cities: list[tuple[float, float]],
     towns: dict[tuple[str, str], tuple[float, float]],
+    boundaries: dict[str, Polygons] | None = None,
+    city_spots: set[tuple[float, float]] | None = None,
 ) -> tuple[dict, list, dict]:
+    boundaries, city_spots = boundaries or {}, city_spots or set()
     offices = []
     with open(csv_path, encoding="utf-8", errors="replace") as f:
         for r in csv.DictReader(f):
@@ -702,6 +826,55 @@ def build_places(
                 shared += 1
     print(f"outlets sharing another PIN code's spot moved to their own: {shared}")
 
+    # Some outlets carry another branch's spot or just their city's map point (a Wakad workshop at Shivajinagar, a
+    # Moshi workshop at the centre of Pune), 5 to 20 km off: too near for the checks above, and a caller close to
+    # the wrong spot is told the outlet is a kilometre away. An outlet more than 2 km outside its own PIN code's
+    # India Post boundary moves into it when its address agrees with that PIN code, naming one of its post offices
+    # (spelt loosely: Vagholi, Wagholi), or when it sits on its city's map point. It goes to that post office or a
+    # GeoNames place of that name inside the boundary, or else the boundary's centre.
+    office_keys = defaultdict(set)
+    office_spots = defaultdict(list)
+    for x in offices:
+        office_keys[x["pin"]].add(sound_key(x["name"]))
+        if x["p"]:
+            office_spots[(x["pin"], sound_key(x["name"]))].append(x["p"])
+    geo_spots = defaultdict(list)
+    for key, pts in named.items():
+        geo_spots[sound_key(key)].extend(pts)
+
+    # India Post's PIN code boundaries place a PIN code better than the middle of its post offices, whose
+    # coordinates are often a district's or another office's. The checks above keep the offices' middle, which
+    # their thresholds were set against.
+    bounded = 0
+    for pin, polys in boundaries.items():
+        centre = boundary_centre(polys) if pin in by_pin else None
+        if centre:
+            pin_point[pin] = centre
+            bounded += 1
+    print(f"PIN codes placed by their India Post boundary: {bounded}")
+
+    def spot_inside(pin: str, key: str, polys: Polygons) -> tuple[float, float] | None:
+        pts = [q for q in office_spots.get((pin, key), []) + geo_spots.get(key, []) if in_boundary(q, polys)]
+        return median_point(pts) if pts else None
+
+    inside = 0
+    for o in outlets:
+        here, pin = (o["lat"], o["lng"]), o["pincode"]
+        polys = boundaries.get(pin)
+        if not polys or o.get("approximate") or km_outside(here, polys) <= 2:
+            continue
+        agreed = [k for k in address_keys(o) if k in office_keys[pin]]
+        if not agreed and (round(here[0], 3), round(here[1], 3)) not in city_spots:
+            continue
+        at = next((s for s in (spot_inside(pin, k, polys) for k in agreed) if s), None) or pin_point.get(pin)
+        town = towns.get((o["city"], o["state"]))
+        if at and km(at, here) > 30 and town and km(here, town) <= 30:
+            continue  # already in its own town: the PIN code is more likely mistyped than the outlet 30 km off
+        if at:
+            o["lat"], o["lng"], o["approximate"] = round(at[0], 6), round(at[1], 6), True
+            inside += 1
+    print(f"outlets moved inside their own PIN code's boundary: {inside}")
+
     # Maruti's own coordinates for outlets are more precise than the directory's; trust them where they disagree.
     outlet_pts = defaultdict(list)
     for o in outlets:
@@ -710,6 +883,8 @@ def build_places(
     fixed = 0
     for pin, pts in outlet_pts.items():
         mid = median_point(pts)
+        if pin in boundaries and boundary_centre(boundaries[pin]):
+            continue
         if pin not in pin_point or km(pin_point[pin], mid) > 15:
             pin_point[pin] = mid
             fixed += 1
@@ -854,7 +1029,7 @@ def spaced_city_names(cities: list[dict], localities: list[list]) -> dict[tuple[
     return {key: names.most_common(1)[0][0] for key, names in found.items() if key not in one_word}
 
 
-def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
+def main(raw: Path, pincode_csv: Path, geonames: Path | None = None, boundaries: Path | None = None) -> None:
     def snapshot(name: str) -> list[dict]:
         path = raw / name
         return json.load(gzip.open(path, "rt")) if path.exists() else []
@@ -1065,7 +1240,10 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
     states = sorted({c["state"] for c in city_list})
 
     busy = [(c["lat"], c["lng"]) for c in city_list if c["showrooms"] >= 5]
-    pins, localities, districts = build_places(pincode_csv, rows, geonames, busy, {**centres(rows), **towns})
+    city_spots = {(round(p[0], 3), round(p[1], 3)) for p in filter(None, map(coords, master))}
+    pins, localities, districts = build_places(
+        pincode_csv, rows, geonames, busy, {**centres(rows), **towns}, load_boundaries(boundaries), city_spots
+    )
     spaced = spaced_city_names(city_list, localities)
     for c in city_list:
         c["name"] = spaced.get((c["name"], c["state"]), c["name"])
@@ -1082,7 +1260,7 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
     for o in rows:
         if o.pop("_copy", False) and not o.get("approximate"):
             o["approximate"] = True
-        del o["_areas"], o["_town_in_address"]
+        del o["_areas"], o["_location_area"], o["_town_in_address"]
     names = Counter((o["name"], o["type"]) for o in rows)
     for o in rows:
         if names[(o["name"], o["type"])] > 1:
@@ -1129,4 +1307,9 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None)
+    main(
+        Path(sys.argv[1]),
+        Path(sys.argv[2]),
+        Path(sys.argv[3]) if len(sys.argv) > 3 else None,
+        Path(sys.argv[4]) if len(sys.argv) > 4 else None,
+    )
