@@ -402,7 +402,7 @@ def outlet_claims_grounded() -> Check:
                 given = re.search(rf'"distance_km":\s*{re.escape(n)}(?![\d.])|(?<![\d.]){re.escape(n)}\s*km', outputs)
                 if not given and not (n == "1" and "under a kilometre" in outputs):
                     return f"turn {i + 1} says {m.group(0)!r}, which no find_outlets result gave"
-            if any("Call none of these closest" in o for o in found) and _SAID_CLOSEST.search(turn.reply):
+            if any("none of them is the closest" in o for o in found) and _SAID_CLOSEST.search(turn.reply):
                 return f"turn {i + 1} calls an outlet the closest before knowing the caller's area"
         return None
 
