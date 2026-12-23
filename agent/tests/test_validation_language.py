@@ -405,7 +405,7 @@ def test_prompt_has_a_calendar_and_stays_short():
     for offset in (0, 1, 3, 13):
         d = today_ist() + timedelta(days=offset)
         assert f"{d.strftime('%A')}, {d.day} {d.strftime('%B')} = {d.isoformat()}" in text
-    assert len(text.split()) <= 3100
+    assert len(text.split()) <= 3150
 
 
 def test_car_suggestions_skip_the_location():
@@ -493,6 +493,8 @@ def test_a_no_to_an_offer_gets_one_nudge_then_riya_lets_go_and_ends_the_call():
     assert "frustrated" not in hinted and "apology" not in hinted
     assert say(ctx, "बिल्कुल ठीक है। क्या मैं और कुछ मदद कर सकती हूँ?", "Nahi, bas.") == DONE_HINT
     assert say(ctx, "और कुछ मदद कर सकती हूँ?", "नहीं, धन्यवाद") == DONE_HINT
+    assert say(ctx, "क्या मैं आपकी किसी और तरह से मदद कर सकती हूँ?", "Nahi, bas.") == DONE_HINT
+    assert say(ctx, "Swift ka mileage 24 km hai.", "Nahi bas, theek hai") == DONE_HINT
     assert say(ctx, "Is there anything else I can help with?", "No, what about the Baleno?") != DONE_HINT
 
     for firm in ("No, I'm not interested.", "Maybe later.", "No, I don't want a test drive or a callback."):

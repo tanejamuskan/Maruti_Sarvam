@@ -210,7 +210,12 @@ _FIRM = re.compile(
     re.I,
 )
 _THINGS = re.compile(r"test ?drive|call ?back|servic|टेस्ट ड्राइव|कॉल|सर्विस", re.I)
-_ANYTHING_ELSE = re.compile(r"anything else|something else|any other|aur kuch|kuch aur|और कुछ|कुछ और", re.I)
+_ANYTHING_ELSE = re.compile(
+    r"anything else|something else|any other|aur kuch|kuch aur|koi aur|aur koi|kisi aur|aur kisi|और कुछ|कुछ और|"
+    r"कोई और|और कोई|किसी और|और किसी",
+    re.I,
+)
+_BAS = re.compile(r"\bbas\b|^\W*बस|, ?बस|\bthat'?s it\b|nothing else", re.I)
 _DONE = re.compile(
     r"^\W*(?:no|nope|nah|nahi|nahin|nai|na|nothing|bas|that'?s it|that'?s all|thank you|thanks|dhanyavaad|shukriya)\b|"
     r"^\W*(?:नहीं|बस|धन्यवाद|शुक्रिया)",
@@ -473,7 +478,9 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     leaving = _BYE.search(text) and (re.search(r"\bbye\b|goodbye|बाय", text, re.I) or len(text.split()) <= 8)
     if leaving and "end_call" not in called_this_turn:
         return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
-    nothing_else = _ANYTHING_ELSE.search(before) and _DONE.search(text) and not _MORE.search(text)
+    nothing_else = (
+        (_ANYTHING_ELSE.search(before) or _BAS.search(text)) and _DONE.search(text) and not _MORE.search(text)
+    )
     if nothing_else and len(text.split()) <= 8 and "end_call" not in called_this_turn:
         return DONE_HINT
     if (no := declined_offer(chat_ctx, text)) and not called_this_turn - {"end_call"}:
