@@ -96,7 +96,7 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  196 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  201 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -170,7 +170,7 @@ Optional `DATABASE_URL` secret: without it, bookings, registered callers and cal
 the agent's container and are wiped by every deploy. To keep them, create a free Postgres project on
 [neon.com](https://neon.com), click **Connect**, turn on **Connection pooling**, copy the connection string and add
 it as the `DATABASE_URL` repository secret. The next deploy passes it to the agent, which creates its tables
-(bookings, customers and calls) on its first call and turns on row level security for them, so only its own
+(bookings, customers, calls and leads) on its first call and turns on row level security for them, so only its own
 connection can read them. A free Neon database sleeps after 5 idle minutes and wakes by itself on the next query.
 A Supabase project's **Session pooler** string works the same way, though Indian internet providers have blocked
 Supabase before. If the database can't be reached, calls carry on with the local file.
@@ -213,6 +213,18 @@ select reason, outcome, count(*) as calls, round(avg(duration_seconds)) as avg_s
 from calls group by reason, outcome order by calls desc;
 ```
 
+**Callback shortlist for sales (Sarvam Prism).** After a call about buying a car or a test drive where the caller
+gave a mobile number, [Sarvam Prism](https://github.com/sarvamai/skills/blob/main/prism/SKILL.md) reads the call
+(numbers masked) and returns the probability that they buy within 3 months, and when (this month, within 3 months,
+later or not buying). It writes no text and answers in milliseconds, so scoring costs a fraction of a paisa and
+nothing during the call. Each lead goes into the `leads` table with the caller's name and number, the models
+they asked about, the outcome and a tier: hot (70% or more), warm (40 to 70%) or cold. Sales consultants open the
+`callback_shortlist` view: hot and warm buyers, most likely first, with any that Prism couldn't score at the end.
+
+```sql
+select tier, buying_probability, timeline, name, phone, models, outcome, called_at from callback_shortlist;
+```
+
 **Call transcripts.** When a call ends, its transcript (what the caller and Riya said, and each tool call and
 result) is uploaded to the LiveKit Cloud project, where it shows among the agent's sessions. Mobile numbers are
 masked first (98XXXXXX33), whether written, prefixed with +91 or spoken digit by digit; audio and traces aren't
@@ -229,7 +241,7 @@ replying in the caller's language, no re-asking, never repeating a reply, and a 
 words and one question).
 Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 196 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 201 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 

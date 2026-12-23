@@ -30,6 +30,7 @@ from maruti.call_log import call_record
 from maruti.emotion import NEUTRAL_PACE, NEUTRAL_TEMPERATURE
 from maruti.knowledge import stt_keyterms, warm_up
 from maruti.language import TTS_LANGUAGES
+from maruti.leads import lead_record
 from maruti.prompts import greeting_for
 from maruti.validation import IST, mask_phones
 
@@ -137,10 +138,19 @@ async def log_call(session: AgentSession, assistant: MarutiAssistant, started: d
         logger.info("call reason %s, outcome %s", record["reason"], record["outcome"])
     except Exception:
         logger.exception("failed to log the call's reason")
+        return
+    try:
+        lead = await asyncio.to_thread(lead_record, session.history, record, assistant.caller)
+        if lead:
+            await asyncio.to_thread(assistant.desk.store.record_lead, lead)
+            logger.info("lead %s, buying probability %s", lead["tier"], lead["buying_probability"])
+    except Exception:
+        logger.exception("failed to score the lead")
 
 
 async def on_call_end(ctx: JobContext) -> None:
-    """Runs after the call and before its transcript is uploaded: logs why they called, then masks numbers."""
+    """Runs after the call and before its transcript is uploaded: logs why they called and, for a buyer, how likely
+    they are to buy, then masks numbers."""
     if entry := _sessions.pop(ctx.job.id, None):
         session, assistant, started = entry
         await log_call(session, assistant, started, ctx)

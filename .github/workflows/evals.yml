@@ -54,3 +54,6 @@ jobs:
         env:
           SCENARIOS: ${{ steps.secret.outputs.scenarios }}
         run: python -m evals.run_evals $SCENARIOS
+      - name: Score two sample callers with Sarvam Prism
+        if: steps.secret.outputs.ok == 'true'
+        run: python -m maruti.leads

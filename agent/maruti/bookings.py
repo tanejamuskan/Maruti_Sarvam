@@ -139,10 +139,27 @@ class BookingStore:
                 booking_ids TEXT, tools TEXT, caller_status TEXT, caller_phone TEXT, caller_mood TEXT,
                 caller_turns INTEGER)"""
         )
-        if isinstance(self._conn, _Postgres):
+        self._conn.execute(
+            """CREATE TABLE IF NOT EXISTS leads (
+                call_id TEXT PRIMARY KEY, called_at TEXT, name TEXT, phone TEXT, models TEXT, reason TEXT,
+                outcome TEXT, booking_ids TEXT, first_request TEXT, language TEXT, buying_probability REAL,
+                timeline TEXT, tier TEXT)"""
+        )
+        postgres = isinstance(self._conn, _Postgres)
+        self._conn.execute(
+            (
+                "CREATE OR REPLACE VIEW callback_shortlist WITH (security_invoker = true)"
+                if postgres
+                else "CREATE VIEW IF NOT EXISTS callback_shortlist"
+            )
+            + """ AS SELECT tier, buying_probability, timeline, name, phone, models, outcome, booking_ids,
+                first_request, language, called_at, call_id FROM leads WHERE tier <> 'cold'
+                ORDER BY buying_probability IS NULL, buying_probability DESC, called_at DESC"""
+        )
+        if postgres:
             # Supabase (and Neon's optional Data API) serve the public schema over a web API; with row level security on and no policies, only
             # the tables' owner (this connection) can read them.
-            for table in ("bookings", "customers", "calls"):
+            for table in ("bookings", "customers", "calls", "leads"):
                 self._conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         self._conn.commit()
 
@@ -181,12 +198,27 @@ class BookingStore:
             tuple(record.values()),
         )
 
-    def calls(self) -> list[dict[str, Any]]:
+    def record_lead(self, lead: dict[str, Any]) -> None:
+        """Keep a buying call's Prism score (see leads.lead_record) for the sales team's callback shortlist."""
+        columns = ",".join(lead)
+        self._write(
+            f"INSERT INTO leads ({columns}) VALUES ({','.join('?' * len(lead))}) ON CONFLICT(call_id) DO NOTHING",
+            tuple(lead.values()),
+        )
+
+    def _select(self, sql: str) -> list[dict[str, Any]]:
         with self._lock:
             self._ready()
-            cursor = self._conn.execute("SELECT * FROM calls ORDER BY started_at")
+            cursor = self._conn.execute(sql)
             names = [d[0] for d in cursor.description]
             return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+    def calls(self) -> list[dict[str, Any]]:
+        return self._select("SELECT * FROM calls ORDER BY started_at")
+
+    def shortlist(self) -> list[dict[str, Any]]:
+        """Buyers worth a callback, most likely to buy first."""
+        return self._select("SELECT * FROM callback_shortlist")
 
     def _booked_count(self, kind: BookingKind, outlet_id: str, d: date, slot: str) -> int:
         rows = self._rows(
