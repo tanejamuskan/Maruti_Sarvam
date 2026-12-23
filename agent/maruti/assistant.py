@@ -231,9 +231,24 @@ _MODEL = re.compile("|".join(re.escape(m["name"]) for m in catalog()), re.I)
 _TEN_DIGITS = re.compile(r"(?:\d[\s-]?){10}")
 _PERSON = re.compile(
     r"\b(?:human|real person|someone real|insaan)\b|connect me|put me through|"
-    r"(?:talk|speak) to (?:a |the |your |some )?(?:manager|supervisor|person|someone|senior)|"
+    r"(?:talk|speak) to (?:a |the |your |some )?(?:manager|supervisor|person|someone|senior|advisor|executive|agent)|"
+    r"(?:want|like|need|prefer) (?:a |an )?(?:person|advisor|executive|agent)\b|"
     r"want (?:a|the|your) (?:manager|supervisor)|kisi se baat|इंसान|मैनेजर से बात",
     re.I,
+)
+_COMPLAINT = re.compile(
+    r"complain|court|consumer|twitter|social media|legal|police|refund|(?:second|third|fourth) time|again and again|"
+    r"called (?:before|earlier|already)|after (?:the |my )?(?:service|repair)|nobody (?:helps|calls)|"
+    r"शिकायत|कंप्लेंट",
+    re.I,
+)
+_SMALL_TALK = re.compile(
+    r"^\W*(?:hi|hello|hey|namaste|namaskar|good (?:morning|afternoon|evening)|ok(?:ay)?|yes|haan?|ji|नमस्ते|हेलो)\W*$",
+    re.I,
+)
+OFFER_HELP_LINE = (
+    "I can help just as well as a person, right now: booking a service or test drive, car prices and options, the "
+    "nearest showroom or workshop, car problems, warranty, or changing a booking. What do you need?"
 )
 _NO_ID = re.compile(r"(?:don'?t|do not) (?:know|have)|no idea|pata nahi|नहीं पता", re.I)
 # A past day asked for ("book it for yesterday"), not a past event ("I booked it yesterday").
@@ -356,8 +371,24 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
     wonders = re.search(r"\bam i (?:talking|speaking)|\bare you (?:a|an|real)\b", text, re.I)
     if _PERSON.search(text) and not wonders and "transfer_to_human" not in called:
+        earlier = [u for u in callers[:-1] if not _SMALL_TALK.match(u)]
+        hand_over = (
+            earlier
+            or emergency
+            or caller_mood(callers) not in ("neutral", "happy")
+            or any(caller_mood([u]) in ("frustrated", "disappointed", "anxious") for u in callers)
+            or _COMPLAINT.search(text)
+            or _CAR_PROBLEM.search(text)
+        )
+        if hand_over:
+            return (
+                " They asked for a person: apologise or acknowledge in one short sentence and call transfer_to_human "
+                "now."
+            )
         return (
-            " They asked for a person: apologise or acknowledge in one short sentence and call transfer_to_human now."
+            " They asked for a person before you've tried to help: call no tool and don't hand over yet. Say this "
+            f'line, word for word in the caller\'s language; it may be longer than 30 words: "{OFFER_HELP_LINE}" If '
+            "they ask for a person again, hand over then."
         )
     if _BOOKING_FLOW.search(text) and _beyond_booking_window(text) and not called_this_turn:
         return (

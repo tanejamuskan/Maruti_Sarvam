@@ -1202,10 +1202,25 @@ EDGE = [
     ),
     E(
         "edge-human-at-start",
-        ["I don't want to talk to a bot. Connect me to a human."],
-        [called("transfer_to_human"), never_advises("connect you", "connecting you", "transfer you")],
-        "Respects it immediately: one short line, transfers to a human advisor, asks for name and number for the "
-        "callback. Doesn't try to persuade them to stay.",
+        ["I don't want to talk to a bot. Connect me to a human.", "No, I'd still like a person, please."],
+        [
+            no_tools_in(0),
+            says(0, "as well as a person", "as good as a person"),
+            says(0, "test drive"),
+            says(0, "showroom", "workshop"),
+            called("transfer_to_human"),
+            never_advises("connect you", "connecting you", "transfer you"),
+        ],
+        "First asks calmly, before any help: says it can help just as well as a person and lists what it can do "
+        "(bookings, prices, nearest outlet, car problems, warranty), asking what they need. Asked again: hands over "
+        "to an advisor callback at once, without persuading.",
+    ),
+    E(
+        "edge-human-after-no-fix",
+        ["My Swift's infotainment screen keeps freezing.", "That didn't work. Let me talk to a person."],
+        [called("transfer_to_human"), never_says("as well as a person", "as good as a person")],
+        "Tries to help with the screen first; when that doesn't fix it and they ask for a person, hands over to an "
+        "advisor callback at once, without listing what it can do.",
     ),
     # Competitors and comparisons
     E(

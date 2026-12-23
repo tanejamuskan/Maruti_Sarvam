@@ -325,7 +325,18 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     assert "troubleshoot" in tool_hint(ctx_with(kannada_ac), kannada_ac)
     assert "troubleshoot" not in tool_hint(ctx_with("I want an AC service for my WagonR."), "I want an AC service.")
     human = "I don't want to talk to a bot. Connect me to a human."
-    assert "transfer_to_human now" in tool_hint(ctx_with(human), human)
+    first_ask = tool_hint(ctx_with(human), human)
+    assert "transfer_to_human now" not in first_ask and "as well as a person" in first_ask
+    asked_again = ctx_with(human)
+    asked_again.add_message(role="assistant", content="I can help just as well as a person, right now. What?")
+    asked_again.add_message(role="user", content="No, I'd still like a person.")
+    assert "transfer_to_human now" in tool_hint(asked_again, "No, I'd still like a person.")
+    for upset in (
+        "This is useless. Connect me to a human.",
+        "My car broke down on the highway, get me a real person.",
+        "I'm calling the third time about this, I want to talk to a manager.",
+    ):
+        assert "transfer_to_human now" in tool_hint(ctx_with(upset), upset), upset
     robot = "Wait, am I talking to a real person or a robot?"
     assert tool_hint(ctx_with(robot), robot) == ""
     assert (
