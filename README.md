@@ -95,7 +95,7 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  181 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  183 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -185,6 +185,12 @@ environment variables. The worker makes only outbound connections, so it needs n
    and `NEXT_PUBLIC_REPO_URL`.
 4. Deploy and share the URL.
 
+**Call transcripts.** When a call ends, its transcript (what the caller and Riya said, and each tool call and
+result) is uploaded to the LiveKit Cloud project, where it shows among the agent's sessions. Mobile numbers are
+masked first (98XXXXXX33), whether written, prefixed with +91 or spoken digit by digit; audio and traces aren't
+uploaded, since they would carry numbers unmasked. LiveKit Cloud keeps them only while the project's recording
+setting allows it.
+
 ## Evaluation
 
 `agent/evals/run_evals.py` plays 96 scripted callers against the real Sarvam-105B model and the real tools: the
@@ -195,7 +201,7 @@ replying in the caller's language, no re-asking, never repeating a reply, and a 
 words and one question).
 Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 181 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 183 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 

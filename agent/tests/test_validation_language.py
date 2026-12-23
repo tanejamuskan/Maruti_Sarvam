@@ -520,3 +520,14 @@ def test_after_the_first_reply_only_news_is_said_unless_asked_again():
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
     ctx.add_message(role="user", content="Rohit, plus 91 98111 22333.")
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
+
+
+def test_mobile_numbers_are_masked_in_transcripts_written_or_spoken():
+    from maruti.validation import mask_phones
+
+    assert mask_phones("Rohit, plus 91 98111 22333.") == "Rohit, plus 98XXXXXX33."
+    assert mask_phones("nine eight seven six five four three two one zero") == "98XXXXXX10"
+    assert mask_phones("मेरा नंबर ९८७६५४३२१० है") == "मेरा नंबर 98XXXXXX10 है"
+    assert mask_phones("slot 10 9876543210") == "slot 10 98XXXXXX10"
+    for kept in ("PIN 411016", "call 1800 102 1800", "Booking TD-3DF513 at 11 AM", "do char ek"):
+        assert mask_phones(kept) == kept
