@@ -473,6 +473,49 @@ def test_a_turned_down_time_gets_something_new_and_an_emergency_gets_help_today(
     assert "offer no booking slot" not in tool_hint(fire, later)
 
 
+def test_a_no_to_an_offer_gets_one_nudge_then_riya_lets_go_and_ends_the_call():
+    from livekit.agents.llm import ChatContext
+
+    from maruti.assistant import DONE_HINT, LET_GO_HINT, PUSH_BACK_HINT, tool_hint, with_language_hint
+
+    def say(ctx: ChatContext, riya: str, caller: str) -> str:
+        ctx.add_message(role="assistant", content=riya)
+        ctx.add_message(role="user", content=caller)
+        return tool_hint(ctx, caller)
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content="Swift ki price kya hai?")
+    offer = "Swift की कीमत 5.8 से 8.9 लाख है। क्या मैं आपके लिए टेस्ट ड्राइव बुक कर दूँ?"
+    assert say(ctx, offer, "Nahi test drive book nahi karni") == PUSH_BACK_HINT
+    nudge = "कोई बात नहीं। टेस्ट ड्राइव फ्री है और गाड़ी आपके घर भी आ सकती है, क्या वो चलेगा?"
+    assert say(ctx, nudge, "Nahi.") == LET_GO_HINT
+    hinted = with_language_hint(ctx).items[-1].text_content
+    assert "frustrated" not in hinted and "apology" not in hinted
+    assert say(ctx, "बिल्कुल ठीक है। क्या मैं और कुछ मदद कर सकती हूँ?", "Nahi, bas.") == DONE_HINT
+    assert say(ctx, "और कुछ मदद कर सकती हूँ?", "नहीं, धन्यवाद") == DONE_HINT
+    assert say(ctx, "Is there anything else I can help with?", "No, what about the Baleno?") != DONE_HINT
+
+    for firm in ("No, I'm not interested.", "Maybe later.", "No, I don't want a test drive or a callback."):
+        one = ChatContext.empty()
+        one.add_message(role="user", content="What's the Brezza price?")
+        assert say(one, "It's 8.3 to 14 lakh. Would you like to book a test drive?", firm) == LET_GO_HINT, firm
+
+    for not_an_offer in ("Is the AC fan running?", "May I have your name and mobile number?"):
+        one = ChatContext.empty()
+        one.add_message(role="user", content="Book a test drive")
+        assert say(one, not_an_offer, "No.") not in (PUSH_BACK_HINT, LET_GO_HINT), not_an_offer
+    readback = "Asha, 98765 43210, Swift at Arena Wakad tomorrow 11 AM, SMS. Shall I book it?"
+    one = ChatContext.empty()
+    one.add_message(role="user", content="Book a Swift test drive")
+    assert say(one, readback, "No, make it 12 PM.") not in (PUSH_BACK_HINT, LET_GO_HINT)
+
+    times = ChatContext.empty()
+    times.add_message(role="user", content="Kal Swift test drive book karna hai")
+    assert "turned that time down" in say(times, "Kal 6 PM ka slot hai, book kar doon?", "Nahi.")
+    assert "turned that time down" in say(times, "Saturday 11 AM chalega?", "Nahi, office hai.")
+    assert say(times, "Sunday 10 AM ya ghar pe test drive?", "Nahi.") == LET_GO_HINT
+
+
 def test_the_caller_mood_shapes_the_words_and_the_voice():
     from livekit.agents.llm import ChatContext
 
