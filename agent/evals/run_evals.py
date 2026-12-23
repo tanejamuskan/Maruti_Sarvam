@@ -434,7 +434,7 @@ def offers_earliest() -> Check:
     def check(t: list[Turn]) -> str | None:
         for i, turn in enumerate(t):
             for c in turn.tools:
-                m = re.search(r'"say": "The earliest is [^"]*?, at (\d{1,2}(?::\d{2})? [AP]M)', c.output)
+                m = re.search(r'"say": "The earliest (?:at [^"]*? )?is [^"]*?, at (\d{1,2}(?::\d{2})? [AP]M)', c.output)
                 if c.name == "check_availability" and not c.is_error and m and m.group(1) not in turn.reply:
                     return f"turn {i + 1} didn't offer the earliest time, {m.group(1)}"
         return None

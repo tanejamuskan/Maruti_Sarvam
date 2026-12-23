@@ -471,7 +471,7 @@ class SupportDesk:
             times = {k: v for k, v in first.items() if k.endswith("_slots") and v}
             soonest = min((t for v in times.values() for t in v), key=lambda t: _hour(normalize_slot(t)))
             where = " or ".join(_WHERE[k] for k, v in times.items() if soonest in v and _WHERE[k])
-            say = f"The earliest is {first['day']}, at {soonest}{' ' + where if where else ''}."
+            say = f"The earliest at {o['name']} is {first['day']}, at {soonest}{' ' + where if where else ''}."
             return {"outlet": o["name"], "earliest": options, "say": say}
 
         d = parse_date(date, allow_sunday=allow_sunday)

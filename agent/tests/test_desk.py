@@ -509,7 +509,7 @@ def test_availability_says_showroom_and_home_times_together(desk):
     assert f"{showroom[0]} is free at the showroom" in free["say"]
     earliest = desk.availability(outlet, None, "test_drive")
     first = earliest["earliest"][0]
-    assert earliest["say"].startswith(f"The earliest is {first['day']}, at ")
+    assert earliest["say"].startswith(f"The earliest at {earliest['outlet']} is {first['day']}, at ")
     workshop = next(o["id"] for o in kb.outlets() if o["type"] == "workshop" and o["city"] == "Pune")
     weekday = d + timedelta(days=1) if d.weekday() == 6 else d
     assert "showroom" not in desk.availability(workshop, weekday.isoformat(), "service")["say"]
