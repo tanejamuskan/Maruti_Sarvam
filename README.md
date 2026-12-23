@@ -96,7 +96,7 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  191 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  196 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -170,7 +170,7 @@ Optional `DATABASE_URL` secret: without it, bookings and registered callers live
 container and are wiped by every deploy. To keep them, create a free project on [supabase.com](https://supabase.com),
 click **Connect**, copy the **Session pooler** connection string (LiveKit Cloud may not reach the IPv6-only direct
 connection), put in your database password, and add it as the `DATABASE_URL` repository secret. The next deploy
-passes it to the agent, which creates its two tables itself. If the database can't be reached, calls carry on with
+passes it to the agent, which creates its tables (bookings, customers and calls) itself. If the database can't be reached, calls carry on with
 the local file. A free Supabase project pauses after a week without calls; Supabase emails first, and resuming it
 from the dashboard keeps all data.
 
@@ -198,6 +198,20 @@ environment variables. The worker makes only outbound connections, so it needs n
 bookings. Riya reads a phone call's caller ID from the SIP participant's `sip.phoneNumber` attribute, or a
 `caller_phone` field in the dispatch metadata.
 
+**Call reasons for analytics.** When a call ends, one row goes into the `calls` table in the same database: why
+they called (`reason`, the most urgent first, and every reason raised in `reasons`), how it ended (`outcome`:
+booked, rescheduled, cancelled, sales_callback, handed_over, answered or no_request), the caller's first request in
+their words, booking IDs, the tools Riya used, language, mood, duration, number of caller turns and whether the
+caller was new or returning. Mobile numbers are masked. Reasons are roadside_emergency, service_booking,
+test_drive, sales_enquiry, car_problem, manage_booking, question, complaint_or_person, other and no_request.
+They are worked out from what the caller said and which tools ran, so logging adds nothing to the call. For
+example, in Supabase's SQL editor:
+
+```sql
+select reason, outcome, count(*) as calls, round(avg(duration_seconds)) as avg_seconds
+from calls group by reason, outcome order by calls desc;
+```
+
 **Call transcripts.** When a call ends, its transcript (what the caller and Riya said, and each tool call and
 result) is uploaded to the LiveKit Cloud project, where it shows among the agent's sessions. Mobile numbers are
 masked first (98XXXXXX33), whether written, prefixed with +91 or spoken digit by digit; audio and traces aren't
@@ -214,7 +228,7 @@ replying in the caller's language, no re-asking, never repeating a reply, and a 
 words and one question).
 Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 191 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 196 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 

@@ -1,5 +1,5 @@
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -31,7 +31,7 @@ def postgres(monkeypatch):
     import psycopg
 
     with psycopg.connect(url, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS bookings, customers")
+        conn.execute("DROP TABLE IF EXISTS bookings, customers, calls")
     monkeypatch.setenv("DATABASE_URL", url)
     return url
 
@@ -76,3 +76,21 @@ def test_an_unusable_database_url_falls_back_to_a_local_file(monkeypatch, tmp_pa
 def test_a_given_path_always_uses_that_file(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=1")
     assert BookingStore(tmp_path / "t.db").path == str(tmp_path / "t.db")
+
+
+def test_call_reasons_are_kept_in_postgres_once_per_call(postgres):
+    from livekit.agents.llm import ChatContext
+
+    from maruti.call_log import call_record
+    from maruti.validation import IST
+
+    history = ChatContext.empty()
+    history.add_message(role="user", content="My car broke down on the expressway, need roadside help")
+    start = datetime(2026, 12, 24, 10, 0, tzinfo=IST)
+    record = call_record(
+        history, call_id="job-9", room="r", started=start, ended=start + timedelta(minutes=2), language="en-IN"
+    )
+    BookingStore().record_call(record)
+    BookingStore().record_call(record)
+    [row] = BookingStore().calls()
+    assert row == record and row["reason"] == "roadside_emergency" and row["duration_seconds"] == 120

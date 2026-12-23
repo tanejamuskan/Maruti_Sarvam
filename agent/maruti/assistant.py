@@ -710,7 +710,7 @@ class MarutiAssistant(Agent):
             return
         known = self.desk.store.customer(number)
         if known:
-            self.caller = {**known, "via": "caller_id"}
+            self.caller = {**known, "via": "caller_id", "returning": True}
         else:
             self.caller_id = number
 
@@ -1031,7 +1031,12 @@ class MarutiAssistant(Agent):
         """
         result = await self._call(self.desk.identify_caller, phone, name)
         if result.get("name"):
-            self.caller = {"name": result["name"], "phone": result["phone"], "via": "asked"}
+            self.caller = {
+                "name": result["name"],
+                "phone": result["phone"],
+                "via": "asked",
+                "returning": result["registered"],
+            }
         return _json({**result, "phone": mask_phone(result["phone"])})
 
     @function_tool()

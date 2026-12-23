@@ -119,6 +119,13 @@ class BookingStore:
                 phone TEXT, status TEXT, payload TEXT)"""
         )
         self._conn.execute("CREATE TABLE IF NOT EXISTS customers (phone TEXT PRIMARY KEY, name TEXT, since TEXT)")
+        self._conn.execute(
+            """CREATE TABLE IF NOT EXISTS calls (
+                call_id TEXT PRIMARY KEY, room TEXT, started_at TEXT, ended_at TEXT, duration_seconds INTEGER,
+                language TEXT, reason TEXT, reasons TEXT, first_request TEXT, outcome TEXT, handed_over INTEGER,
+                booking_ids TEXT, tools TEXT, caller_status TEXT, caller_phone TEXT, caller_mood TEXT,
+                caller_turns INTEGER)"""
+        )
         self._conn.commit()
 
     def _rows(self, sql: str, params: tuple[Any, ...]) -> list[tuple[Any, ...]]:
@@ -145,6 +152,20 @@ class BookingStore:
             "INSERT INTO customers VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name",
             (phone, name, datetime.now(IST).isoformat(timespec="seconds")),
         )
+
+    def record_call(self, record: dict[str, Any]) -> None:
+        """Keep one call's reason and outcome (see call_log.call_record) for analytics."""
+        columns = ",".join(record)
+        self._write(
+            f"INSERT INTO calls ({columns}) VALUES ({','.join('?' * len(record))}) ON CONFLICT(call_id) DO NOTHING",
+            tuple(record.values()),
+        )
+
+    def calls(self) -> list[dict[str, Any]]:
+        with self._lock:
+            cursor = self._conn.execute("SELECT * FROM calls ORDER BY started_at")
+            names = [d[0] for d in cursor.description]
+            return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
     def _booked_count(self, kind: BookingKind, outlet_id: str, d: date, slot: str) -> int:
         rows = self._rows(

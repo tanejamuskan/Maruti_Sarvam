@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+from datetime import datetime
 
 from dotenv import load_dotenv
 from livekit.agents import (
@@ -25,11 +26,12 @@ from livekit.plugins import openai, sarvam, silero
 
 from maruti.assistant import MarutiAssistant, publish_ui_event
 from maruti.call_guard import CallGuard
+from maruti.call_log import call_record
 from maruti.emotion import NEUTRAL_PACE, NEUTRAL_TEMPERATURE
 from maruti.knowledge import stt_keyterms, warm_up
 from maruti.language import TTS_LANGUAGES
 from maruti.prompts import greeting_for
-from maruti.validation import mask_phones
+from maruti.validation import IST, mask_phones
 
 load_dotenv(".env.local")
 load_dotenv()
@@ -102,7 +104,7 @@ server.setup_fnc = prewarm
 # Each call's transcript goes to LiveKit Cloud (the project's agent sessions) when the call ends; audio and traces
 # don't, since they would carry phone numbers unmasked.
 RECORDING: RecordingOptions = {"audio": False, "traces": False, "transcript": True}
-_sessions: dict[str, AgentSession] = {}
+_sessions: dict[str, tuple[AgentSession, MarutiAssistant, datetime]] = {}
 
 
 def mask_transcript(chat_ctx: llm.ChatContext) -> None:
@@ -119,13 +121,33 @@ def mask_transcript(chat_ctx: llm.ChatContext) -> None:
         chat_ctx.items[n] = item.model_copy(update=update)
 
 
-async def mask_before_upload(ctx: JobContext) -> None:
-    """Runs after the call and before its transcript is uploaded."""
-    if session := _sessions.pop(ctx.job.id, None):
+async def log_call(session: AgentSession, assistant: MarutiAssistant, started: datetime, ctx: JobContext) -> None:
+    try:
+        record = call_record(
+            session.history,
+            call_id=ctx.job.id,
+            room=ctx.room.name,
+            started=started,
+            ended=datetime.now(IST),
+            language=assistant.tts_language,
+            caller=assistant.caller,
+            caller_id=assistant.caller_id,
+        )
+        await asyncio.to_thread(assistant.desk.store.record_call, record)
+        logger.info("call reason %s, outcome %s", record["reason"], record["outcome"])
+    except Exception:
+        logger.exception("failed to log the call's reason")
+
+
+async def on_call_end(ctx: JobContext) -> None:
+    """Runs after the call and before its transcript is uploaded: logs why they called, then masks numbers."""
+    if entry := _sessions.pop(ctx.job.id, None):
+        session, assistant, started = entry
+        await log_call(session, assistant, started, ctx)
         mask_transcript(session.history)
 
 
-@server.rtc_session(agent_name=AGENT_NAME, on_session_end=mask_before_upload)
+@server.rtc_session(agent_name=AGENT_NAME, on_session_end=on_call_end)
 async def entrypoint(ctx: JobContext) -> None:
     ctx.log_context_fields = {"room": ctx.room.name}
 
@@ -195,7 +217,7 @@ async def entrypoint(ctx: JobContext) -> None:
     except ImportError:
         pass
 
-    _sessions[ctx.job.id] = session
+    _sessions[ctx.job.id] = (session, assistant, datetime.now(IST))
     await session.start(agent=assistant, room=ctx.room, room_options=room_options, record=RECORDING)
 
     guard.start()
