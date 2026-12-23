@@ -53,7 +53,7 @@ _CUES: list[tuple[Mood, re.Pattern[str]]] = [
         "happy",
         re.compile(
             r"\bgreat\b|awesome|amazing|excited|\bhappy\b|wonderful|love it|fantastic|thank you so much|thanks a lot|"
-            r"new car|just bought|got (?:my|the) (?:new )?car|badhiya|\bmast\b|zabardast|bahut accha|shukriya|"
+            r"just bought|just got|got (?:my|the) (?:new )?car|delivered (?:yesterday|today)|badhiya|\bmast\b|zabardast|bahut accha|shukriya|"
             r"dhanyavaad|बढ़िया|शानदार|खुश|धन्यवाद|शुक्रिया",
             re.I,
         ),

@@ -474,6 +474,7 @@ def test_the_caller_mood_shapes_the_words_and_the_voice():
     assert caller_mood(["Book a test drive", "No"]) == "neutral"
     assert caller_mood(["No", "Nahi"]) == "frustrated"
     assert caller_mood(["I just bought a new Baleno, so excited!"]) == "happy"
+    assert caller_mood(["How many free services do I get on a new car?"]) == "neutral"
     assert caller_mood(["I'm not happy with the service"]) == "disappointed"
     assert caller_mood(["Kya matlab? Samajh nahi aaya"]) == "confused"
     assert caller_mood(["Book a Swift test drive tomorrow"]) == "neutral"
