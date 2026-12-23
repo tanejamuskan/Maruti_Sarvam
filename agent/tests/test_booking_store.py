@@ -31,7 +31,8 @@ def postgres(monkeypatch):
     import psycopg
 
     with psycopg.connect(url, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS bookings, customers, calls")
+        conn.execute("DROP VIEW IF EXISTS callback_shortlist")
+        conn.execute("DROP TABLE IF EXISTS bookings, customers, calls, leads")
     monkeypatch.setenv("DATABASE_URL", url)
     return url
 
@@ -99,6 +100,30 @@ def test_call_reasons_are_kept_in_postgres_once_per_call(postgres):
 
     with psycopg.connect(postgres) as conn:
         locked = conn.execute(
-            "SELECT relname FROM pg_class WHERE relname IN ('bookings', 'customers', 'calls') AND relrowsecurity"
+            "SELECT relname FROM pg_class WHERE relname IN ('bookings', 'customers', 'calls', 'leads') AND relrowsecurity"
         ).fetchall()
-    assert len(locked) == 3
+    assert len(locked) == 4
+
+
+def test_the_callback_shortlist_works_in_postgres(postgres):
+    lead = {
+        "call_id": "a",
+        "called_at": "2026-12-24T10:00:00+05:30",
+        "name": "Neha",
+        "phone": "9820012345",
+        "models": "Brezza",
+        "reason": "sales_enquiry",
+        "outcome": "sales_callback",
+        "booking_ids": "",
+        "first_request": "price of Brezza",
+        "language": "en-IN",
+        "buying_probability": 0.9,
+        "timeline": "this_month",
+        "tier": "hot",
+    }
+    store = BookingStore()
+    store.record_lead({**lead, "call_id": "b", "buying_probability": 0.45, "tier": "warm"})
+    store.record_lead(lead)
+    store.record_lead({**lead, "call_id": "c", "buying_probability": 0.2, "tier": "cold"})
+    BookingStore().record_lead(lead)
+    assert [r["call_id"] for r in BookingStore().shortlist()] == ["a", "b"]
