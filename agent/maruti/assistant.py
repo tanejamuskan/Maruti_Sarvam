@@ -255,8 +255,8 @@ def _beyond_booking_window(text: str) -> bool:
 
 
 _ASKED_TO_BOOK = re.compile(
-    r"shall i (?:book|go ahead|confirm|cancel|reschedule)|should i (?:book|cancel)|do you want me to (?:book|cancel)|"
-    r"book it for you",
+    r"shall i (?:book|go ahead|confirm|cancel|reschedule|arrange|request|place)|should i (?:book|cancel)|"
+    r"do you want me to (?:book|cancel)|book it for you|i(?: will|'ll) (?:arrange|request) (?:a|the|your) callback",
     re.I,
 )
 
