@@ -113,6 +113,24 @@ def mask_phone(phone: str) -> str:
     return f"{phone[:2]}XXXXXX{phone[-2:]}"
 
 
+_DIGIT_RUN = re.compile(r"(?<!\d)(?:\+?91[\s-]*|0)?(?:\d[\s-]*){9}\d(?!\d)")
+_NUMBER_WORD = r"(?:\d+|double|triple|plus|" + "|".join(sorted(_WORD_DIGITS, key=len, reverse=True)) + ")"
+_SPOKEN_RUN = re.compile(rf"(?<!\w){_NUMBER_WORD}(?:[\s,.-]+{_NUMBER_WORD})+(?!\w)", re.I)
+
+
+def mask_phones(text: str) -> str:
+    """Mask every Indian mobile number in a transcript line, written or spoken ("98111 22333", "+91 98111 22333",
+    "nine eight one one ..."), as 98XXXXXX33."""
+
+    def masked(m: re.Match[str]) -> str:
+        try:
+            return mask_phone(normalize_phone(m.group()))
+        except ValidationError:
+            return m.group()
+
+    return _SPOKEN_RUN.sub(masked, _DIGIT_RUN.sub(masked, text))
+
+
 def parse_date(raw: str, *, allow_sunday: bool = True) -> date:
     """Parse an ISO date (YYYY-MM-DD) or 'today'/'tomorrow', and check it is bookable."""
     s = raw.strip().lower()

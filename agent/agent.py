@@ -13,9 +13,11 @@ from livekit.agents import (
     ConversationItemAddedEvent,
     JobContext,
     JobProcess,
+    RecordingOptions,
     UserInputTranscribedEvent,
     UserStateChangedEvent,
     cli,
+    llm,
     room_io,
 )
 from livekit.agents.inference import TurnDetector
@@ -27,6 +29,7 @@ from maruti.emotion import NEUTRAL_PACE, NEUTRAL_TEMPERATURE
 from maruti.knowledge import stt_keyterms, warm_up
 from maruti.language import TTS_LANGUAGES
 from maruti.prompts import greeting_for
+from maruti.validation import mask_phones
 
 load_dotenv(".env.local")
 load_dotenv()
@@ -96,8 +99,33 @@ def prewarm(proc: JobProcess) -> None:
 server = AgentServer()
 server.setup_fnc = prewarm
 
+# Each call's transcript goes to LiveKit Cloud (the project's agent sessions) when the call ends; audio and traces
+# don't, since they would carry phone numbers unmasked.
+RECORDING: RecordingOptions = {"audio": False, "traces": False, "transcript": True}
+_sessions: dict[str, AgentSession] = {}
 
-@server.rtc_session(agent_name=AGENT_NAME)
+
+def mask_transcript(chat_ctx: llm.ChatContext) -> None:
+    """Mask the caller's mobile numbers in what was said, tool arguments and tool results."""
+    for n, item in enumerate(chat_ctx.items):
+        if item.type == "message":
+            update = {"content": [mask_phones(c) if isinstance(c, str) else c for c in item.content]}
+        elif item.type == "function_call":
+            update = {"arguments": mask_phones(item.arguments)}
+        elif item.type == "function_call_output":
+            update = {"output": mask_phones(item.output)}
+        else:
+            continue
+        chat_ctx.items[n] = item.model_copy(update=update)
+
+
+async def mask_before_upload(ctx: JobContext) -> None:
+    """Runs after the call and before its transcript is uploaded."""
+    if session := _sessions.pop(ctx.job.id, None):
+        mask_transcript(session.history)
+
+
+@server.rtc_session(agent_name=AGENT_NAME, on_session_end=mask_before_upload)
 async def entrypoint(ctx: JobContext) -> None:
     ctx.log_context_fields = {"room": ctx.room.name}
 
@@ -167,7 +195,8 @@ async def entrypoint(ctx: JobContext) -> None:
     except ImportError:
         pass
 
-    await session.start(agent=assistant, room=ctx.room, room_options=room_options)
+    _sessions[ctx.job.id] = session
+    await session.start(agent=assistant, room=ctx.room, room_options=room_options, record=RECORDING)
 
     guard.start()
     await session.say(greeting_for(greeting_language, ASSISTANT_NAME), allow_interruptions=True)
