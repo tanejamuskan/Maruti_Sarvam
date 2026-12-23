@@ -199,6 +199,8 @@ async def entrypoint(ctx: JobContext) -> None:
     await session.start(agent=assistant, room=ctx.room, room_options=room_options, record=RECORDING)
 
     guard.start()
+    caller = await ctx.wait_for_participant()
+    assistant.set_caller_id(caller.attributes.get("sip.phoneNumber") or metadata.get("caller_phone"))
     await session.say(greeting_for(greeting_language, ASSISTANT_NAME), allow_interruptions=True)
 
 

@@ -18,7 +18,7 @@ from .emotion import GUIDANCE, VOICE, Mood, caller_mood
 from .knowledge import catalog, safety_line
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
-from .validation import ValidationError, normalize_phone, today_ist
+from .validation import ValidationError, mask_phone, normalize_phone, today_ist
 
 logger = logging.getLogger("maruti.assistant")
 _LOOKUPS = {"car_info", "suggest_models", "outlets", "availability", "lookup_booking", "troubleshoot", "faq"}
@@ -566,7 +566,7 @@ def news_only_hint(chat_ctx: llm.ChatContext) -> str:
     return f"{NEWS_ONLY_HINT} You already said {quoted}; don't say these or their figures again."
 
 
-def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
+def with_language_hint(chat_ctx: llm.ChatContext, identity: tuple[str, bool] = ("", False)) -> llm.ChatContext:
     """Remind the LLM which language and script to answer in, judged from the caller's latest clear message, to
     keep the reply short, and which tool a car problem or another brand needs.
 
@@ -582,8 +582,10 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     hint = reply_language_hint(caller_language(judged), judged)
     ctx = chat_ctx.copy()
     last = users[-1]
+    who, holds_back = identity
     extra = tool_hint(chat_ctx, last.text_content or "")
     safety = bool(_SAFETY_FIGURE.search(extra))
+    extra = who if holds_back and not safety else extra + who
     feel = GUIDANCE[caller_mood([m.text_content or "" for m in users])]
     extra = f" {feel}{extra}" if feel else extra
     text = last.text_content or ""
@@ -605,12 +607,88 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     return ctx
 
 
+_URGENT_CALL = re.compile(
+    r"roadside|\btow|breakdown|broke down|broken down|accident|crash|stuck|stranded|won'?t start|not starting|"
+    r"highway|flat tyre|flat tire|puncture|tyre burst|jump ?start|battery (?:is )?dead|dead battery|locked (?:out|in)|"
+    r"emergency|urgent|fire|smoke|burning|band ho gayi|fas gay|फंस|एक्सीडेंट|बंद हो गई|आग|धुआ",
+    re.I,
+)
+_SALES_OR_SERVICE = re.compile(
+    r"test ?drive|\bbook|appointment|servic\w* (?:due|karwa|karana)|(?:due|need|get|want|do)\b.{0,20}\bservic|"
+    r"\bbuy|purchase|price|\bcost|on-?road|\bemi\b|loan|financ|offer|discount|quot|exchange|sales|consultant|"
+    r"showroom|new car|which car|suggest|recommend|budget|compare|kharid|gaadi leni|"
+    r"keemat|qeemat|टेस्ट ड्राइव|सर्विस करवा|बुक|खरीद|कीमत|गाड़ी लेनी",
+    re.I,
+)
+_EXISTING_BOOKING = re.compile(r"my booking|booking id|reschedul|cancel|\b(?:TD|SV)-?[0-9A-F]{4}", re.I)
+_ASKED_IDENTITY = re.compile(r"mobile number|your number|\bname\b", re.I)
+
+
+def identity_hint(chat_ctx: llm.ChatContext, caller: dict[str, str] | None, caller_id: str | None) -> tuple[str, bool]:
+    """What the reminder says about who is calling, and whether it holds back every other step: before a service
+    booking, test drive or sales request (not roadside help or anything urgent), an unknown caller is asked their name
+    and mobile number first."""
+    messages = [i for i in chat_ctx.items if i.type == "message" and i.role in ("user", "assistant")]
+    users = [i.text_content or "" for i in messages if i.role == "user"]
+    if caller:
+        first = next((n for n, i in enumerate(messages) if i.role == "user"), len(messages))
+        welcomed = any(caller["name"] in (i.text_content or "") for i in messages[first:] if i.role == "assistant")
+        welcome = "welcome them back by name once, then " if caller.get("via") == "caller_id" and not welcomed else ""
+        return (
+            f" The caller is {caller['name']}, mobile {caller['phone']}, a registered customer: {welcome}don't ask for "
+            "their name or number; use them for any booking.",
+            False,
+        )
+    if not users:
+        return "", False
+    text, everything = users[-1], " ".join(users)
+    called = {i.name for i in chat_ctx.items if i.type == "function_call"}
+    asked = any(
+        _ASKED_IDENTITY.search(i.text_content or "")
+        for i in messages[next((n for n, i in enumerate(messages) if i.role == "user"), len(messages)) :]
+        if i.role == "assistant"
+    )
+    if (
+        "identify_caller" in called
+        or _URGENT_CALL.search(everything)
+        or _FIRE.search(everything)
+        or caller_mood(users) in ("anxious", "frustrated")
+        or _PERSON.search(text)
+        or _COMPLAINT.search(text)
+        or _EXISTING_BOOKING.search(everything)
+        or not _SALES_OR_SERVICE.search(everything)
+    ):
+        return "", False
+    if _TEN_DIGITS.search(text):
+        return (
+            " They gave their number: call identify_caller now with it, and their name if they said it, before "
+            "anything else.",
+            True,
+        )
+    if asked:
+        return " If they'd rather not give their name or number, carry on without them.", False
+    if caller_id:
+        return (
+            " Before helping with this, say in a few words you'll help with it and ask only their name: their number, "
+            f"{caller_id}, came with the call. When they say it, call identify_caller with that number and name, then "
+            "carry on. Call no other tool yet.",
+            True,
+        )
+    return (
+        " Before helping with this, say in a few words you'll help with it and ask for their name and 10-digit mobile "
+        "number in one question. Call no tool yet; when they give them, call identify_caller, then carry on with "
+        "what they asked.",
+        True,
+    )
+
+
 class MarutiAssistant(Agent):
     def __init__(
         self,
         desk: SupportDesk | None = None,
         assistant_name: str = "Riya",
         initial_language: str = "en-IN",
+        identify_callers: bool = True,
     ) -> None:
         super().__init__(instructions=build_instructions(assistant_name))
         self.desk = desk or SupportDesk()
@@ -619,6 +697,27 @@ class MarutiAssistant(Agent):
         self.recent_caller_text = ""
         self.mood: Mood = "neutral"
         self.voice_mood: Mood = "neutral"
+        self.identify_callers = identify_callers
+        self.caller: dict[str, str] | None = None
+        self.caller_id: str | None = None
+
+    def set_caller_id(self, phone: str | None) -> None:
+        """The number the call came from (a phone call's caller ID, or one the website passed on). A registered
+        number is welcomed back by name; any other is kept so only the caller's name needs asking."""
+        try:
+            number = normalize_phone(phone or "")
+        except ValidationError:
+            return
+        known = self.desk.store.customer(number)
+        if known:
+            self.caller = {**known, "via": "caller_id"}
+        else:
+            self.caller_id = number
+
+    def identity(self, chat_ctx: llm.ChatContext) -> tuple[str, bool]:
+        if not self.identify_callers and not self.caller:
+            return "", False
+        return identity_hint(chat_ctx, self.caller, self.caller_id)
 
     async def tts_node(self, text: AsyncIterable[str], model_settings: ModelSettings) -> AsyncIterator[rtc.AudioFrame]:
         it = text.__aiter__()
@@ -671,7 +770,8 @@ class MarutiAssistant(Agent):
         self.mood = caller_mood(users)
         held: list[llm.ChatChunk | str] = []
         first, in_first, looks_up, hands_over = "", True, False, False
-        async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
+        hinted = with_language_hint(chat_ctx, self.identity(chat_ctx))
+        async for chunk in Agent.default.llm_node(self, hinted, tools, model_settings):
             if isinstance(chunk, llm.ChatChunk) and chunk.delta and chunk.delta.tool_calls:
                 for call in chunk.delta.tool_calls:
                     if call.name in by_name:
@@ -921,6 +1021,20 @@ class MarutiAssistant(Agent):
         return _json({"status": "confirmed", "booking_id": booking.booking_id, **booking.to_public()})
 
     @function_tool()
+    async def identify_caller(self, context: RunContext, phone: str, name: str | None = None) -> str:
+        """Check whether the caller is a registered customer, and register them if not. Call it as soon as they
+        give their mobile number (and name), before carrying on with a service booking, test drive or sales request.
+
+        Args:
+            phone: Their 10-digit mobile number as they said it.
+            name: Their name, if they gave it.
+        """
+        result = await self._call(self.desk.identify_caller, phone, name)
+        if result.get("name"):
+            self.caller = {"name": result["name"], "phone": result["phone"], "via": "asked"}
+        return _json({**result, "phone": mask_phone(result["phone"])})
+
+    @function_tool()
     async def get_booking(self, context: RunContext, booking_id: str, phone: str | None = None) -> str:
         """Look up an existing booking. Details come back only when the mobile number matches the booking.
 
@@ -1047,8 +1161,9 @@ class MarutiAssistant(Agent):
     @function_tool()
     async def transfer_to_human(self, context: RunContext, reason: str, about_recent_service: bool = False) -> str:
         """Ask a human advisor or manager to call the caller back; the call itself is not transferred. Call it in
-        the same turn as your apology, the first time the caller asks for a manager or a person, is clearly upset
-        or complaining, or threatens social media or court. Don't ask why first.
+        the same turn as your apology when the caller asks for a person after you couldn't help, asks a second time
+        or during an emergency, is clearly upset or complaining, or threatens social media or court. Don't ask why
+        first.
 
         Args:
             reason: Short English summary of why, for the advisor, e.g. "asked for a person" if they gave no reason.

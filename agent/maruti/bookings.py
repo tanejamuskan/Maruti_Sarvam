@@ -78,7 +78,26 @@ class BookingStore:
                 booking_id TEXT PRIMARY KEY, kind TEXT, outlet_id TEXT, date TEXT, slot TEXT,
                 phone TEXT, status TEXT, payload TEXT)"""
         )
+        self._conn.execute("CREATE TABLE IF NOT EXISTS customers (phone TEXT PRIMARY KEY, name TEXT, since TEXT)")
         self._conn.commit()
+
+    def customer(self, phone: str) -> dict[str, str] | None:
+        """A registered caller: one who gave their name and number on an earlier call, or booked with it."""
+        row = self._conn.execute("SELECT name FROM customers WHERE phone=?", (phone,)).fetchone()
+        if row:
+            return {"name": row[0], "phone": phone}
+        row = self._conn.execute(
+            "SELECT payload FROM bookings WHERE phone=? ORDER BY rowid DESC LIMIT 1", (phone,)
+        ).fetchone()
+        return {"name": json.loads(row[0])["name"], "phone": phone} if row else None
+
+    def register(self, phone: str, name: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO customers VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name",
+                (phone, name, datetime.now(IST).isoformat(timespec="seconds")),
+            )
+            self._conn.commit()
 
     def _booked_count(self, kind: BookingKind, outlet_id: str, d: date, slot: str) -> int:
         row = self._conn.execute(

@@ -219,6 +219,37 @@ def test_faq_covers_competitors_and_the_booking_window(desk, question, expected)
     assert desk.faq(question)["results"][0]["id"] == expected
 
 
+async def test_a_caller_is_registered_once_and_known_on_the_next_call(desk):
+    first = desk.identify_caller("+91 98111 22333")
+    assert first["registered"] is False and "Ask their name" in first["next"]
+    saved = desk.identify_caller("98111 22333", "rohit sharma")
+    assert saved["saved"] and saved["name"] == "Rohit Sharma"
+    again = desk.identify_caller("9811122333")
+    assert again["registered"] is True and again["name"] == "Rohit Sharma" and "Welcome" in again["next"]
+
+    agent = MarutiAssistant(desk=desk)
+    text = await agent.identify_caller._func(agent, None, phone="98111 22333")
+    assert agent.caller == {"name": "Rohit Sharma", "phone": "9811122333", "via": "asked"}
+    assert "98XXXXXX33" in text and "9811122333" not in text
+
+    agent = MarutiAssistant(desk=desk)
+    agent.set_caller_id("+919811122333")
+    assert agent.caller["name"] == "Rohit Sharma" and agent.caller["via"] == "caller_id"
+    agent = MarutiAssistant(desk=desk)
+    agent.set_caller_id("sip:unknown")
+    assert agent.caller is None and agent.caller_id is None
+    agent.set_caller_id("9000011111")
+    assert agent.caller is None and agent.caller_id == "9000011111"
+
+
+def test_anyone_who_booked_is_a_registered_caller(desk):
+    outlet = _showroom("Bengaluru", "Nexa")
+    day = (today_ist() + timedelta(days=2)).isoformat()
+    slot = desk.availability(outlet, day, "test_drive")["showroom_slots"][0]
+    desk.book_test_drive(name="Asha Rao", phone="9876543210", model_name="Fronx", outlet_id=outlet, date=day, slot=slot)
+    assert desk.identify_caller("98765 43210")["name"] == "Asha Rao"
+
+
 async def test_handover_says_it_is_a_callback_not_a_transfer():
     agent = MarutiAssistant(desk=SupportDesk())
     text = await agent.transfer_to_human._func(agent, None, reason="wants a person")

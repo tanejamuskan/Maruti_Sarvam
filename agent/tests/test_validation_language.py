@@ -552,3 +552,61 @@ def test_safety_numbers_are_never_listed_as_things_not_to_repeat():
     reminder = with_language_hint(ctx).items[-1].text_content
     assert "roadside assistance on 1800 102 1800 will tow" in reminder
     assert "Say only what's new" not in reminder and "You already said" not in reminder
+
+
+def test_a_new_non_urgent_caller_gives_name_and_number_first_but_roadside_never_waits():
+    from livekit.agents.llm import ChatContext
+
+    from maruti.assistant import identity_hint, with_language_hint
+
+    def ctx_of(*turns):
+        ctx = ChatContext.empty()
+        ctx.add_message(role="assistant", content="Hi, I'm Riya, your Maruti Suzuki assistant. How can I help you?")
+        for n, text in enumerate(turns):
+            ctx.add_message(role="user" if n % 2 == 0 else "assistant", content=text)
+        return ctx
+
+    for asked in (
+        "I want to book a test drive of the Swift in Pune",
+        "My car is due for its first service",
+        "What's the price of the Brezza?",
+        "Mujhe nayi gaadi leni hai, budget 8 lakh",
+    ):
+        gate, holds_back = identity_hint(ctx_of(asked), None, None)
+        assert holds_back and "name and 10-digit mobile number in one question" in gate, asked
+        reminder = with_language_hint(ctx_of(asked), (gate, holds_back)).items[-1].text_content
+        assert "find_outlets" not in reminder and "get_car_info" not in reminder
+    for urgent in (
+        "My car broke down on the highway, I need roadside assistance",
+        "I had an accident near Thane",
+        "Smoke is coming from the bonnet",
+        "I want to talk to a person",
+        "Hello, how are you?",
+        "Is the first service free?",
+        "क्या पहली सर्विस फ्री है?",
+        "I want to reschedule my booking TD-7F3A21",
+    ):
+        assert identity_hint(ctx_of(urgent), None, None) == ("", False), urgent
+
+    asked = ctx_of(
+        "Book a test drive please", "Sure. May I have your name and 10-digit mobile number?", "Rohit, 98111 22333"
+    )
+    gate, holds_back = identity_hint(asked, None, None)
+    assert holds_back and "call identify_caller now" in gate
+    declined = ctx_of(
+        "Book a test drive please",
+        "Sure. May I have your name and 10-digit mobile number?",
+        "I'd rather not say, just tell me the slots",
+    )
+    assert identity_hint(declined, None, None) == (
+        " If they'd rather not give their name or number, carry on without them.",
+        False,
+    )
+
+    gate, holds_back = identity_hint(ctx_of("Book a service for my Baleno"), None, "9000011111")
+    assert holds_back and "ask only their name" in gate and "9000011111" in gate
+    known = {"name": "Rohit Sharma", "phone": "9811122333", "via": "caller_id"}
+    gate, holds_back = identity_hint(ctx_of("Book a service for my Baleno"), known, None)
+    assert not holds_back and "welcome them back by name once" in gate and "9811122333" in gate
+    greeted = ctx_of("Book a service", "Welcome back, Rohit Sharma. Which model?", "Baleno")
+    assert "welcome" not in identity_hint(greeted, known, None)[0]

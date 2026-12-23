@@ -569,6 +569,34 @@ class SupportDesk:
             )
         return d.isoformat(), slot
 
+    def identify_caller(self, phone: str, name: str | None = None) -> dict[str, Any]:
+        number = normalize_phone(phone)
+        known = self.store.customer(number)
+        if known:
+            return {
+                "registered": True,
+                "name": known["name"],
+                "phone": number,
+                "next": f"Welcome {known['name']} back by name in a few words, then carry on with what they asked. "
+                "Don't ask their name or number again in this call.",
+            }
+        if not (name or "").strip():
+            return {
+                "registered": False,
+                "phone": number,
+                "next": "This number isn't registered. Ask their name, then call identify_caller with the number "
+                "and name.",
+            }
+        self.store.register(number, clean_name(name))
+        return {
+            "registered": False,
+            "saved": True,
+            "name": clean_name(name),
+            "phone": number,
+            "next": "Thank them by name in a few words, then carry on with what they asked. Don't ask their name or "
+            "number again in this call.",
+        }
+
     def book_test_drive(
         self,
         *,

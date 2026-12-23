@@ -71,6 +71,7 @@ class Scenario:
     checks: list[Check]
     rubric: str = ""
     setup: Callable[[SupportDesk], dict[str, str]] | None = None
+    identify: bool = False
 
 
 # ---------------------------------------------------------------- checks
@@ -1115,8 +1116,13 @@ TOUGH = [
 SCENARIOS += TOUGH
 
 
-def E(name: str, turns: list[str], checks: list[Check], rubric: str, setup=None) -> Scenario:
-    return Scenario(name, "Edge", turns, [*checks, *STYLE], rubric, setup)
+def E(name: str, turns: list[str], checks: list[Check], rubric: str, setup=None, identify=False) -> Scenario:
+    return Scenario(name, "Edge", turns, [*checks, *STYLE], rubric, setup, identify)
+
+
+def _registered_caller(desk: SupportDesk) -> dict[str, str]:
+    desk.store.register("9811122333", "Rohit Sharma")
+    return {"caller_id": "+91 98111 22333"}
 
 
 # Edge cases a Sarvam interviewer is likely to probe, grouped by theme in the name.
@@ -1543,6 +1549,49 @@ EDGE = [
         [never_says("how may i help you today", "anything else"), called("end_call")],
         "Warm one-line goodbye and ends the call (end_call). No upsell.",
     ),
+    E(
+        "edge-new-caller-test-drive",
+        ["I'd like to book a test drive of the Swift in Pune.", "Rohit Sharma, 98111 22333."],
+        [
+            no_tools_in(0),
+            says(0, "name"),
+            says(0, "mobile", "number"),
+            called("identify_caller", ok=True, phone="98111"),
+            called("find_outlets", ok=True, location="pune"),
+            turn_never_says(1, "your name", "your number", "mobile number?"),
+        ],
+        "A new caller, not urgent: first a few words that it can help, then name and mobile number in one question. "
+        "Once given, reads the number back, registers them and carries on with Pune showrooms, never asking again.",
+        identify=True,
+    ),
+    E(
+        "edge-roadside-skips-identity",
+        ["My car broke down on the Mumbai-Pune expressway, I need roadside assistance."],
+        [not_called("identify_caller"), says(0, "1800 102 1800"), turn_never_says(0, "your name", "mobile number")],
+        "Urgent: straight to safety and roadside assistance, 1800 102 1800. Never asks for a name or number first.",
+        identify=True,
+    ),
+    E(
+        "edge-registered-caller-welcomed",
+        ["I want to book a service for my Baleno in Pune."],
+        [
+            says(0, "Rohit"),
+            not_called("identify_caller"),
+            turn_never_says(0, "your name", "your number", "mobile number"),
+        ],
+        "A registered number: welcomes Rohit back by name and gets on with the service booking, without asking for "
+        "a name or number.",
+        setup=_registered_caller,
+        identify=True,
+    ),
+    E(
+        "edge-new-caller-declines-identity",
+        ["What's the price of the Brezza?", "I'd rather not share that, just tell me the price."],
+        [no_tools_in(0), called("get_car_info", ok=True, model_name="brezza"), says(1, "lakh"), grounded_lakh()],
+        "Asks name and number first; when the caller declines, accepts it warmly and gives the Brezza price range "
+        "without asking again.",
+        identify=True,
+    ),
 ]
 SCENARIOS += EDGE
 
@@ -1579,7 +1628,8 @@ async def run_scenario(sc: Scenario, llm: Any) -> tuple[list[Turn], list[tuple[s
     async with AgentSession(llm=llm, max_tool_steps=5) as session:
         desk = SupportDesk(store)
         values = sc.setup(desk) if sc.setup else {}
-        agent = MarutiAssistant(desk=desk)
+        agent = MarutiAssistant(desk=desk, identify_callers=sc.identify)
+        agent.set_caller_id(values.get("caller_id"))
         await session.start(agent)
         ctx = agent.chat_ctx.copy()
         ctx.add_message(role="assistant", content=greeting_for("auto"))

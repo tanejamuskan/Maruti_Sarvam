@@ -95,7 +95,7 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  184 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  187 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -185,6 +185,10 @@ environment variables. The worker makes only outbound connections, so it needs n
    and `NEXT_PUBLIC_REPO_URL`.
 4. Deploy and share the URL.
 
+**Registered callers.** The customer register (name and mobile number) lives in the same SQLite file as the
+bookings. Riya reads a phone call's caller ID from the SIP participant's `sip.phoneNumber` attribute, or a
+`caller_phone` field in the dispatch metadata.
+
 **Call transcripts.** When a call ends, its transcript (what the caller and Riya said, and each tool call and
 result) is uploaded to the LiveKit Cloud project, where it shows among the agent's sessions. Mobile numbers are
 masked first (98XXXXXX33), whether written, prefixed with +91 or spoken digit by digit; audio and traces aren't
@@ -193,15 +197,15 @@ setting allows it.
 
 ## Evaluation
 
-`agent/evals/run_evals.py` plays 96 scripted callers against the real Sarvam-105B model and the real tools: the
-four required scenarios, buying, 19 tough callers (price traps, several requests at once, emergencies, a late office, an excited new owner) and 50 edge
+`agent/evals/run_evals.py` plays 100 scripted callers against the real Sarvam-105B model and the real tools: the
+four required scenarios, buying, 19 tough callers (price traps, several requests at once, emergencies, a late office, an excited new owner) and 54 edge
 cases (every kind of location, privacy and prompt-injection attempts, Marathi, Bengali, Kannada, Tanglish and
 mid-call language switches). Each conversation is checked for the right tool calls and arguments, safety advice,
 replying in the caller's language, no re-asking, never repeating a reply, and a voice-friendly style (at most 40
 words and one question).
 Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 184 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 187 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 
