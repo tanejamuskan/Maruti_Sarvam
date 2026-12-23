@@ -146,6 +146,12 @@ def faq_index() -> _Index:
 
 
 @lru_cache(maxsize=1)
+@lru_cache(maxsize=8)
+def safety_line(guide_id: str) -> str:
+    """A troubleshooting guide's say_first line."""
+    return next(g["say_first"] for g in _load("troubleshooting.json")["guides"] if g["id"] == guide_id)
+
+
 def troubleshooting_index() -> _Index:
     return _Index(_load("troubleshooting.json")["guides"], ["title", "steps"], ["symptoms", "title"])
 

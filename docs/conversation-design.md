@@ -122,7 +122,8 @@ registration number** (plus reminder channel and anything to check).
 | Branch | Riya |
 |---|---|
 | Someone hurt in an accident | No tool: 112 for an ambulance now, don't move the injured unless they are in danger, stay clear of traffic. **[eval: edge-accident-injury]** |
-| Fire or smoke, fuel or gas smell | `troubleshoot` first, like every other problem, then its `say_first`: switch off, get everyone out and away, no bonnet or lighter, 112 for fire, roadside assistance 1800 102 1800. The safety lines live only in the guides, so one emergency's line is never reused for another. **[eval: tough-smoke-emergency]** |
+| Fire or smoke | Said at once, before any lookup: the per-turn reminder carries the fire guide's `say_first` (switch off, get everyone out and away, don't open the bonnet, 112 for fire, roadside assistance 1800 102 1800), so a slow or skipped `troubleshoot` call can't delay or drop it. Steam, exhaust smoke and a smoky smell are not this case, and someone hurt gets the 112 ambulance line instead. **[eval: tough-smoke-emergency]** |
+| Fuel or gas smell | `troubleshoot` first, like every other problem, then its `say_first`. The safety lines live only in the guides, so one emergency's line is never reused for another. |
 | Brakes failing while moving | `troubleshoot` first, then its `say_first`: hazard lights, pump the pedal, shift down a gear at a time, pull the handbrake up slowly and steer to the side, engine running until stopped. Never "switch off the engine" while moving. **[eval: trouble-critical-brakes]** |
 | Broken down on a highway | `say_first`: hazard lights, everyone out on the side away from traffic, wait behind the barrier; roadside assistance 1800 102 1800. **[eval: edge-breakdown-highway-night]** |
 | Flat tyre on a highway or expressway | The expressway guide: hazard lights, onto the shoulder, everyone behind the barrier, no roadside tyre change; roadside assistance. **[eval: edge-flat-tyre-highway]** |

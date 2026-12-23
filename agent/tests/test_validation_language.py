@@ -208,6 +208,15 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
         ctx.items.extend(FunctionCall(call_id=n, name=n, arguments="{}") for n in calls)
         return ctx
 
+    for fire in ("There's smoke coming out of the bonnet and my kids are in the car!", "बोनट से धुआं निकल रहा है"):
+        assert "1800 102 1800" in tool_hint(ctx_with(fire), fire) and "call no tool" in tool_hint(ctx_with(fire), fire)
+    for not_fire in (
+        "Steam is coming out from under the bonnet and the temperature needle is in the red.",
+        "Black smoke comes from the exhaust when I accelerate.",
+        "The AC smells like smoke.",
+        "We had an accident, my friend is hurt and there's smoke.",
+    ):
+        assert "call no tool" not in tool_hint(ctx_with(not_fire), not_fire)
     brakes = "My brakes are not working properly, I'm on the highway right now."
     assert "troubleshoot" in tool_hint(ctx_with(brakes), brakes)
     assert tool_hint(ctx_with(brakes, calls=("troubleshoot",)), brakes) == ""

@@ -14,7 +14,7 @@ from livekit.agents import Agent, ModelSettings, RunContext, ToolError, function
 
 from .bookings import Booking
 from .desk import SupportDesk
-from .knowledge import catalog
+from .knowledge import catalog, safety_line
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
 from .validation import ValidationError, today_ist
@@ -202,6 +202,12 @@ _PERSON = re.compile(
     re.I,
 )
 _NO_ID = re.compile(r"(?:don'?t|do not) (?:know|have)|no idea|pata nahi|नहीं पता", re.I)
+_FIRE = re.compile(r"\b(?:smoke|smoking|flames?|fire)\b(?! extinguisher)|धुआं|धुआँ|आग", re.I)
+_NOT_FIRE = re.compile(
+    r"\b(?:no|not|without|any)\s+(?:\w+\s+)?(?:smoke|fire|flames?)\b|smell\w*\s+(?:like|of)\s+smoke|exhaust|silencer|"
+    r"tail ?pipe|\bhurt|injur|bleed|ambulance|unconscious|घायल|चोट",
+    re.I,
+)
 _CAR_AGE = re.compile(
     r"\b\d[\d,.]*\s?k?\s?(?:km|kms|kilomet(?:er|re)s?)\b|\b(?:\d+|a|an|one|two|three|six)\s+(?:months?|years?|yrs?)\s+old\b",
     re.I,
@@ -271,6 +277,11 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         i.type == "function_call_output" and i.name == "troubleshoot" and '"say_first"' in i.output
         for i in items[prev_user + 1 : last_user]
     )
+    if _FIRE.search(text) and not _NOT_FIRE.search(text) and "troubleshoot" not in called:
+        return (
+            " Smoke or fire: say this line now, word for word in the caller's language, plus at most one short "
+            f'question, and call no tool yet: "{safety_line("fire-smoke")}"'
+        )
     leaving = _BYE.search(text) and (re.search(r"\bbye\b|goodbye|बाय", text, re.I) or len(text.split()) <= 8)
     if leaving and "end_call" not in called_this_turn:
         return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
