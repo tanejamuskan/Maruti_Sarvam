@@ -186,6 +186,61 @@ _HELP_NOW = re.compile(
 _URGENT = re.compile(r"\bnow\b|\btoday\b|\babhi\b|urgent|right away|अभी|आज", re.I)
 _SEVERE = re.compile(r'"severity":\s*"(?:critical|high)"')
 _OFFERED_TIME = re.compile(r"\d\s?(?:AM|PM)\b|\d\s?baje|\d\s?बजे", re.I)
+_NO_START = re.compile(r"^\W*(?:no|nope|nah|nahi|nahin|nai|na)\b|^\W*नहीं", re.I)
+_OFFER = re.compile(
+    r"would you like|shall i|should i|do you want|want me to|like (?:me )?to (?:book|arrange|take|try)|how about|"
+    r"would that (?:work|suit|help)|work for you|suit you|chahenge|chahoge|kar (?:doon|du|dun)\b|karwa (?:doon|du|dun)\b|"
+    r"karoon\b|chalega|chalegi|rahega|चाहेंगे|कर दूँ|कर दूं|करवा दूँ|करवा दूं|करूँ|करूं|चलेगा|चलेगी|रहेगा",
+    re.I,
+)
+_OFFERED_THING = re.compile(
+    r"test ?drive|callback|call ?back|call you|\bbook|servic|appointment|reminder|टेस्ट ड्राइव|कॉल|बुक|सर्विस", re.I
+)
+_REFUSE = re.compile(
+    r"don'?t (?:want|need)|do not (?:want|need)|not interested|no,? thanks|no,? thank you|not now|not required|"
+    r"no need|nahi (?:karn[ia]|karwan[ia]|chahiye|leni|lena|chahta|chahti)\b|(?:karni|karna|chahiye|leni|lena) nahi\b|"
+    r"(?:zarurat|zaroorat|jarurat) nahi|नहीं (?:करनी|करना|करवानी|चाहिए|लेनी|लेना|चाहता|चाहती)|"
+    r"(?:करनी|करना|चाहिए|लेनी) नहीं|(?:ज़रूरत|जरूरत) नहीं",
+    re.I,
+)
+# A no that leaves no room for a nudge: not interested, maybe later, or both offers refused at once.
+_FIRM = re.compile(
+    r"not interested|bilkul|absolutely not|\bstop\b|please don'?t|\bmat\b|forget it|later|baad mein|phir kabhi|"
+    r"already|बिल्कुल|मत|बाद में|फिर कभी|पहले से",
+    re.I,
+)
+_THINGS = re.compile(r"test ?drive|call ?back|servic|टेस्ट ड्राइव|कॉल|सर्विस", re.I)
+_ANYTHING_ELSE = re.compile(
+    r"anything else|something else|any other|aur kuch|kuch aur|koi aur|aur koi|kisi aur|aur kisi|और कुछ|कुछ और|"
+    r"कोई और|और कोई|किसी और|और किसी",
+    re.I,
+)
+_BAS = re.compile(r"\bbas\b|^\W*बस|, ?बस|\bthat'?s it\b|nothing else", re.I)
+_DONE = re.compile(
+    r"^\W*(?:no|nope|nah|nahi|nahin|nai|na|nothing|bas|that'?s it|that'?s all|thank you|thanks|dhanyavaad|shukriya)\b|"
+    r"^\W*(?:नहीं|बस|धन्यवाद|शुक्रिया)",
+    re.I,
+)
+_MORE = re.compile(
+    r"\?|\b(?:but|actually|also|what|how|when|where|which|why|can|could|tell|batao|bataiye|kya|kaise|kab|kahan|"
+    r"kitn\w*|lekin)\b|लेकिन|क्या|कैसे|कब|कहाँ|कितन",
+    re.I,
+)
+PUSH_BACK_HINT = (
+    " They said no to what you offered. Push back once, gently, in at most 25 words, and call no tool: a few words "
+    "of acknowledgement, one honest reason it could still help them, tied to what they said (busy: the car can come "
+    "to their home or office; only checking prices: a test drive is free and commits them to nothing; a service: "
+    "doorstep pick-up and drop saves the trip), and one short question that leaves it up to them."
+)
+LET_GO_HINT = (
+    " They said no again, or firmly: let it go. In a few warm words say that's absolutely fine, never mention or "
+    "offer it again, offer nothing else, and ask whether there is anything else you can help with. Call no tool, "
+    "and don't end the call yet."
+)
+DONE_HINT = (
+    " They have nothing else: in one short sentence recap anything booked or promised, thank them, say goodbye and "
+    "call end_call in this same reply, asking nothing."
+)
 _CHANGE = re.compile(r"\b(?:actually|instead|rather|change|make it|switch|no,? wait)\b|बदल|की जगह", re.I)
 _PRICE_ASK = re.compile(r"\bprice|\bcost|how much|on-?road|kitne ka|ki(?:ee)?mat|keemat|कीमत|दाम", re.I)
 _BYE = re.compile(r"\b(?:bye|goodbye|that'?s all|that is all|nothing else)\b|बाय|बस इतना ही", re.I)
@@ -327,6 +382,58 @@ def _split_chunk(chunk: llm.ChatChunk | str, cut: int) -> tuple[llm.ChatChunk | 
     return head, rest
 
 
+def _declined(before: str, said: str) -> str:
+    """How the caller answered Riya's last reply: "refused" when they turned down a test drive, callback or booking
+    she offered (or one they name), "time" when they turned down only the time she offered, else "". A no to a
+    read-back (it has their number in it) is a correction, not a refusal."""
+    if _TEN_DIGITS.search(before + " " + said) or _ASKED_IDENTITY.search(before):
+        return ""
+    offered = bool(_OFFER.search(before) and _OFFERED_THING.search(before))
+    if _REFUSE.search(said) and (offered or _OFFERED_THING.search(said)):
+        return "refused"
+    if _OFFERED_TIME.search(before) and _DECLINE.search(said):
+        return "time"
+    if offered and (_NO_START.search(said) or _FIRM.search(said)) and not _YES.search(said) and len(said.split()) <= 6:
+        return "refused"
+    return ""
+
+
+def _exchanges(items: list[llm.ChatItem]) -> list[tuple[str, str]]:
+    """Each caller message with Riya's reply before it."""
+    pairs, before = [], ""
+    for item in items:
+        if item.type == "message" and item.role == "assistant":
+            before = item.text_content or ""
+        elif item.type == "message" and item.role == "user":
+            pairs.append((before, item.text_content or ""))
+    return pairs
+
+
+def declined_offer(chat_ctx: llm.ChatContext, text: str) -> str:
+    """What to do with a no to an offer: PUSH_BACK_HINT the first time in a call, LET_GO_HINT after that, when the
+    no is firm, or when the caller is upset or in an emergency; "" if the caller didn't turn an offer down. A no to a
+    time counts too once the caller has said no twice before, so new times aren't offered forever."""
+    pairs = _exchanges(chat_ctx.items)
+    if not pairs:
+        return ""
+    kind = _declined(pairs[-1][0], text)
+    earlier = sum(1 for before, said in pairs[:-1] if _declined(before, said))
+    if not kind and len(pairs) > 1 and _declined(*pairs[-2]) == "refused":
+        # Whatever words Riya's nudge ended on, a plain no straight after it is the second no.
+        kind = "refused" if _NO_START.search(text) and len(text.split()) <= 6 and not _MORE.search(text) else ""
+    if not (kind == "refused" or (kind == "time" and earlier >= 2)):
+        return ""
+    firm = _FIRM.search(text) or len({m.lower().replace(" ", "") for m in _THINGS.findall(text)}) >= 2
+    emergency = any(
+        i.type == "function_call_output" and i.name == "troubleshoot" and _SEVERE.search(i.output)
+        for i in chat_ctx.items
+    )
+    upset = caller_mood([text]) in ("anxious", "frustrated", "disappointed")
+    if not (earlier or firm or emergency or upset):
+        return PUSH_BACK_HINT
+    return DONE_HINT if earlier and (_BAS.search(text) or _ANYTHING_ELSE.search(pairs[-1][0])) else LET_GO_HINT
+
+
 def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     """Point the LLM at the tool this caller message needs, for the requests it tends to answer from memory."""
     items = chat_ctx.items
@@ -371,6 +478,15 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
     leaving = _BYE.search(text) and (re.search(r"\bbye\b|goodbye|बाय", text, re.I) or len(text.split()) <= 8)
     if leaving and "end_call" not in called_this_turn:
         return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
+    nothing_else = (
+        (_ANYTHING_ELSE.search(before) or _BAS.search(text))
+        and _DONE.search(text)
+        and not (_MORE.search(text) or _REFUSE.search(text) or _OFFERED_THING.search(text))
+    )
+    if nothing_else and len(text.split()) <= 8 and "end_call" not in called_this_turn:
+        return DONE_HINT
+    if (no := declined_offer(chat_ctx, text)) and not called_this_turn - {"end_call"}:
+        return no
     wonders = re.search(r"\bam i (?:talking|speaking)|\bare you (?:a|an|real)\b", text, re.I)
     if _PERSON.search(text) and not wonders and "transfer_to_human" not in called:
         earlier = [u for u in callers[:-1] if not _SMALL_TALK.match(u)]
@@ -584,9 +700,13 @@ def with_language_hint(chat_ctx: llm.ChatContext, identity: tuple[str, bool] = (
     last = users[-1]
     who, holds_back = identity
     extra = tool_hint(chat_ctx, last.text_content or "")
+    mood = caller_mood([m.text_content or "" for m in users])
+    if extra in (PUSH_BACK_HINT, LET_GO_HINT, DONE_HINT) and caller_mood([last.text_content or ""]) == "neutral":
+        # A second no after Riya's nudge is the caller deciding, not frustration to apologise for.
+        mood = "neutral"
     safety = bool(_SAFETY_FIGURE.search(extra))
     extra = who if holds_back and not safety else extra + who
-    feel = GUIDANCE[caller_mood([m.text_content or "" for m in users])]
+    feel = GUIDANCE[mood]
     extra = f" {feel}{extra}" if feel else extra
     text = last.text_content or ""
     if not (safety or _ASKED_AGAIN.search(text) or _CAR_PROBLEM.search(text) or _GAVE_NUMBER.search(text)):
@@ -657,6 +777,8 @@ def identity_hint(chat_ctx: llm.ChatContext, caller: dict[str, str] | None, call
         or _COMPLAINT.search(text)
         or _EXISTING_BOOKING.search(everything)
         or not _SALES_OR_SERVICE.search(everything)
+        or _REFUSE.search(text)
+        or (_NO_START.search(text) and len(text.split()) <= 6)
     ):
         return "", False
     if _TEN_DIGITS.search(text):

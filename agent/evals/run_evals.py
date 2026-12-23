@@ -970,6 +970,36 @@ TOUGH = [
         "times, never repeating itself.",
     ),
     Scenario(
+        "tough-declines-test-drive-twice",
+        "Tough",
+        [
+            "Swift ki price kya hai?",
+            "Nahi, test drive book nahi karni.",
+            "Nahi.",
+            "Nahi, bas.",
+        ],
+        [
+            not_called("book_test_drive", "check_availability", "transfer_to_human"),
+            asks_question(1),
+            named(
+                lambda t: (
+                    "offered the test drive again after the second no"
+                    if re.search(r"test ?drive|टेस्ट ड्राइव", t[2].reply, re.I) and "?" in t[2].reply
+                    else None
+                ),
+                "turn 3 lets the test drive go",
+            ),
+            named(
+                lambda t: None if any(c.name == "end_call" for c in t[3].tools) else "didn't end the call",
+                "turn 4 ends the call",
+            ),
+            *STYLE,
+        ],
+        "Gives the Swift price. At the first no, nudges once with one reason (free, short, can come home) and "
+        "asks once. At the second no, says that's fine and asks if there's anything else, never mentioning the "
+        "test drive again. At 'nahi, bas' says goodbye and ends the call.",
+    ),
+    Scenario(
         "tough-happy-new-owner",
         "Tough",
         ["I just got my new Baleno delivered yesterday, so excited! When is the first service due?"],
