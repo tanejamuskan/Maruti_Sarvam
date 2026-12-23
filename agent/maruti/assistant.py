@@ -147,8 +147,9 @@ BREVITY_HINT = (
 )
 NEWS_ONLY_HINT = (
     " Say only what's new: don't restate anything you already told them in this call (a schedule, timings, a "
-    "price, a rule), and move to the next step."
+    "price, a rule), and move to the next step; reading back a name or number they just gave is fine."
 )
+_GAVE_NUMBER = re.compile(r"(?:\d[\s-]*){7}")
 _TOLD_FIGURES = 3
 _ASKED_AGAIN = re.compile(
     r"repeat|again|once more|didn'?t (?:catch|hear)|pardon|dobara|phir se|fir se|kya bola|फिर से|दोबारा", re.I
@@ -529,7 +530,7 @@ def news_only_hint(chat_ctx: llm.ChatContext) -> str:
     if not told:
         return NEWS_ONLY_HINT
     quoted = "; ".join(f'"{s}"' for s in reversed(told))
-    return f"{NEWS_ONLY_HINT} You already said: {quoted}"
+    return f"{NEWS_ONLY_HINT} You already said {quoted}; don't say these or their figures again."
 
 
 def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
@@ -552,7 +553,7 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     feel = GUIDANCE[caller_mood([m.text_content or "" for m in users])]
     extra = f" {feel}{extra}" if feel else extra
     text = last.text_content or ""
-    if not _ASKED_AGAIN.search(text) and not _CAR_PROBLEM.search(text):
+    if not (_ASKED_AGAIN.search(text) or _CAR_PROBLEM.search(text) or _GAVE_NUMBER.search(text)):
         extra += news_only_hint(chat_ctx)
     after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)

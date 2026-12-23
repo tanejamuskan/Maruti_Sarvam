@@ -501,9 +501,11 @@ def test_after_the_first_reply_only_news_is_said_unless_asked_again():
     ctx.add_message(role="user", content="Pune, Shivajinagar")
     reminder = with_language_hint(ctx).items[-1].text_content
     assert "Say only what's new" in reminder
-    assert 'You already said: "The first free service is at 1 month or 1,000 km."' in reminder
+    assert 'You already said "The first free service is at 1 month or 1,000 km."; don\'t say these' in reminder
     assert "Shall I book" not in reminder
     ctx.add_message(role="user", content="Sorry, can you say that again?")
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
     ctx.add_message(role="user", content="Now the brake pedal goes all the way down.")
+    assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
+    ctx.add_message(role="user", content="Rohit, plus 91 98111 22333.")
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
