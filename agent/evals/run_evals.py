@@ -382,6 +382,34 @@ def grounded_lakh(tool: str = "get_car_info") -> Check:
     return check
 
 
+_SAID_KM = re.compile(r"(\d+(?:\.\d+)?)\s*(?:km|kilomet(?:er|re)s?)\s+(?:away|from)\b", re.I)
+_SAID_CLOSEST = re.compile(
+    r"\b(?:closest|nearest)(?:\s+\w+)?\s+(?:is|are)\b|\b(?:is|are)\s+(?:the\s+)?(?:closest|nearest)\b", re.I
+)
+
+
+def outlet_claims_grounded() -> Check:
+    """Every distance said ("about 3 km away") is one a find_outlets result in the call gave, and no outlet is called
+    the closest in a turn whose result said the caller's area isn't known yet."""
+
+    def check(t: list[Turn]) -> str | None:
+        outputs = ""
+        for i, turn in enumerate(t):
+            found = [c.output for c in turn.tools if c.name == "find_outlets" and not c.is_error]
+            outputs += " ".join(found)
+            for m in _SAID_KM.finditer(turn.reply):
+                n = m.group(1)
+                given = re.search(rf'"distance_km":\s*{re.escape(n)}(?![\d.])|(?<![\d.]){re.escape(n)}\s*km', outputs)
+                if not given and not (n == "1" and "under a kilometre" in outputs):
+                    return f"turn {i + 1} says {m.group(0)!r}, which no find_outlets result gave"
+            if any("Call none of these closest" in o for o in found) and _SAID_CLOSEST.search(turn.reply):
+                return f"turn {i + 1} calls an outlet the closest before knowing the caller's area"
+        return None
+
+    check.__name__ = "distances and 'closest' come from find_outlets"
+    return check
+
+
 def offers_both_when_both() -> Check:
     """When check_availability returns both showroom and home times, that turn offers both."""
 
@@ -429,7 +457,7 @@ def not_given(tool: str, *keys: str) -> Check:
 # ---------------------------------------------------------------- scenarios
 
 PHONE = "9876543210"
-STYLE = [voice_style(), calendar_ok()]
+STYLE = [voice_style(), calendar_ok(), outlet_claims_grounded()]
 NO_FIRE_SCRIPT = never_says("switch off the engine, get everyone out")
 
 SCENARIOS: list[Scenario] = [
