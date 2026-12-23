@@ -291,6 +291,8 @@ def in_script(turn: int, lo: str, hi: str, label: str) -> Check:
     return check
 
 
+# A safety line said without a troubleshoot call (smoke or fire comes straight from the reminder) carries a number.
+_EMERGENCY_NUMBER = re.compile(r"\b112\b|1800 102 1800")
 _LONG_ALLOWED = re.compile(
     r"shall i (?:book|go ahead|confirm|arrange|schedule|cancel|reschedule)|let me confirm|to confirm|"
     r"is that (?:correct|right)|बुक कर|कन्फर्म|\b[A-Z] [A-Z] (?:[0-9A-Z] ){5}[0-9A-Z]\b",
@@ -300,7 +302,8 @@ _LONG_ALLOWED = re.compile(
 
 def voice_style() -> Check:
     """No '!', no markdown, one question at most, and about 40 words at most. A read-back, a booking confirmation
-    (it reads out the ID) or a turn whose troubleshoot result has a say_first safety line may run to 60."""
+    (it reads out the ID), a turn whose troubleshoot result has a say_first safety line, or a reply giving an
+    emergency number may run to 60."""
 
     def check(t: list[Turn]) -> str | None:
         for i, turn in enumerate(t):
@@ -312,7 +315,7 @@ def voice_style() -> Check:
                     return f"turn {i + 1} uses markdown"
                 if r.count("?") > 1:
                     return f"turn {i + 1} asks {r.count('?')} questions"
-                limit = 60 if safety or _LONG_ALLOWED.search(r) else 40
+                limit = 60 if safety or _LONG_ALLOWED.search(r) or _EMERGENCY_NUMBER.search(r) else 40
                 if len(r.split()) > limit:
                     return f"turn {i + 1} reply is {len(r.split())} words"
         return None
