@@ -65,16 +65,17 @@ flowchart LR
 | End-of-turn detection | **LiveKit turn detector** | Uses meaning, not just silence, to decide when the caller is done. Fewer interruptions on long phone numbers and addresses. |
 | Noise cancellation | **LiveKit BVC** (on LiveKit Cloud) | Cleaner audio from noisy places such as roads and showrooms. |
 | Transport | **LiveKit** (WebRTC) | Low-latency audio, barge-in, data channel for UI events, managed agent dispatch. |
-| Knowledge retrieval | **BM25** over a curated JSON KB | The KB is small (40 FAQs, 14 guides), so lexical search is instant, deterministic and testable. The LLM rewrites any-language questions into English queries. At production scale, swap in embeddings + a vector DB. |
+| Knowledge retrieval | **BM25** over a curated JSON KB | The KB is small (43 FAQs, 22 guides), so lexical search is instant, deterministic and testable. The LLM rewrites any-language questions into English queries. At production scale, swap in embeddings + a vector DB. |
 
 ## What the agent can do
 
 | Scenario | How it works |
 |---|---|
-| **Test drive booking** | Model → city → the right **Arena/Nexa** showroom → live slot availability → name and mobile → read-back confirmation → booking ID (e.g. `TD-7F3A21`). Supports test drives at home. |
+| **Find an outlet** | Any city, state, neighbourhood, landmark or PIN code in India → the nearest real **Arena/Nexa** showrooms or workshops, with distance, phone and hours. A state gets its main towns, an area name found in several cities gets a "which city?", and a place far from any outlet gets the distance to the nearest one. |
+| **Test drive booking** | Model → location → the nearest **Arena/Nexa** showroom that sells it → live slot availability → name and mobile → read-back confirmation → booking ID (e.g. `TD-7F3A21`). Supports test drives at home. |
 | **Service booking** | Model, registration number (validated, incl. BH series), service type (free services, periodic maintenance, AC, alignment, body shop...), workshop, slot (closed Sundays), pick-up and drop, issue notes. |
-| **Troubleshooting** | 14 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
-| **FAQ** | 40 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
+| **Troubleshooting** | 22 guides (won't start, AC, check-engine light, overheating, brakes, flat tyre, CNG smell...) with **severity levels**. Critical issues lead with safety and roadside assistance, then offer a service booking. |
+| **FAQ** | 43 Q&As on warranty, service schedule, finance/EMI, insurance, CNG, hybrids, EV charging, True Value, documents... The agent answers only from the KB and offers a human when it doesn't know. |
 | **Manage bookings** | Look up a booking, or reschedule or cancel it after verifying the mobile number. Customers choose SMS, WhatsApp or both for reminders. |
 | **Human handoff** | Escalates when the caller is upset, asks for a person, or the request is out of scope. |
 
@@ -88,16 +89,44 @@ agent/                    Python voice agent (LiveKit Agents)
   agent.py                entrypoint: STT/LLM/TTS pipeline, turn handling, session wiring
   maruti/assistant.py     Agent persona + tools exposed to the LLM, script-based TTS language switching
   maruti/desk.py          business logic behind tools (pure Python, unit-tested)
-  maruti/knowledge.py     BM25 search, fuzzy model/city matching
+  maruti/knowledge.py     BM25 search, fuzzy model matching, reading a location into a map point, nearest outlets
   maruti/bookings.py      slot availability + SQLite booking store
   maruti/validation.py    phone / date / registration normalisation (handles spoken digits, Devanagari numerals)
   maruti/prompts.py       system prompt + greetings in 7 languages
-  maruti/data/*.json      sample FAQ, troubleshooting guides, car catalog, outlets
-  tests/                  46 tests, incl. full conversations through AgentSession with a scripted LLM
+  maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
+                          places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
+  tests/                  173 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
 ```
+
+## Outlet data
+
+`agent/maruti/data/dealers.json` holds every outlet listed by Maruti Suzuki's own dealer locator on
+22 December 2026: 3,859 showrooms (3,150 Arena, 709 Nexa) and 4,369 workshops (3,794 Arena, 575 Nexa Service) in
+2,872 cities and towns, with addresses, phone numbers, coordinates and showroom hours. Spare-parts shops,
+accessory counters, warehouses and True Value (pre-owned) outlets, which the locator also lists, are left out.
+
+- `scripts/fetch_dealers.py` and `scripts/fetch_workshops.py` call the two public endpoints behind
+  marutisuzuki.com's and nexaexperience.com's dealer locator (`dealer-only-cities` and `nearest-dealers`, with
+  dealer types S for sales, 2S for workshops and 3S for both) around every city in the locator's own list. They
+  send browser-like headers at a gentle rate, and on a 403 or 429 they wait and give up after a few tries rather
+  than working around it.
+- `scripts/check_pins.py` cross-checks the snapshot by querying the locator at every Bengaluru PIN code: it found
+  55 outlets, all already in the snapshot.
+- `scripts/build_dealers.py` turns the snapshots into the agent's files: spoken-style names ("Nexa Varun Motors,
+  White Field Road"), cleaned addresses and phones, and `places.json.gz`, which places a caller from a PIN code
+  (India Post's All India Pincode Directory, data.gov.in, GODL-India) or a neighbourhood (post-office names, outlet
+  addresses, and GeoNames neighbourhoods and landmarks, CC BY 4.0). It also repairs the locator's own slips:
+  an outlet filed under the wrong town or given another branch's coordinates (a Mahim showroom at the Thane
+  showroom's spot) is placed by its PIN code and area, cross-checked with post offices and GeoNames; one whose
+  exact spot stays unknown is marked approximate, ranked behind measured ones and never quoted with a distance.
+  A handful that the post offices can't correct (too few offices with coordinates) are placed by hand in `PLACED`,
+  such as the OMR showroom that carried the Kilpauk showroom's spot. Names are cleaned for speech (Sector 18,
+  RG Baruah Road, GT Road for G.t.road). A few slips remain, such as a Tripunithura workshop listed at Edappally.
+- **Actions → Refresh dealer data → Run workflow** re-runs all of it in GitHub Actions and commits the result
+  (the endpoints answer from GitHub's runners).
 
 ## Run it locally
 
@@ -153,10 +182,21 @@ environment variables. The worker makes only outbound connections, so it needs n
    and `NEXT_PUBLIC_REPO_URL`.
 4. Deploy and share the URL.
 
+## Evaluation
+
+`agent/evals/run_evals.py` plays 89 scripted callers against the real Sarvam-105B model and the real tools: the
+four required scenarios, buying, 15 tough callers (price traps, several requests at once, emergencies) and 49 edge
+cases (every kind of location, privacy and prompt-injection attempts, Marathi, Bengali, Kannada, Tanglish and
+mid-call language switches). Each conversation is checked for the right tool calls and arguments, safety advice,
+replying in the caller's language, no re-asking, and a voice-friendly style (at most 40 words and one question).
+Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
+appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
+it. Plain unit tests (`pytest`, 173 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+
 ## Latency
 
-The call screen shows measured **end-of-speech → first audio** latency for every turn. The main levers already in
-use: streaming everywhere (STT partials, LLM tokens, TTS over WebSocket), preemptive generation (the LLM starts on
+The agent logs measured **end-of-speech to first audio** latency for every turn (LiveKit Cloud logs). The main
+levers already in use: streaming everywhere (STT partials, LLM tokens, TTS over WebSocket), preemptive generation (the LLM starts on
 the likely-final transcript), LLM reasoning off, and a fast STT profile. For a phone deployment the same agent can
 take SIP calls through LiveKit telephony.
 

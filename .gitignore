@@ -9,3 +9,5 @@ node_modules/
 .vercel/
 web/next-env.d.ts
 secrets.env
+data_raw/
+agent/maruti/data/places.db*

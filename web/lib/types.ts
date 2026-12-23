@@ -1,6 +1,6 @@
 export type Booking = {
   booking_id: string;
-  kind: "test_drive" | "service";
+  kind: "test_drive" | "home_test_drive" | "service" | "callback";
   name: string;
   phone: string;
   model: string;
@@ -23,6 +23,24 @@ export type TroubleshootingGuide = {
   roadside_assistance: string;
 };
 
+export type OutletList = {
+  purpose: "buy" | "test_drive" | "service";
+  region?: string;
+  searched_near?: string;
+  cities: string[];
+  hours: string;
+  outlets: {
+    outlet_id: string;
+    name: string;
+    city: string;
+    address: string;
+    distance_km?: number;
+    phone?: string;
+    sells?: string;
+    services?: string;
+  }[];
+};
+
 export type FaqAnswer = { id: string; question: string; answer: string };
 
 export type CarInfo = {
@@ -34,12 +52,14 @@ export type CarInfo = {
   seats: number;
   mileage: string;
   highlights: string;
+  page_url?: string;
 };
 
 export type UiEvent =
   | { type: "booking"; data: Booking }
   | { type: "troubleshooting"; data: TroubleshootingGuide }
   | { type: "faq"; data: FaqAnswer }
+  | { type: "outlets"; data: OutletList }
   | { type: "car_info"; data: CarInfo }
   | { type: "handoff"; data: { reason: string } }
   | { type: "language"; data: { code: string } }
@@ -47,27 +67,3 @@ export type UiEvent =
   | { type: "latency"; data: { e2e_latency?: number; llm_node_ttft?: number; tts_node_ttfb?: number } };
 
 export type ActivityItem = Exclude<UiEvent, { type: "language" } | { type: "latency" } | { type: "call_ended" }> & { id: string; at: number };
-
-export const LANGUAGES = [
-  { code: "en-IN", label: "English" },
-  { code: "hi-IN", label: "हिंदी" },
-  { code: "ta-IN", label: "தமிழ்" },
-  { code: "te-IN", label: "తెలుగు" },
-  { code: "kn-IN", label: "ಕನ್ನಡ" },
-  { code: "mr-IN", label: "मराठी" },
-  { code: "bn-IN", label: "বাংলা" },
-] as const;
-
-export const LANGUAGE_NAMES: Record<string, string> = {
-  "en-IN": "English",
-  "hi-IN": "Hindi",
-  "ta-IN": "Tamil",
-  "te-IN": "Telugu",
-  "kn-IN": "Kannada",
-  "mr-IN": "Marathi",
-  "bn-IN": "Bengali",
-  "gu-IN": "Gujarati",
-  "ml-IN": "Malayalam",
-  "pa-IN": "Punjabi",
-  "od-IN": "Odia",
-};

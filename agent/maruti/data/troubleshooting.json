@@ -62,12 +62,14 @@
       "id": "engine-overheating",
       "title": "Engine overheating or temperature warning",
       "severity": "critical",
-      "symptoms": ["overheating", "temperature warning", "steam from bonnet", "coolant light", "engine hot", "red temperature light"],
+      "say_first": "Please pull over safely and switch off the engine, and don't open the radiator or coolant cap while it's hot. Roadside assistance on 1800 102 1800 can tow the car.",
+      "symptoms": ["overheating", "temperature warning", "steam from bonnet", "steam coming out from under the bonnet", "temperature needle in the red", "coolant light", "engine hot", "red temperature light"],
       "steps": [
         "Pull over safely as soon as possible and switch off the engine.",
         "Do not open the radiator or coolant cap while the engine is hot; it can cause serious burns.",
         "Wait at least 30 minutes for the engine to cool down.",
-        "Once cool, check the coolant level in the reservoir and look for leaks under the car."
+        "Once cool, check the coolant level in the reservoir and look for leaks under the car.",
+        "Don't drive on with the temperature needle in the red; call roadside assistance for a tow."
       ],
       "escalate_if": "always. Do not continue driving with an overheating engine; call roadside assistance.",
       "recommended_service": "Running repair"
@@ -76,10 +78,13 @@
       "id": "brake-issue",
       "title": "Brake problem",
       "severity": "critical",
+      "say_first": "Switch on your hazard lights, pump the brake pedal fast and shift down one gear at a time. Then pull the handbrake up slowly and steer to the side, keeping the engine on until you stop.",
       "symptoms": ["brakes not working", "brake failure", "brake pedal soft", "brake warning light", "brake noise", "car pulling when braking", "brake nahi lag rahe"],
       "steps": [
-        "If braking feels weak or the pedal sinks, slow down using lower gears and stop safely away from traffic.",
-        "Check whether the parking brake is fully released; the brake warning light can stay on if it is engaged.",
+        "If the pedal sinks or braking feels weak while driving: switch on the hazard lights, pump the brake pedal quickly, and shift down one gear at a time to slow the car.",
+        "Pull the handbrake up slowly and steadily, never sharply, and steer to the side of the road away from traffic. Keep the engine running until the car has stopped so the steering stays light.",
+        "Once stopped, switch off the engine and do not drive further. Call roadside assistance for towing.",
+        "If only the brake warning light is on, check whether the parking brake is fully released; the light stays on if it is engaged.",
         "A squealing sound when braking usually means worn brake pads that need replacement soon."
       ],
       "escalate_if": "always for a soft pedal, brake failure or warning light. Do not drive; call roadside assistance for towing.",
@@ -89,15 +94,104 @@
       "id": "flat-tyre",
       "title": "Flat or punctured tyre",
       "severity": "medium",
-      "symptoms": ["flat tyre", "puncture", "tyre pressure warning", "tyre burst", "tyre low air"],
+      "symptoms": ["flat tyre", "puncture", "tyre pressure warning", "tyre burst", "tyre low air", "flat tyre in parking", "puncture at home"],
       "steps": [
         "Turn on hazard lights and stop on a flat, safe surface away from traffic.",
+        "On a highway or expressway, don't change the tyre beside traffic; wait behind the barrier and call roadside assistance.",
         "The spare wheel, jack and wheel spanner are under the boot floor.",
         "Loosen the wheel nuts slightly before jacking up the car, then lift, replace the wheel and tighten nuts in a criss-cross pattern.",
         "If your car has a tyre repair kit instead of a spare, follow the instructions on the kit for a temporary fix."
       ],
       "escalate_if": "you are on a highway or unsafe location, or the tyre has burst. Call roadside assistance.",
       "recommended_service": "Wheel alignment and balancing"
+    },
+    {
+      "id": "breakdown-on-road",
+      "title": "Car stopped or broke down on a road or highway",
+      "severity": "critical",
+      "say_first": "Switch on your hazard lights now, then get everyone out on the side away from traffic and wait behind the barrier, well off the road. Roadside assistance is on 1800 102 1800.",
+      "symptoms": ["car died on highway", "car stopped in the middle of the road", "breakdown on highway", "car stalled in traffic", "engine died while driving", "stuck on expressway", "gaadi beech raste mein band ho gayi"],
+      "steps": [
+        "Switch on the hazard lights at once. If the car is still rolling, steer it onto the shoulder or as far left as you can.",
+        "Get everyone out on the side away from traffic and wait behind the barrier or well off the road, not in or in front of the car.",
+        "If it is safe to walk there, place the warning triangle about 50 metres behind the car.",
+        "Call roadside assistance for towing. If you feel unsafe or anyone is hurt, call 112."
+      ],
+      "escalate_if": "always. Do not try repairs on a live highway; wait for roadside assistance.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "waterlogged",
+      "title": "Car stalled in water or flooded",
+      "severity": "critical",
+      "say_first": "Please don't start it again, as water in the engine can cause severe damage. Roadside assistance on 1800 102 1800 will tow it; if the water is rising, get everyone out to higher ground.",
+      "symptoms": ["stuck in water", "car stopped in rainwater", "flooded car", "waterlogged", "water entered engine", "car drowned in flood", "paani mein band ho gayi"],
+      "steps": [
+        "Do not try to start the engine again; water drawn into the engine can cause severe damage.",
+        "If the water is rising or flowing, get everyone out and move to higher ground. Call 112 if anyone is in danger.",
+        "Call roadside assistance to tow the car to a workshop, and inform your insurer before any repair."
+      ],
+      "escalate_if": "always. The car must be towed and checked before it is started.",
+      "recommended_service": "Insurance claim repair"
+    },
+    {
+      "id": "fire-smoke",
+      "title": "Smoke or fire from the car",
+      "severity": "critical",
+      "say_first": "Please switch off the engine, get everyone out and well away from the car and traffic, and don't open the bonnet. If there is fire, call 112. Roadside assistance is on 1800 102 1800.",
+      "symptoms": ["smoke from the car", "smoke from the bonnet", "smoke coming out", "smoke in the cabin", "car on fire", "fire in the engine", "flames", "sparks", "dhuan nikal raha hai", "aag lag gayi"],
+      "steps": [
+        "Switch off the engine, get everyone out, children first, and move well away from the car and traffic.",
+        "Don't open the bonnet; fresh air can make a fire worse.",
+        "If there are flames, or the smoke keeps growing, call 112 and keep everyone away.",
+        "Once everyone is safe, call roadside assistance for a tow. Don't drive the car until a workshop has checked it."
+      ],
+      "escalate_if": "always. Do not drive the car; call roadside assistance, and 112 if there is fire.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "fuel-gas-smell",
+      "title": "Strong fuel or gas smell",
+      "severity": "critical",
+      "say_first": "Please switch off the engine, get everyone out and away from the car, and don't use a lighter or any switch near it. Roadside assistance is on 1800 102 1800; if there is fire, call 112.",
+      "symptoms": ["petrol smell", "fuel smell", "gas smell", "CNG smell", "CNG leak", "gas leak", "fuel leak", "petrol leaking", "smell of gas in the car", "petrol ki smell"],
+      "steps": [
+        "Switch off the engine and get everyone out and away from the car.",
+        "Don't use a lighter, match or any electrical switch near the car, and don't restart it.",
+        "Call roadside assistance for a tow. If you see fire, call 112."
+      ],
+      "escalate_if": "always. Do not drive the car until a workshop has checked it.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "flat-tyre-highway",
+      "title": "Tyre trouble on a highway or expressway",
+      "severity": "critical",
+      "say_first": "Switch on your hazard lights, pull fully onto the shoulder and get everyone out behind the barrier, away from traffic. Don't change the tyre there; roadside assistance on 1800 102 1800 will help.",
+      "symptoms": ["tyre on the highway", "tyre on the expressway", "expressway puncture", "highway burst", "stuck on the expressway with a tyre"],
+      "steps": [
+        "Switch on the hazard lights and pull fully onto the shoulder or as far left as you can, away from fast traffic.",
+        "Get everyone out on the side away from traffic and wait behind the barrier or well off the road.",
+        "Don't change it beside fast traffic. Call roadside assistance to fix it or tow the car.",
+        "If it is safe to walk there, place the warning triangle about 50 metres behind the car."
+      ],
+      "escalate_if": "always on a highway or expressway; wait for roadside assistance.",
+      "recommended_service": "Wheel alignment and balancing"
+    },
+    {
+      "id": "keys-locked-in",
+      "title": "Keys locked inside the car",
+      "severity": "medium",
+      "say_first": "If a child or pet is locked inside, call 112 right away. Otherwise your spare key is the quickest way in, and roadside assistance on 1800 102 1800 can help; don't force a door or window.",
+      "symptoms": ["keys locked inside the car", "locked my keys in the car", "key locked inside", "locked out of my car", "car locked with key inside", "chabi andar reh gayi"],
+      "steps": [
+        "If a child or pet is locked inside, call 112 right away.",
+        "Check every door and the boot; one of them may still be unlocked.",
+        "If someone has the spare key, ask them to bring it; it is the quickest and safest way in.",
+        "Call roadside assistance for help. Don't force a door or window, which can damage the lock and glass."
+      ],
+      "escalate_if": "a child or pet is inside, or there is no spare key.",
+      "recommended_service": "Running repair"
     },
     {
       "id": "low-mileage",
@@ -131,10 +225,10 @@
       "id": "warning-lights",
       "title": "What dashboard warning lights mean",
       "severity": "medium",
+      "say_first": "If it is red, stop safely and switch off the engine as soon as you can; if it is yellow or amber, drive carefully and get it checked soon.",
       "symptoms": ["warning light", "dashboard light", "red light on dashboard", "oil light", "airbag light", "ABS light", "battery light"],
       "steps": [
-        "Red lights such as oil pressure, battery charging, brake or temperature mean stop safely and switch off the engine as soon as possible.",
-        "Yellow or amber lights such as check engine, ABS or tyre pressure mean the car can be driven carefully but needs a check soon.",
+        "A red light, such as oil pressure, battery charging, brake or temperature, means stop safely and switch off the engine as soon as possible; a yellow or amber one, such as check engine, ABS or tyre pressure, means the car can be driven carefully but needs a check soon.",
         "Green or blue lights are informational, like headlamp or cruise control indicators.",
         "Your owner's manual has a full list of symbols."
       ],
@@ -143,9 +237,9 @@
     },
     {
       "id": "cng-not-switching",
-      "title": "CNG mode not switching or CNG smell",
+      "title": "CNG mode not switching",
       "severity": "high",
-      "symptoms": ["CNG not switching", "CNG smell", "gas smell", "CNG not working", "CNG kit problem"],
+      "symptoms": ["CNG not switching", "CNG not working", "CNG kit problem", "stuck in petrol mode"],
       "steps": [
         "If you smell gas, stop the car, switch off the engine, do not use any lighter or switch, and move away from the vehicle.",
         "The car always starts on petrol and switches to CNG automatically after the engine warms up; make sure there is some petrol in the tank.",
@@ -158,13 +252,39 @@
       "id": "strange-noise",
       "title": "Strange noise or vibration",
       "severity": "medium",
-      "symptoms": ["noise", "vibration", "rattling", "knocking", "steering vibration", "car shaking", "awaaz aa rahi hai"],
+      "symptoms": ["noise", "vibration", "rattling", "steering vibration", "car shaking", "awaaz aa rahi hai"],
       "steps": [
         "Note when the noise happens: while braking, turning, accelerating or over bumps. This helps the technician diagnose quickly.",
         "Steering vibration at highway speed usually means wheel balancing is needed.",
         "Clunking over bumps may indicate worn suspension parts."
       ],
       "escalate_if": "the noise is loud and grinding, or the car pulls strongly to one side.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "interior-rattle",
+      "title": "Click or rattle from the glovebox, dashboard or cabin",
+      "severity": "low",
+      "symptoms": ["glovebox noise", "glovebox clicking", "glove box rattle", "dashboard rattle", "clicking from dashboard", "rattle inside the cabin", "interior rattle", "door pad rattle"],
+      "steps": [
+        "Empty the glovebox, or the door pocket the sound comes from; loose coins, keys, pens and papers often click over bumps.",
+        "Close the glovebox firmly and check that the latch clicks shut and the lid doesn't move when pressed.",
+        "If the click continues with it empty and latched, a technician can tighten the hinge or dashboard trim in a short visit."
+      ],
+      "escalate_if": "the sound continues with the glovebox empty and latched.",
+      "recommended_service": "Running repair"
+    },
+    {
+      "id": "engine-knocking",
+      "title": "Engine knocking or pinging",
+      "severity": "high",
+      "symptoms": ["engine knocking", "knocking sound from engine", "pinging", "engine knock", "tapping from engine", "engine noise"],
+      "steps": [
+        "Drive gently and avoid hard acceleration, heavy loads and climbing in a high gear until the car has been inspected.",
+        "With the engine off and cool, check the engine oil level on the dipstick; low oil can cause knocking.",
+        "Use the fuel grade given in the owner's manual; poor or wrong fuel can cause pinging."
+      ],
+      "escalate_if": "the knock is loud or metallic, gets worse, or a red oil or temperature light comes on. Stop driving and call roadside assistance.",
       "recommended_service": "Running repair"
     },
     {

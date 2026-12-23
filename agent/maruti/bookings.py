@@ -13,17 +13,18 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from .validation import IST
+from .validation import IST, spoken_date, spoken_time
 
 logger = logging.getLogger("maruti.bookings")
 
-BookingKind = Literal["test_drive", "service"]
+BookingKind = Literal["test_drive", "home_test_drive", "service", "callback"]
 
 SLOTS: dict[BookingKind, list[str]] = {
     "test_drive": ["10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"],
+    "home_test_drive": ["10:00", "11:00", "12:00", "15:00", "16:00", "17:00"],
     "service": ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00"],
 }
-CAPACITY: dict[BookingKind, int] = {"test_drive": 2, "service": 3}
+CAPACITY: dict[BookingKind, int] = {"test_drive": 2, "home_test_drive": 1, "service": 3}
 
 SERVICE_TYPES = [
     "First free service",
@@ -57,7 +58,11 @@ class Booking:
 
     def to_public(self) -> dict[str, Any]:
         data = asdict(self)
+        data["booking_id_spoken"] = " ".join(self.booking_id.replace("-", ""))
         data["phone"] = f"{self.phone[:2]}XXXXXX{self.phone[-2:]}"
+        if self.kind != "callback":
+            data["day"] = spoken_date(date.fromisoformat(self.date))
+        data["time"] = spoken_time(self.slot)
         return data
 
 
@@ -157,7 +162,7 @@ class BookingStore:
 
 
 def new_booking_id(kind: BookingKind) -> str:
-    prefix = "TD" if kind == "test_drive" else "SV"
+    prefix = {"test_drive": "TD", "home_test_drive": "TD", "service": "SV", "callback": "CB"}[kind]
     return f"{prefix}-{secrets.token_hex(3).upper()}"
 
 

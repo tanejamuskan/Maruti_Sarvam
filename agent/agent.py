@@ -23,7 +23,7 @@ from livekit.plugins import openai, sarvam, silero
 
 from maruti.assistant import MarutiAssistant, publish_ui_event
 from maruti.call_guard import CallGuard
-from maruti.knowledge import stt_keyterms
+from maruti.knowledge import stt_keyterms, warm_up
 from maruti.language import TTS_LANGUAGES
 from maruti.prompts import greeting_for
 
@@ -43,8 +43,12 @@ MAX_CALL_SECONDS = float(os.getenv("MAX_CALL_SECONDS", "600"))
 def build_llm():
     provider = os.getenv("LLM_PROVIDER", "sarvam").lower()
     if provider == "sarvam":
+        kwargs = {}
+        # The plugin turns reasoning off by default for speed; "low" trades some latency for better judgement.
+        if os.getenv("SARVAM_REASONING_EFFORT"):
+            kwargs["reasoning_effort"] = os.environ["SARVAM_REASONING_EFFORT"]
         return sarvam.LLM(
-            model=os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"), temperature=0.3, max_tokens=MAX_REPLY_TOKENS
+            model=os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"), temperature=0.3, max_tokens=MAX_REPLY_TOKENS, **kwargs
         )
     if provider == "openai":
         kwargs = {}
@@ -84,6 +88,7 @@ def build_tts(language: str):
 
 def prewarm(proc: JobProcess) -> None:
     proc.userdata["vad"] = silero.VAD.load()
+    warm_up()
 
 
 server = AgentServer()
@@ -98,9 +103,9 @@ async def entrypoint(ctx: JobContext) -> None:
         metadata = json.loads(ctx.job.metadata or "{}")
     except json.JSONDecodeError:
         metadata = {}
-    language = metadata.get("language", "en-IN")
-    if language not in TTS_LANGUAGES:
-        language = "en-IN"
+    # The caller's language is detected from their speech; a language is only pinned if the client asks for one.
+    greeting_language = metadata.get("language", "auto")
+    language = greeting_language if greeting_language in TTS_LANGUAGES else "hi-IN"
 
     session = AgentSession(
         stt=build_stt(),
@@ -145,6 +150,7 @@ async def entrypoint(ctx: JobContext) -> None:
             if k in m and m[k] is not None
         }
         if latency:
+            logger.info("turn latency ms: %s", latency)
             task = asyncio.create_task(publish_ui_event({"type": "latency", "data": latency}))
             background_tasks.add(task)
             task.add_done_callback(background_tasks.discard)
@@ -162,7 +168,7 @@ async def entrypoint(ctx: JobContext) -> None:
     await session.start(agent=assistant, room=ctx.room, room_options=room_options)
 
     guard.start()
-    await session.say(greeting_for(language, ASSISTANT_NAME), allow_interruptions=True)
+    await session.say(greeting_for(greeting_language, ASSISTANT_NAME), allow_interruptions=True)
 
 
 if __name__ == "__main__":

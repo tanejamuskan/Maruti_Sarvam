@@ -1,0 +1,38 @@
+name: Refresh dealer data
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - name: Fetch showrooms and workshops from Maruti Suzuki's dealer locator
+        run: |
+          cd scripts
+          python fetch_dealers.py ../data_raw
+          python fetch_workshops.py ../data_raw
+      - name: Download India Post PIN codes and GeoNames places
+        run: |
+          curl -sSfL -o /tmp/pincodes.csv https://raw.githubusercontent.com/aniket-thapa/india-pincode-api/main/data.csv
+          curl -sSfL -o /tmp/IN.zip https://download.geonames.org/export/dump/IN.zip
+          unzip -o /tmp/IN.zip -d /tmp/geonames
+          awk -F'\t' '$7=="P" || $7=="R" || ($7=="S" && ($8=="MALL" || $8=="RSTN" || $8=="AIRP")) || ($7=="L" && ($8=="INDS" || $8=="CTRB"))' /tmp/geonames/IN.txt \
+            | cut -f1-3,5-8,11,15 | gzip -c > /tmp/geonames_places.txt.gz
+      - run: python scripts/build_dealers.py data_raw /tmp/pincodes.csv /tmp/geonames_places.txt.gz
+      - name: Commit the rebuilt data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add agent/maruti/data/dealers.json agent/maruti/data/places.json.gz
+          git commit -m "Refresh dealer data from Maruti Suzuki's dealer locator" || echo "No changes"
+          git push
