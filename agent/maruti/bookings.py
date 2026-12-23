@@ -66,45 +66,134 @@ class Booking:
         return data
 
 
+class _Postgres:
+    """One autocommit connection, opened again if the server dropped it (a pooler closes idle ones)."""
+
+    def __init__(self, url: str) -> None:
+        import psycopg
+
+        self._psycopg = psycopg
+        self._url = url
+        self._conn: Any = None
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> Any:
+        for attempt in (1, 2):
+            try:
+                if self._conn is None or self._conn.closed:
+                    # No prepared statements: Supabase's transaction pooler can't keep them across connections.
+                    self._conn = self._psycopg.connect(self._url, autocommit=True, prepare_threshold=None)
+                return self._conn.execute(sql.replace("?", "%s"), params)
+            except self._psycopg.OperationalError:
+                self._conn = None
+                if attempt == 2:
+                    raise
+
+    def commit(self) -> None:
+        pass
+
+
 class BookingStore:
-    """SQLite-backed store. Good enough for a demo; swap for Postgres/CRM/DMS in production."""
+    """Bookings, registered callers and call reasons, in Postgres when DATABASE_URL is set (such as a Neon or
+    Supabase project), so they survive redeploys, or else in a local SQLite file."""
 
     def __init__(self, path: str | os.PathLike[str] | None = None) -> None:
-        self.path = str(path or os.getenv("BOOKINGS_DB", Path(__file__).resolve().parents[1] / "bookings.db"))
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        # Postgres is reached on first use, from a tool's worker thread, so a database waking from sleep never
+        # holds up the greeting.
+        self._url = None if path else os.getenv("DATABASE_URL")
+        self._path = path
+        if not self._url:
+            self._use_file()
+
+    def _use_file(self) -> None:
+        self.path = str(self._path or os.getenv("BOOKINGS_DB", Path(__file__).resolve().parents[1] / "bookings.db"))
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
+        self._create_tables()
+
+    def _ready(self) -> None:
+        url, self._url = self._url, None
+        if not url:
+            return
+        # Two calls starting at once can race on CREATE TABLE, so the second try usually succeeds.
+        for attempt in (1, 2):
+            try:
+                self._conn: Any = _Postgres(url)
+                self._create_tables()
+                return
+            except Exception:
+                if attempt == 2:
+                    logger.exception("DATABASE_URL is unusable; keeping bookings in a local file for now")
+        self._use_file()
+
+    def _create_tables(self) -> None:
         self._conn.execute(
             """CREATE TABLE IF NOT EXISTS bookings (
                 booking_id TEXT PRIMARY KEY, kind TEXT, outlet_id TEXT, date TEXT, slot TEXT,
                 phone TEXT, status TEXT, payload TEXT)"""
         )
         self._conn.execute("CREATE TABLE IF NOT EXISTS customers (phone TEXT PRIMARY KEY, name TEXT, since TEXT)")
+        self._conn.execute(
+            """CREATE TABLE IF NOT EXISTS calls (
+                call_id TEXT PRIMARY KEY, room TEXT, started_at TEXT, ended_at TEXT, duration_seconds INTEGER,
+                language TEXT, reason TEXT, reasons TEXT, first_request TEXT, outcome TEXT, handed_over INTEGER,
+                booking_ids TEXT, tools TEXT, caller_status TEXT, caller_phone TEXT, caller_mood TEXT,
+                caller_turns INTEGER)"""
+        )
+        if isinstance(self._conn, _Postgres):
+            # Supabase (and Neon's optional Data API) serve the public schema over a web API; with row level security on and no policies, only
+            # the tables' owner (this connection) can read them.
+            for table in ("bookings", "customers", "calls"):
+                self._conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         self._conn.commit()
+
+    def _rows(self, sql: str, params: tuple[Any, ...]) -> list[tuple[Any, ...]]:
+        with self._lock:
+            self._ready()
+            return self._conn.execute(sql, params).fetchall()
+
+    def _write(self, sql: str, params: tuple[Any, ...]) -> None:
+        with self._lock:
+            self._ready()
+            self._conn.execute(sql, params)
+            self._conn.commit()
 
     def customer(self, phone: str) -> dict[str, str] | None:
         """A registered caller: one who gave their name and number on an earlier call, or booked with it."""
-        row = self._conn.execute("SELECT name FROM customers WHERE phone=?", (phone,)).fetchone()
-        if row:
-            return {"name": row[0], "phone": phone}
-        row = self._conn.execute(
-            "SELECT payload FROM bookings WHERE phone=? ORDER BY rowid DESC LIMIT 1", (phone,)
-        ).fetchone()
-        return {"name": json.loads(row[0])["name"], "phone": phone} if row else None
+        rows = self._rows("SELECT name FROM customers WHERE phone=?", (phone,))
+        if rows:
+            return {"name": rows[0][0], "phone": phone}
+        booked = [json.loads(r[0]) for r in self._rows("SELECT payload FROM bookings WHERE phone=?", (phone,))]
+        if not booked:
+            return None
+        return {"name": max(booked, key=lambda b: b["created_at"])["name"], "phone": phone}
 
     def register(self, phone: str, name: str) -> None:
+        self._write(
+            "INSERT INTO customers VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name",
+            (phone, name, datetime.now(IST).isoformat(timespec="seconds")),
+        )
+
+    def record_call(self, record: dict[str, Any]) -> None:
+        """Keep one call's reason and outcome (see call_log.call_record) for analytics."""
+        columns = ",".join(record)
+        self._write(
+            f"INSERT INTO calls ({columns}) VALUES ({','.join('?' * len(record))}) ON CONFLICT(call_id) DO NOTHING",
+            tuple(record.values()),
+        )
+
+    def calls(self) -> list[dict[str, Any]]:
         with self._lock:
-            self._conn.execute(
-                "INSERT INTO customers VALUES (?,?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name",
-                (phone, name, datetime.now(IST).isoformat(timespec="seconds")),
-            )
-            self._conn.commit()
+            self._ready()
+            cursor = self._conn.execute("SELECT * FROM calls ORDER BY started_at")
+            names = [d[0] for d in cursor.description]
+            return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
     def _booked_count(self, kind: BookingKind, outlet_id: str, d: date, slot: str) -> int:
-        row = self._conn.execute(
+        rows = self._rows(
             "SELECT COUNT(*) FROM bookings WHERE kind=? AND outlet_id=? AND date=? AND slot=? AND status='confirmed'",
             (kind, outlet_id, d.isoformat(), slot),
-        ).fetchone()
-        return int(row[0])
+        )
+        return int(rows[0][0])
 
     @staticmethod
     def _simulated_load(kind: BookingKind, outlet_id: str, d: date, slot: str) -> int:
@@ -126,32 +215,28 @@ class BookingStore:
             ]
 
     def create(self, booking: Booking) -> Booking:
-        with self._lock:
-            self._conn.execute(
-                "INSERT INTO bookings VALUES (?,?,?,?,?,?,?,?)",
-                (
-                    booking.booking_id,
-                    booking.kind,
-                    booking.outlet_id,
-                    booking.date,
-                    booking.slot,
-                    booking.phone,
-                    booking.status,
-                    json.dumps(asdict(booking), ensure_ascii=False),
-                ),
-            )
-            self._conn.commit()
+        self._write(
+            "INSERT INTO bookings VALUES (?,?,?,?,?,?,?,?)",
+            (
+                booking.booking_id,
+                booking.kind,
+                booking.outlet_id,
+                booking.date,
+                booking.slot,
+                booking.phone,
+                booking.status,
+                json.dumps(asdict(booking), ensure_ascii=False),
+            ),
+        )
         _post_webhook(booking)
         return booking
 
     def get(self, booking_id: str) -> Booking | None:
-        row = self._conn.execute(
-            "SELECT payload, status FROM bookings WHERE booking_id=?", (booking_id.strip().upper(),)
-        ).fetchone()
-        if not row:
+        rows = self._rows("SELECT payload, status FROM bookings WHERE booking_id=?", (booking_id.strip().upper(),))
+        if not rows:
             return None
-        data = json.loads(row[0])
-        data["status"] = row[1]
+        data = json.loads(rows[0][0])
+        data["status"] = rows[0][1]
         return Booking(**data)
 
     def reschedule(self, booking_id: str, new_date: str, new_slot: str) -> Booking | None:
@@ -160,12 +245,10 @@ class BookingStore:
             return None
         booking.date = new_date
         booking.slot = new_slot
-        with self._lock:
-            self._conn.execute(
-                "UPDATE bookings SET date=?, slot=?, payload=? WHERE booking_id=?",
-                (new_date, new_slot, json.dumps(asdict(booking), ensure_ascii=False), booking.booking_id),
-            )
-            self._conn.commit()
+        self._write(
+            "UPDATE bookings SET date=?, slot=?, payload=? WHERE booking_id=?",
+            (new_date, new_slot, json.dumps(asdict(booking), ensure_ascii=False), booking.booking_id),
+        )
         _post_webhook(booking)
         return booking
 
@@ -173,9 +256,7 @@ class BookingStore:
         booking = self.get(booking_id)
         if not booking or booking.status != "confirmed":
             return booking
-        with self._lock:
-            self._conn.execute("UPDATE bookings SET status='cancelled' WHERE booking_id=?", (booking.booking_id,))
-            self._conn.commit()
+        self._write("UPDATE bookings SET status='cancelled' WHERE booking_id=?", (booking.booking_id,))
         booking.status = "cancelled"
         return booking
 

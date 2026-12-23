@@ -229,7 +229,7 @@ async def test_a_caller_is_registered_once_and_known_on_the_next_call(desk):
 
     agent = MarutiAssistant(desk=desk)
     text = await agent.identify_caller._func(agent, None, phone="98111 22333")
-    assert agent.caller == {"name": "Rohit Sharma", "phone": "9811122333", "via": "asked"}
+    assert agent.caller == {"name": "Rohit Sharma", "phone": "9811122333", "via": "asked", "returning": True}
     assert "98XXXXXX33" in text and "9811122333" not in text
 
     agent = MarutiAssistant(desk=desk)
