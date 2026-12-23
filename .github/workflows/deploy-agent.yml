@@ -32,6 +32,7 @@ jobs:
       LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
       LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
       # Authenticate lk with the API key instead of an interactive browser sign-in.
       LIVEKIT_LEGACY_AUTH: "1"
     steps:
@@ -51,6 +52,15 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Collect agent secrets
+        if: steps.secrets.outputs.ok == 'true'
+        run: |
+          {
+            echo "SARVAM_API_KEY=$SARVAM_API_KEY"
+            [ -n "$DATABASE_URL" ] && echo "DATABASE_URL=$DATABASE_URL"
+          } > "$RUNNER_TEMP/agent-secrets.env"
+          true
+
       - name: Install LiveKit CLI
         if: steps.secrets.outputs.ok == 'true'
         run: |
@@ -59,7 +69,7 @@ jobs:
 
       - name: Deploy new version
         if: steps.secrets.outputs.ok == 'true' && hashFiles('agent/livekit.toml') != ''
-        run: lk agent deploy --yes --secrets "SARVAM_API_KEY=$SARVAM_API_KEY" .
+        run: lk agent deploy --yes --secrets-file "$RUNNER_TEMP/agent-secrets.env" .
 
       - name: Pick region
         id: region
@@ -72,7 +82,7 @@ jobs:
             exit 0
           fi
           # Without --region, lk stops before creating anything and lists the project's regions.
-          out=$(lk agent create --yes --secrets "SARVAM_API_KEY=$SARVAM_API_KEY" . 2>&1 || true)
+          out=$(lk agent create --yes --secrets-file "$RUNNER_TEMP/agent-secrets.env" . 2>&1 || true)
           regions=$(echo "$out" | sed -n 's/.*available regions: \[\(.*\)\].*/\1/p')
           echo "Available regions: ${regions:-unknown}"
           if [ -z "$regions" ]; then
@@ -91,7 +101,7 @@ jobs:
 
       - name: Create agent (first deploy)
         if: steps.secrets.outputs.ok == 'true' && hashFiles('agent/livekit.toml') == ''
-        run: lk agent create --yes --region "${{ steps.region.outputs.region }}" --secrets "SARVAM_API_KEY=$SARVAM_API_KEY" .
+        run: lk agent create --yes --region "${{ steps.region.outputs.region }}" --secrets-file "$RUNNER_TEMP/agent-secrets.env" .
 
       - name: Save agent ID so later runs update the same agent
         if: always() && steps.secrets.outputs.ok == 'true' && hashFiles('agent/livekit.toml') != ''

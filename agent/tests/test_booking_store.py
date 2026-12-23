@@ -1,0 +1,78 @@
+import os
+from datetime import timedelta
+
+import pytest
+
+from maruti.bookings import Booking, BookingStore, new_booking_id
+from maruti.validation import today_ist
+
+
+def _booking(phone: str = "9876543210", name: str = "Asha Rao") -> Booking:
+    return Booking(
+        booking_id=new_booking_id("service"),
+        kind="service",
+        name=name,
+        phone=phone,
+        model="Baleno",
+        city="Pune",
+        outlet_id="W-TEST",
+        outlet_name="Test workshop",
+        outlet_address="Erandwane, Pune",
+        date=(today_ist() + timedelta(days=3)).isoformat(),
+        slot="10:00",
+    )
+
+
+@pytest.fixture
+def postgres(monkeypatch):
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    import psycopg
+
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS bookings, customers")
+    monkeypatch.setenv("DATABASE_URL", url)
+    return url
+
+
+def test_bookings_and_callers_are_kept_in_postgres_and_seen_by_the_next_call(postgres):
+    store = BookingStore()
+    assert not hasattr(store, "path")
+    b = store.create(_booking())
+    assert store.get(b.booking_id.lower()).name == "Asha Rao"
+    store.reschedule(b.booking_id, b.date, "11:00")
+    assert store.get(b.booking_id).slot == "11:00"
+    assert store.customer("9876543210") == {"name": "Asha Rao", "phone": "9876543210"}
+    store.register("9811122333", "Rohit Sharma")
+    store.register("9811122333", "Rohit S")
+
+    later = BookingStore()
+    day = today_ist() + timedelta(days=3)
+    assert later.customer("9811122333") == {"name": "Rohit S", "phone": "9811122333"}
+    assert later._booked_count("service", "W-TEST", day, "11:00") == 1
+    assert later.cancel(b.booking_id).status == "cancelled"
+    assert later.get(b.booking_id).status == "cancelled"
+    assert later._booked_count("service", "W-TEST", day, "11:00") == 0
+    assert isinstance(later.available_slots("service", "W-TEST", day), list)
+
+
+def test_a_dropped_postgres_connection_is_opened_again(postgres):
+    store = BookingStore()
+    store.register("9811122333", "Rohit Sharma")
+    store._conn._conn.close()
+    assert store.customer("9811122333")["name"] == "Rohit Sharma"
+
+
+def test_an_unusable_database_url_falls_back_to_a_local_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=1")
+    monkeypatch.setenv("BOOKINGS_DB", str(tmp_path / "fallback.db"))
+    store = BookingStore()
+    assert store.path == str(tmp_path / "fallback.db")
+    store.register("9811122333", "Rohit Sharma")
+    assert BookingStore().customer("9811122333")["name"] == "Rohit Sharma"
+
+
+def test_a_given_path_always_uses_that_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=1")
+    assert BookingStore(tmp_path / "t.db").path == str(tmp_path / "t.db")

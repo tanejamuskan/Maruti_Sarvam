@@ -79,7 +79,8 @@ flowchart LR
 | **Manage bookings** | Look up a booking, or reschedule or cancel it after verifying the mobile number. Customers choose SMS, WhatsApp or both for reminders. |
 | **Human handoff** | Escalates when the caller is upset or complaining, in an emergency, when Riya couldn't solve it, or when they ask for a person a second time; a calm first ask gets what Riya can do instead. |
 
-Bookings are stored in SQLite, with masked phone numbers in anything sent to the browser. Set
+Bookings and registered callers are stored in Postgres when `DATABASE_URL` is set (a free Supabase project works),
+or else in a local SQLite file, with masked phone numbers in anything sent to the browser. Set
 `BOOKINGS_WEBHOOK_URL` to mirror each booking to a Google Sheet, Zapier or a CRM.
 
 ## Repository layout
@@ -95,7 +96,7 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  187 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  191 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -165,13 +166,21 @@ Tests: `cd agent && pip install pytest pytest-asyncio && python -m pytest -q`
 The first run creates the agent in the region closest to India and commits `agent/livekit.toml` with its ID. After
 that, every push to `main` that changes `agent/` deploys a new version automatically.
 
+Optional `DATABASE_URL` secret: without it, bookings and registered callers live in a file inside the agent's
+container and are wiped by every deploy. To keep them, create a free project on [supabase.com](https://supabase.com),
+click **Connect**, copy the **Session pooler** connection string (LiveKit Cloud may not reach the IPv6-only direct
+connection), put in your database password, and add it as the `DATABASE_URL` repository secret. The next deploy
+passes it to the agent, which creates its two tables itself. If the database can't be reached, calls carry on with
+the local file. A free Supabase project pauses after a week without calls; Supabase emails first, and resuming it
+from the dashboard keeps all data.
+
 **Agent → LiveKit Cloud from your terminal**
 
 ```bash
 # install the LiveKit CLI: https://docs.livekit.io/home/cli/
 cd agent
 lk cloud auth
-lk agent create --secrets-file secrets.env   # secrets.env holds SARVAM_API_KEY=...
+lk agent create --secrets-file secrets.env   # secrets.env holds SARVAM_API_KEY=... and, optionally, DATABASE_URL=...
 ```
 
 Alternative: any Docker host (Render "Background Worker", Railway, Fly.io). Build from `agent/` and set the same
@@ -185,7 +194,7 @@ environment variables. The worker makes only outbound connections, so it needs n
    and `NEXT_PUBLIC_REPO_URL`.
 4. Deploy and share the URL.
 
-**Registered callers.** The customer register (name and mobile number) lives in the same SQLite file as the
+**Registered callers.** The customer register (name and mobile number) lives in the same database as the
 bookings. Riya reads a phone call's caller ID from the SIP participant's `sip.phoneNumber` attribute, or a
 `caller_phone` field in the dispatch metadata.
 
@@ -205,7 +214,7 @@ replying in the caller's language, no re-asking, never repeating a reply, and a 
 words and one question).
 Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 187 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 191 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 
