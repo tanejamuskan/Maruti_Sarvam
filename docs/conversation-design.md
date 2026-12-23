@@ -158,7 +158,7 @@ This flow fixes the case where a buyer was pushed into a test drive.
 | Asks for timings | Answers directly: "10 AM to 8 PM, all 7 days." **[eval: buy-declined-offer-not-repeated]** |
 | Needs help choosing | Budget, then `get_car_info` with it (and fuel and family size if given), then at most 2 models with a reason each. Only fuels sold within the budget are offered (`fuels_in_budget`), so a 10 lakh buyer never hears about hybrids or EVs. **[eval: buy-help-choose]** |
 | Wants price, offers, EMI, exchange | The indicative ex-showroom range in that same reply, then one offer of a sales consultant callback, then `request_sales_callback` without re-asking the model or area. **[eval: buy-sales-callback]** |
-| Compares two models | `get_car_info` for both, both price ranges and the 1 or 2 differences that matter. **[eval: faq-compare-models, edge-compare-in-range]** |
+| Compares two models | `get_car_info` for both, each one's starting price and the one difference that matters for the caller's need; once both are looked up, the reminder shows a one-line example built from the catalogue. **[eval: faq-compare-models, edge-compare-in-range]** |
 | Mentions another brand | Never refuses or comments on it. `get_car_info` for the Maruti model named (or `search_faq` for why choose Maruti Suzuki when none is), then 1 or 2 strengths and a test drive offer in about 30 words. **[eval: tough-competitor, edge-competitor-nexon, edge-competitor-why-not-hyundai]** |
 | Asks for an outlet's phone | The phone from `find_outlets`, never a plot or survey number. **[eval: edge-showroom-phone]** |
 | Declines the offer | Accepts it and never offers it again in this call. |

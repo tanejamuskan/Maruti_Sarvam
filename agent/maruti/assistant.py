@@ -152,6 +152,7 @@ _CAR_PROBLEM = re.compile(
     re.I,
 )
 _BOOKING = re.compile(r"\bbook|appointment", re.I)
+_PRICE_ASK = re.compile(r"\bprice|\bcost|how much|on-?road|kitne ka|ki(?:ee)?mat|keemat|कीमत|दाम", re.I)
 _BYE = re.compile(r"\b(?:bye|goodbye|that'?s all|that is all|nothing else)\b|बाय|बस इतना ही", re.I)
 _WARRANTY = re.compile(r"warrant", re.I)
 _CAR_PRICE = re.compile(r"price|cost|how much|lakh|on-road|on road|kitne ka|कीमत|दाम|कितने", re.I)
@@ -406,12 +407,25 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         if i.type == "function_call" and i.name == "get_car_info"
     }
     pair = [m for m in catalog() if m["name"].lower() in models][:2]
-    if len(pair) == 2 and all(m["name"].lower() in looked_up for m in pair):
+    if len(pair) == 2 and all(any(m["name"].lower() in name for name in looked_up) for m in pair):
         example = "; ".join(_in_brief(m) for m in pair)
         return (
             " Two models: in at most 30 words, one short sentence per model, then one short question. For example: "
             f"'{example[0].upper()}{example[1:]}. Would you like a test drive?' Swap in the difference they asked "
             "about, such as mileage or size."
+        )
+    priced = [m for m in catalog() if m["name"].lower() in models]
+    if (
+        len(priced) == 1
+        and _PRICE_ASK.search(text)
+        and not (_FAQ_TOPIC.search(text) or _BOOKING.search(text) or re.search(r"servic|सर्विस", text, re.I))
+        and any(priced[0]["name"].lower() in name for name in looked_up)
+    ):
+        lo, hi = priced[0]["price_lakh"]
+        return (
+            f" Price: in at most 30 words, for example: 'The {priced[0]['name']}'s indicative ex-showroom price is "
+            f"{lo:g} to {hi:g} lakh; the showroom confirms the on-road price and offers. Shall I arrange a sales "
+            "callback?'"
         )
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
         return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."

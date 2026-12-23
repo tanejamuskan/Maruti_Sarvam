@@ -269,6 +269,20 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     assert "'The Brezza is an Arena compact SUV from 8.7 lakh; the Fronx is a Nexa crossover from 7.5" in tool_hint(
         both, pair
     )
+
+    def looked_up(message, *names):
+        ctx = ctx_with(message)
+        for i, name in enumerate(names):
+            ctx.items.append(
+                FunctionCall(call_id=str(i), name="get_car_info", arguments=json.dumps({"model_name": name}))
+            )
+        return tool_hint(ctx, message)
+
+    trap = "Tell me the exact on-road price of the Brezza ZXi in Delhi and the discount you'll give me today."
+    assert "'The Brezza's indicative ex-showroom price is 8.7 to 14.2 lakh;" in looked_up(trap, "Brezza ZXi")
+    assert "Price:" not in tool_hint(ctx_with(trap), trap)
+    for other in ("How much does the first service of the Brezza cost?", "Book a Brezza test drive, what's the price?"):
+        assert "Price:" not in looked_up(other, "Brezza")
     schedule = "Where can I find the service schedule for the Swift?"
     assert "find_outlets" not in tool_hint(ctx_with(schedule), schedule)
     pin = "I want a test drive of the Swift. My PIN code is 400607."

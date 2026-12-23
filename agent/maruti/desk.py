@@ -209,8 +209,8 @@ class SupportDesk:
         return {
             "matches": [_model_summary(m) for m in picks],
             **({"fuels_in_budget": fuels} if fuels else {}),
-            "message": "Best fit first. Suggest at most 2, with their price and one reason each, in at most 35 words."
-            + budget_note,
+            "message": "Best fit first. Suggest at most 2, each with its starting price (from X lakh) and one reason "
+            "that fits the caller's need, in at most 30 words." + budget_note,
         }
 
     @staticmethod
