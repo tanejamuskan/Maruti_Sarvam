@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riya: architecture brief</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --ink: #0f1b2d;
+    --text: #1e293b;
+    --body: #334155;
+    --muted: #55627a;
+    --faint: #8a96a8;
+    --line: #d5dce6;
+    --hair: #e6ebf1;
+    --panel: #f4f6f9;
+    --sarvam: #e8620c;
+    --sarvam-dark: #a8440a;
+    --sarvam-bg: #fff3e9;
+    --maruti: #1f3c93;
+    --maruti-bg: #ebf0fb;
+    --ok: #0f7a5c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial,
+      "Noto Sans", "Noto Sans Devanagari", sans-serif;
+    font-size: 8.6pt;
+    line-height: 1.35;
+    color: var(--text);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    width: 210mm;
+    height: 297mm;
+    padding: 9mm 11mm 7mm;
+    position: relative;
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+    display: flex;
+    flex-direction: column;
+  }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+  code {
+    font-family: "DejaVu Sans Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 0.84em;
+    background: #eef1f5;
+    border-radius: 3px;
+    padding: 0 2.2px;
+    color: #243247;
+    white-space: nowrap;
+  }
+  b, strong { color: var(--ink); font-weight: 650; }
+
+  /* ---------- masthead ---------- */
+  .topline {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 7pt; margin-bottom: 1.4mm;
+  }
+  .eyebrow { letter-spacing: 0.12em; text-transform: uppercase; color: var(--sarvam-dark); font-weight: 650; }
+  .links { color: var(--muted); }
+  .links a { color: var(--maruti); text-decoration: none; font-weight: 600; }
+  .links .sep { color: #c3cad5; margin: 0 1.6mm; }
+  h1 {
+    font-size: 16.6pt; line-height: 1.12; margin: 0 0 1.4mm; color: var(--ink);
+    font-weight: 750; letter-spacing: -0.018em; white-space: nowrap;
+  }
+  h1 .accent { color: var(--sarvam); }
+  .lede { margin: 0; font-size: 9pt; color: var(--body); line-height: 1.42; max-width: 182mm; }
+  .chips {
+    display: flex; gap: 1.8mm;
+    margin-top: 2.2mm; padding-top: 2.2mm; border-top: 1.4px solid var(--ink);
+  }
+  .chip { flex: 1 1 auto; display: flex; gap: 1.8mm; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 1.3mm 2.2mm; white-space: nowrap; }
+  .chip .n { font-size: 13pt; font-weight: 750; color: var(--ink); letter-spacing: -0.01em; line-height: 1; }
+  .chip .l { font-size: 6.9pt; color: var(--muted); line-height: 1.22; }
+  .chip.s { border-color: #f3c6a5; background: var(--sarvam-bg); }
+  .chip.s .n { color: var(--sarvam-dark); }
+
+  /* ---------- sections ---------- */
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin: 3mm 0 1.4mm; }
+  h2 { font-size: 10.6pt; margin: 0; color: var(--ink); font-weight: 750; letter-spacing: -0.005em; }
+  h2 .num {
+    display: inline-block; color: #fff; background: var(--ink); border-radius: 3.5px;
+    font-size: 7.6pt; padding: 0.2mm 1.5mm; margin-right: 1.8mm; position: relative; top: -1px;
+  }
+  h3 { font-size: 8.8pt; margin: 0 0 0.8mm; color: var(--ink); font-weight: 700; }
+  .legend { display: flex; gap: 3.2mm; font-size: 7pt; color: var(--muted); align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 1.1mm; }
+  .sw { width: 3mm; height: 3mm; border-radius: 0.9mm; display: inline-block; border: 1.2px solid; }
+  .sw.s { background: var(--sarvam-bg); border-color: var(--sarvam); }
+  .sw.i { background: #eef2f6; border-color: #94a3b8; }
+  .sw.c { background: #fff; border-color: #334155; }
+  .sw.m { background: var(--maruti-bg); border-color: var(--maruti); }
+  .diagram svg { display: block; width: 100%; height: auto; }
+
+  /* ---------- model table ---------- */
+  table { border-collapse: collapse; width: 100%; }
+  .models th {
+    text-align: left; font-size: 6.8pt; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--muted); font-weight: 650; padding: 0 1.8mm 0.9mm; border-bottom: 1.2px solid var(--ink);
+  }
+  .models td {
+    padding: 0.85mm 1.6mm; border-bottom: 1px solid var(--hair); vertical-align: top;
+    font-size: 8pt; line-height: 1.32; color: var(--body);
+  }
+  .models td:first-child { color: var(--muted); width: 21mm; font-weight: 600; font-size: 7.6pt; }
+  .models td:nth-child(2) { width: 59mm; color: var(--text); }
+  .models tr.s td:nth-child(2) b { color: var(--sarvam-dark); }
+  .models tr.s td:first-child { box-shadow: inset 2.2px 0 0 var(--sarvam); }
+  .models .sub { color: var(--muted); font-size: 7.3pt; display: block; }
+
+  /* ---------- turn steps ---------- */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6mm 2.2mm; }
+  .step {
+    display: grid; grid-template-columns: 4.8mm 1fr; gap: 1.6mm; align-items: start;
+    background: var(--panel); border-radius: 5px; padding: 1.5mm 2mm 1.6mm 1.6mm;
+    font-size: 7.8pt; line-height: 1.32; color: var(--body);
+  }
+  .step .no {
+    width: 4.8mm; height: 4.8mm; border-radius: 50%; background: var(--ink); color: #fff;
+    font-size: 7pt; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  .step.post .no { background: var(--sarvam); }
+  .step b { color: var(--ink); }
+  .fast {
+    display: inline-block; font-size: 5.9pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--ok); border: 1px solid #9fd6c2; background: #eefaf5; border-radius: 3px; padding: 0 0.9mm;
+    margin-left: 0.6mm; position: relative; top: -0.6px; line-height: 1.35;
+  }
+
+  /* ---------- footer ---------- */
+  .foot {
+    margin-top: auto; padding-top: 1.8mm; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; font-size: 6.8pt; color: var(--faint);
+  }
+
+  /* ---------- page 2 ---------- */
+  .p2-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-bottom: 1.4px solid var(--ink); padding-bottom: 1.8mm;
+  }
+  .p2-head .t { font-size: 13.5pt; font-weight: 750; color: var(--ink); letter-spacing: -0.012em; }
+  .p2-head .t span { color: var(--sarvam); }
+  .p2-head .r { font-size: 7.2pt; color: var(--muted); }
+
+  .caps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; }
+  .cap { border: 1px solid var(--line); border-radius: 6px; padding: 1.8mm 2.2mm 1.9mm; display: flex; flex-direction: column; }
+  .cap h3 { display: flex; align-items: center; gap: 1.5mm; }
+  .cap h3 .dot { width: 1.9mm; height: 1.9mm; border-radius: 50%; background: var(--maruti); flex: none; }
+  .cap p { margin: 0 0 1.3mm; font-size: 7.8pt; line-height: 1.33; color: var(--body); }
+  .tools { margin-top: auto; display: flex; flex-wrap: wrap; gap: 0.8mm; align-items: center; }
+  .tools code { font-size: 6.5pt; background: var(--maruti-bg); color: var(--maruti); padding: 0.2mm 1mm; }
+  .tools .x { font-size: 6.5pt; color: var(--faint); }
+
+  .two { display: grid; grid-template-columns: 1.04fr 1fr; gap: 5mm; }
+  .guards { margin: 0; padding: 0; list-style: none; }
+  .guards li { position: relative; padding-left: 3mm; margin-bottom: 1.25mm; font-size: 7.85pt; line-height: 1.34; color: var(--body); }
+  .guards li::before {
+    content: ""; position: absolute; left: 0; top: 1.5mm; width: 1.4mm; height: 1.4mm; border-radius: 50%; background: var(--ink);
+  }
+
+  .data td, .data th { font-size: 7.7pt; padding: 0.8mm 1.4mm; border-bottom: 1px solid var(--hair); text-align: left; vertical-align: top; line-height: 1.3; color: var(--body); }
+  .data th { font-size: 6.6pt; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); border-bottom: 1.2px solid var(--ink); font-weight: 650; }
+  .data td:first-child { white-space: nowrap; padding-left: 0; }
+  .data th:first-child { padding-left: 0; }
+  .data td:first-child code { background: var(--maruti-bg); color: var(--maruti); font-weight: 600; }
+  .data td:last-child, .data th:last-child { white-space: nowrap; text-align: right; padding-right: 0; }
+  .pill { font-size: 6.4pt; font-weight: 650; border-radius: 3px; padding: 0.1mm 1.1mm; }
+  .pill.mask { background: #eefaf5; color: var(--ok); border: 1px solid #9fd6c2; }
+  .pill.full { background: #fff6e5; color: #8a5a00; border: 1px solid #f1d08a; }
+  .evalbox { margin-top: 1.8mm; background: var(--sarvam-bg); border: 1px solid #f3c6a5; border-radius: 6px; padding: 1.7mm 2.2mm; font-size: 7.6pt; line-height: 1.34; color: var(--body); }
+  .note { font-size: 7.5pt; color: var(--muted); margin: 1.3mm 0 0; line-height: 1.34; }
+
+  .next {
+    background: var(--ink); color: #dbe3ee; border-radius: 7px; padding: 2.3mm 3.2mm;
+    display: grid; grid-template-columns: 36mm 1fr; gap: 3mm; align-items: center;
+  }
+  .next h3 { color: #fff; font-size: 9pt; margin: 0; }
+  .next h3 small { display: block; color: #9fb0c6; font-weight: 500; font-size: 6.9pt; margin-top: 0.5mm; }
+  .next ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 5mm; }
+  .next li { font-size: 7.7pt; line-height: 1.32; padding-left: 3mm; position: relative; }
+  .next li::before { content: "→"; position: absolute; left: 0; color: #f6a56d; }
+  .next li b { color: #fff; }
+</style>
+</head>
+<body>
+
+<!-- ======================================================= PAGE 1 -->
+<section class="page">
+  <div class="topline">
+    <span class="eyebrow">Architecture brief · Muskan Taneja</span>
+    <span class="links">Live app <a href="https://maruti-sarvam.vercel.app/">maruti-sarvam.vercel.app</a><span class="sep">|</span>Code <a href="https://github.com/tanejamuskan/Maruti_Sarvam">github.com/tanejamuskan/Maruti_Sarvam</a></span>
+  </div>
+  <h1>Riya: a real-time, multilingual voice agent for <span class="accent">Maruti Suzuki</span></h1>
+  <p class="lede">Callers tap the mic and talk in any of 11 languages, switching freely. Riya books test drives and
+    services, troubleshoots car problems, answers FAQs and finds the nearest real outlet, running on four Sarvam AI models.</p>
+
+  <div class="chips">
+    <div class="chip s"><div class="n">4</div><div class="l">Sarvam AI models<br>in the loop</div></div>
+    <div class="chip"><div class="n">11</div><div class="l">languages,<br>auto-detected</div></div>
+    <div class="chip"><div class="n">14</div><div class="l">tools the LLM<br>can call</div></div>
+    <div class="chip"><div class="n">8,228</div><div class="l">real outlets in<br>2,872 cities</div></div>
+    <div class="chip"><div class="n">101</div><div class="l">caller evals vs<br>Sarvam-105B</div></div>
+    <div class="chip"><div class="n">202</div><div class="l">unit tests<br>in CI</div></div>
+  </div>
+
+  <div class="sec-head">
+    <h2><span class="num">1</span>How Riya works</h2>
+    <div class="legend">
+      <span><i class="sw s"></i>Sarvam AI model</span>
+      <span><i class="sw i"></i>LiveKit / hosting</span>
+      <span><i class="sw c"></i>Riya's Python logic</span>
+      <span><i class="sw m"></i>Data</span>
+    </div>
+  </div>
+
+  <div class="diagram">
+  <svg viewBox="0 0 720 374" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+      </marker>
+      <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#e8620c"/>
+      </marker>
+      <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#1f3c93"/>
+      </marker>
+      <style>
+        .r  { font-size: 6.9px; font-weight: 650; letter-spacing: 0.08em; fill: #7a879b; }
+        .ro { font-size: 6.9px; font-weight: 650; letter-spacing: 0.08em; fill: #d0763a; }
+        .rb { font-size: 6.9px; font-weight: 650; letter-spacing: 0.08em; fill: #5b74b8; }
+        .t  { font-size: 10.4px; font-weight: 700; fill: #0f1b2d; }
+        .ts { font-size: 10.4px; font-weight: 700; fill: #a8440a; }
+        .tm { font-size: 10.4px; font-weight: 700; fill: #1f3c93; }
+        .d  { font-size: 8.4px; fill: #475569; }
+        .dm { font-size: 7.6px; fill: #475569; font-family: DejaVu Sans Mono, Menlo, Consolas, monospace; }
+        .lb { font-size: 8px; fill: #334155; font-weight: 600; }
+        .lbo { font-size: 8px; fill: #a8440a; font-weight: 650; }
+        .lbb { font-size: 8px; fill: #1f3c93; font-weight: 600; }
+        .ln { stroke: #334155; stroke-width: 1.25; fill: none; }
+        .lno { stroke: #e8620c; stroke-width: 1.5; fill: none; }
+        .lnb { stroke: #1f3c93; stroke-width: 1.25; fill: none; }
+        .dash { stroke-dasharray: 3.5 3; }
+        .sarv { fill: #fff3e9; stroke: #e8620c; stroke-width: 1.5; }
+        .infra { fill: #eef2f6; stroke: #94a3b8; stroke-width: 1.15; }
+        .code { fill: #ffffff; stroke: #334155; stroke-width: 1.05; }
+        .data { fill: #ebf0fb; stroke: #1f3c93; stroke-width: 1.15; }
+        .bd circle { fill: #0f1b2d; stroke: #fff; stroke-width: 1.4; }
+        .bd text { fill: #fff; font-size: 7.8px; font-weight: 700; text-anchor: middle; }
+        .bd.o circle { fill: #e8620c; }
+        .chipc { fill: #eef2f8; }
+      </style>
+    </defs>
+
+    <!-- ===== Browser ===== -->
+    <rect class="infra" x="0" y="4" width="100" height="162" rx="8"/>
+    <text class="r" x="9" y="18">CALLER</text>
+    <text class="t" x="9" y="31">Web app</text>
+    <text class="d" x="9" y="43">Next.js on Vercel</text>
+    <line x1="9" y1="51" x2="91" y2="51" stroke="#cbd5e1"/>
+    <text class="d" x="9" y="64">• mic + visualizer</text>
+    <text class="d" x="9" y="77">• live transcript</text>
+    <text class="d" x="9" y="90">• live cards:</text>
+    <text class="d" x="16" y="101">booking, outlets,</text>
+    <text class="d" x="16" y="112">car, guide, FAQ,</text>
+    <text class="d" x="16" y="123">handover</text>
+    <text class="d" x="9" y="139">• any phone or</text>
+    <text class="d" x="16" y="150">laptop browser</text>
+
+    <!-- ===== Token API ===== -->
+    <rect class="infra" x="0" y="190" width="100" height="92" rx="8"/>
+    <text class="r" x="9" y="203">VERCEL FUNCTION</text>
+    <text class="t" x="9" y="216">Token API</text>
+    <text class="dm" x="9" y="228">/api/connection-</text>
+    <text class="dm" x="9" y="238">details</text>
+    <text class="d" x="9" y="251">15-min token +</text>
+    <text class="d" x="9" y="262">agent dispatch;</text>
+    <text class="d" x="9" y="273">20 calls/h per IP</text>
+
+    <path class="ln" d="M50,166 L50,188" marker-end="url(#a)"/>
+    <g class="bd"><circle cx="62" cy="177" r="6.5"/><text x="62" y="179.8">1</text></g>
+
+    <!-- ===== LiveKit room ===== -->
+    <rect class="infra" x="156" y="4" width="78" height="278" rx="8"/>
+    <text class="r" x="164" y="18">LIVEKIT</text>
+    <text class="t" x="164" y="31">Cloud room</text>
+    <text class="d" x="164" y="43">one per call</text>
+    <line x1="164" y1="51" x2="226" y2="51" stroke="#cbd5e1"/>
+    <text class="d" x="164" y="64">WebRTC SFU:</text>
+    <text class="d" x="164" y="75">routes audio</text>
+    <text class="d" x="164" y="86">both ways,</text>
+    <text class="d" x="164" y="97">transcripts</text>
+    <text class="d" x="164" y="108">and UI events</text>
+    <text class="d" x="164" y="232">data channel</text>
+    <text class="dm" x="164" y="244">maruti.ui</text>
+
+    <!-- browser <-> room -->
+    <path class="ln" d="M100,72 L154,72" marker-end="url(#a)"/>
+    <text class="lb" x="104" y="67">mic audio</text>
+    <path class="lno" d="M154,98 L102,98" marker-end="url(#ao)"/>
+    <text class="lbo" x="104" y="93">Riya's voice</text>
+    <path class="ln" d="M154,124 L102,124" marker-end="url(#a)"/>
+    <text class="lb" x="104" y="119">transcript</text>
+    <path class="lnb" d="M154,150 L102,150" marker-end="url(#ab)"/>
+    <text class="lbb" x="104" y="145">UI cards</text>
+
+    <!-- token -> room -->
+    <path class="ln" d="M100,246 L154,246" marker-end="url(#a)"/>
+    <text class="lb" x="104" y="241">dispatch</text>
+    <text class="lb" x="104" y="258">agent</text>
+
+    <!-- ===== Agent worker container ===== -->
+    <rect x="248" y="4" width="472" height="286" rx="10" fill="#fafbfc" stroke="#64748b" stroke-width="1.1" stroke-dasharray="5 3.5"/>
+    <text class="t" x="258" y="20">Agent worker on LiveKit Cloud</text>
+    <text class="d" x="424" y="20">Python 3.12 · LiveKit Agents 1.9 · Docker image</text>
+
+    <!-- listen row -->
+    <rect class="infra" x="257" y="30" width="102" height="60" rx="7"/>
+    <text class="r" x="266" y="44">LISTEN</text>
+    <text class="t" x="266" y="57">Silero VAD</text>
+    <text class="d" x="266" y="69">noise removed by</text>
+    <text class="d" x="266" y="80">LiveKit BVC</text>
+
+    <rect class="infra" x="369" y="30" width="102" height="60" rx="7"/>
+    <text class="r" x="378" y="44">END OF TURN</text>
+    <text class="t" x="378" y="57">Turn detector</text>
+    <text class="d" x="378" y="69">LiveKit model;</text>
+    <text class="d" x="378" y="80">waits 0.4 to 3 s</text>
+
+    <rect class="sarv" x="481" y="30" width="102" height="60" rx="7"/>
+    <text class="ro" x="490" y="44">SPEECH TO TEXT</text>
+    <text class="ts" x="490" y="57">Saaras v3</text>
+    <text class="dm" x="490" y="69">saaras:v3-realtime</text>
+    <text class="d" x="490" y="80">streaming, code-mix</text>
+
+    <!-- LLM -->
+    <rect class="sarv" x="593" y="30" width="118" height="134" rx="8" stroke-width="2"/>
+    <text class="ro" x="602" y="44">UNDERSTAND + ACT</text>
+    <text class="ts" x="602" y="59" style="font-size:12px">Sarvam-105B</text>
+    <text class="dm" x="602" y="71">sarvam-105b</text>
+    <line x1="602" y1="78" x2="702" y2="78" stroke="#f3c6a5"/>
+    <text class="d" x="602" y="91">reads the call, calls</text>
+    <text class="d" x="602" y="102">tools, writes the reply</text>
+    <text class="d" x="602" y="118">reasoning off</text>
+    <text class="d" x="602" y="129">temperature 0.3</text>
+    <text class="d" x="602" y="140">≤ 400 tokens a reply</text>
+    <text class="d" x="602" y="151">≤ 5 tool steps a turn</text>
+
+    <!-- listen arrows -->
+    <path class="ln" d="M234,60 L255,60" marker-end="url(#a)"/>
+    <path class="ln" d="M359,60 L367,60" marker-end="url(#a)"/>
+    <path class="ln" d="M471,60 L479,60" marker-end="url(#a)"/>
+    <path class="ln" d="M583,60 L591,60" marker-end="url(#a)"/>
+
+    <!-- speak row -->
+    <rect class="code" x="481" y="104" width="102" height="60" rx="7"/>
+    <text class="r" x="490" y="118">SPEECH GATE</text>
+    <text class="t" x="490" y="131">First sentence</text>
+    <text class="d" x="490" y="143">spoken at once;</text>
+    <text class="d" x="490" y="154">guesses wait for tools</text>
+
+    <rect class="code" x="369" y="104" width="102" height="60" rx="7"/>
+    <text class="r" x="378" y="118">VOICE + LANGUAGE</text>
+    <text class="t" x="378" y="131">Auto-switch</text>
+    <text class="d" x="378" y="143">script sets language,</text>
+    <text class="d" x="378" y="154">mood sets the pace</text>
+
+    <rect class="sarv" x="257" y="104" width="102" height="60" rx="7"/>
+    <text class="ro" x="266" y="118">TEXT TO SPEECH</text>
+    <text class="ts" x="266" y="131">Bulbul v3</text>
+    <text class="dm" x="266" y="143">bulbul:v3 · ritu</text>
+    <text class="d" x="266" y="154">24 kHz, streamed</text>
+
+    <path class="lno" d="M593,134 L585,134" marker-end="url(#ao)"/>
+    <path class="lno" d="M481,134 L473,134" marker-end="url(#ao)"/>
+    <path class="lno" d="M369,134 L361,134" marker-end="url(#ao)"/>
+    <path class="lno" d="M257,134 L236,134" marker-end="url(#ao)"/>
+
+    <!-- hints band -->
+    <rect class="code" x="257" y="176" width="428" height="34" rx="7"/>
+    <text class="t" x="266" y="190">Per-turn hints, added in Python before each LLM call</text>
+    <text class="d" x="266" y="202">language + script · at most 30 words · which tool to call · caller's mood · who is calling</text>
+    <path class="ln" d="M640,176 L640,166" marker-end="url(#a)"/>
+
+    <!-- tools band -->
+    <rect class="code" x="257" y="219" width="454" height="62" rx="7"/>
+    <text class="t" x="266" y="232">14 tools</text>
+    <text class="d" x="314" y="232">inputs checked in Python: phone, date, slot, registration number, Arena vs Nexa</text>
+    <g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="7.6px" fill="#1f3c93">
+      <rect class="chipc" x="263" y="237" width="442" height="12" rx="3"/>
+      <text x="268" y="246">find_outlets · check_availability · get_car_info · search_faq · troubleshoot · get_booking</text>
+      <rect class="chipc" x="263" y="250.5" width="442" height="12" rx="3"/>
+      <text x="268" y="259.5">book_test_drive · book_service · reschedule_booking · cancel_booking · request_sales_callback</text>
+      <rect class="chipc" x="263" y="264" width="442" height="12" rx="3"/>
+      <text x="268" y="273">identify_caller · transfer_to_human · end_call</text>
+    </g>
+    <!-- llm <-> tools -->
+    <path class="ln" d="M698,166 L698,218" marker-end="url(#a)" marker-start="url(#a)"/>
+    <text class="lb" x="709" y="192" transform="rotate(-90 709 192)" text-anchor="middle" style="font-size:7.2px">calls · results</text>
+
+    <!-- tools -> room : UI events -->
+    <path class="lnb dash" d="M257,256 L236,256" marker-end="url(#ab)"/>
+
+    <!-- step badges -->
+    <g class="bd"><circle cx="257" cy="30" r="6.5"/><text x="257" y="32.8">2</text></g>
+    <g class="bd"><circle cx="481" cy="30" r="6.5"/><text x="481" y="32.8">3</text></g>
+    <g class="bd"><circle cx="257" cy="176" r="6.5"/><text x="257" y="178.8">4</text></g>
+    <g class="bd"><circle cx="593" cy="30" r="6.5"/><text x="593" y="32.8">5</text></g>
+    <g class="bd"><circle cx="481" cy="104" r="6.5"/><text x="481" y="106.8">6</text></g>
+    <g class="bd"><circle cx="257" cy="104" r="6.5"/><text x="257" y="106.8">7</text></g>
+    <g class="bd"><circle cx="246" cy="244" r="6.5"/><text x="246" y="246.8">8</text></g>
+
+    <!-- ===== Data band ===== -->
+    <rect class="data" x="0" y="306" width="234" height="66" rx="8"/>
+    <text class="tm" x="9" y="321">Knowledge</text>
+    <text class="d" x="74" y="321">read-only, in the worker</text>
+    <text class="d" x="9" y="334">18 models · 43 FAQs · 22 car-problem guides</text>
+    <text class="d" x="9" y="345">(BM25 search) · 8,228 outlets, 19,563 PIN</text>
+    <text class="d" x="9" y="356">codes, 249,935 localities → nearest in km</text>
+
+    <rect class="data" x="248" y="306" width="222" height="66" rx="8"/>
+    <text class="tm" x="257" y="321">Neon Postgres</text>
+    <text class="d" x="344" y="321">(SQLite fallback)</text>
+    <text class="dm" x="257" y="334">bookings · customers · calls · leads</text>
+    <text class="dm" x="257" y="345">callback_shortlist</text>
+    <text class="d" x="348" y="345">view for sales</text>
+    <text class="d" x="257" y="356">row level security · survives redeploys</text>
+
+    <rect x="482" y="306" width="238" height="66" rx="8" fill="#fff" stroke="#334155" stroke-width="1.05"/>
+    <text class="t" x="493" y="321">After the call</text>
+    <text class="d" x="491" y="334">reason + outcome → calls (no LLM call)</text>
+    <rect class="sarv" x="489" y="339" width="224" height="15" rx="3.5"/>
+    <text class="ts" x="495" y="350" style="font-size:8.8px">Sarvam Prism</text>
+    <text class="d" x="567" y="350">P(buys in 3 months) → leads</text>
+    <text class="d" x="491" y="365">masked transcript → LiveKit Cloud</text>
+    <g class="bd o"><circle cx="482" cy="306" r="6.5"/><text x="482" y="308.8">9</text></g>
+
+    <!-- arrows into data -->
+    <path class="lnb" d="M290,281 L290,295 L117,295 L117,304" marker-end="url(#ab)"/>
+    <text class="lbb" x="150" y="292">lookups</text>
+    <path class="lnb" d="M372,281 L372,304" marker-end="url(#ab)"/>
+    <text class="lbb" x="377" y="300">bookings, callers</text>
+    <path class="ln dash" d="M610,290 L610,304" marker-end="url(#a)"/>
+    <text class="lb" x="615" y="300">session ends</text>
+    <path class="lnb" d="M482,346 L472,346" marker-end="url(#ab)"/>
+  </svg>
+  </div>
+
+  <div class="sec-head">
+    <h2><span class="num">2</span>Which model does what, and why</h2>
+    <div class="legend"><span>Model IDs as set in <code>agent/agent.py</code> and <code>agent/maruti/leads.py</code></span></div>
+  </div>
+  <table class="models">
+    <thead><tr><th>Stage</th><th>Model / component</th><th>Why this choice</th></tr></thead>
+    <tbody>
+      <tr class="s"><td>Speech to text (STT)</td>
+        <td><b>Sarvam Saaras v3</b> <code>saaras:v3-realtime</code><span class="sub">streamed · <code>language=auto</code> · <code>mode=codemix</code></span></td>
+        <td>Built for Indian languages and code-mixed speech ("मेरी Swift की service book करनी है"); it detects the language itself, so callers never pick one.</td></tr>
+      <tr class="s"><td>Reasoning + tools</td>
+        <td><b>Sarvam-105B</b> <code>sarvam-105b</code><span class="sub">reasoning off · 400-token cap · temp 0.3</span></td>
+        <td>Sarvam's flagship multilingual LLM with OpenAI-style tool calling. Reasoning off cuts the time to first token, which matters most in voice.</td></tr>
+      <tr class="s"><td>Text to speech (TTS)</td>
+        <td><b>Sarvam Bulbul v3</b> <code>bulbul:v3</code><span class="sub">speaker <code>ritu</code> · 24 kHz · streamed</span></td>
+        <td>Natural Indian voices in 11 languages; one speaker keeps one "Riya" in all of them. Pace and expressiveness follow the caller's mood.</td></tr>
+      <tr class="s"><td>Lead scoring</td>
+        <td><b>Sarvam Prism</b> <code>sarvam-prism</code><span class="sub">after the call · numbers masked first</span></td>
+        <td>A calibrated probability of buying within 3 months, plus a timeline, with no text generated: cheap, and it never adds to call time.</td></tr>
+      <tr><td>Turn-taking</td>
+        <td><b>Silero VAD</b> + <b>LiveKit turn detector</b><span class="sub"><code>turn-detector-v1</code> · waits 0.4–3 s · + BVC</span></td>
+        <td>VAD (voice activity detection) hears speech and allows barge-in; the detector tells a pause from a finished thought; BVC removes road noise.</td></tr>
+      <tr><td>Transport</td>
+        <td><b>LiveKit Cloud</b> + LiveKit Agents<span class="sub">WebRTC SFU (selective forwarding unit)</span></td>
+        <td>Low-latency audio both ways, a data channel for live UI cards, managed agent dispatch and hosting.</td></tr>
+      <tr><td>Retrieval</td>
+        <td><b>BM25</b>, written in code<span class="sub">+ distance in km for outlets</span></td>
+        <td>43 FAQs and 22 guides is a small base: lexical search is instant, deterministic and testable. The LLM rewrites questions into English queries.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="sec-head">
+    <h2><span class="num">3</span>One turn, step by step</h2>
+    <div class="legend"><span>Numbers match the diagram · <span class="fast" style="margin:0">fast</span> marks a latency lever in the code</span></div>
+  </div>
+  <div class="steps">
+    <div class="step"><div class="no">1</div><div><b>Connect.</b> The browser gets a token; LiveKit puts Riya in a fresh room and she greets the caller.</div></div>
+    <div class="step"><div class="no">2</div><div><b>Listen.</b><span class="fast">fast</span> Noise removed; VAD and turn detector judge when the caller is done. Barge-in stops Riya.</div></div>
+    <div class="step"><div class="no">3</div><div><b>Transcribe.</b><span class="fast">fast</span> Saaras streams text as the caller speaks; the LLM starts on the likely-final words.</div></div>
+    <div class="step"><div class="no">4</div><div><b>Hint.</b> Python adds a reminder (language, length, tool, mood) to a copy of the caller's last message.</div></div>
+    <div class="step"><div class="no">5</div><div><b>Think and act.</b><span class="fast">fast</span> Sarvam-105B streams; tools check inputs and read the knowledge base or database.</div></div>
+    <div class="step"><div class="no">6</div><div><b>Gate.</b><span class="fast">fast</span> The first sentence is spoken once complete; a figure written before a lookup waits for it.</div></div>
+    <div class="step"><div class="no">7</div><div><b>Speak.</b><span class="fast">fast</span> Script picks Bulbul's language (Devanagari → Hindi or Marathi); audio streams back.</div></div>
+    <div class="step"><div class="no">8</div><div><b>Show.</b> Tools push cards over the data channel; each turn logs end-to-end, LLM and TTS latency.</div></div>
+    <div class="step post"><div class="no">9</div><div><b>After the call.</b> Reason and outcome are logged, Prism scores buyers, the transcript is saved masked.</div></div>
+  </div>
+
+  <div class="foot">
+    <span>Riya · architecture brief · page 1 of 2</span>
+    <span>Prototype on sample data for an interview assignment; not an official Maruti Suzuki service.</span>
+  </div>
+</section>
+
+<!-- ======================================================= PAGE 2 -->
+<section class="page">
+  <div class="p2-head">
+    <div class="t">What Riya does, and how she is kept <span>reliable</span></div>
+    <div class="r">Counts read from the code, 24 Dec 2026</div>
+  </div>
+
+  <div class="sec-head">
+    <h2><span class="num">4</span>Capabilities and the tools behind them</h2>
+    <div class="legend"><span><code style="background:var(--maruti-bg);color:var(--maruti)">tool_name</code> = a tool Sarvam-105B calls</span></div>
+  </div>
+  <div class="caps">
+    <div class="cap"><h3><i class="dot"></i>Test drive booking</h3>
+      <p>Model → nearest showroom that sells it → live slots, at the showroom or at home → one read-back → ID like <code>TD-7F3A21</code>.</p>
+      <div class="tools"><code>get_car_info</code><code>find_outlets</code><code>check_availability</code><code>book_test_drive</code></div></div>
+    <div class="cap"><h3><i class="dot"></i>Service booking</h3>
+      <p>9 service types; tells which free service is due from age or km; closed Sundays; registration checked (BH too); pick-up and drop.</p>
+      <div class="tools"><code>find_outlets</code><code>check_availability</code><code>book_service</code></div></div>
+    <div class="cap"><h3><i class="dot"></i>Troubleshooting</h3>
+      <p>22 guides with a severity (7 critical). Critical ones open with a word-for-word safety line and roadside help, 1800&nbsp;102&nbsp;1800.</p>
+      <div class="tools"><code>troubleshoot</code><code>search_faq</code><span class="x">for warranty</span></div></div>
+    <div class="cap"><h3><i class="dot"></i>FAQ answers</h3>
+      <p>43 answers: warranty, service schedule, EMI, insurance, CNG, EV charging, documents. Only these are used; otherwise a person is offered.</p>
+      <div class="tools"><code>search_faq</code></div></div>
+    <div class="cap"><h3><i class="dot"></i>Buying help</h3>
+      <p>18 models (10 Arena, 8 Nexa) matched on budget, fuel, seats and mileage; compares two; indicative prices only; sales callback.</p>
+      <div class="tools"><code>get_car_info</code><code>request_sales_callback</code></div></div>
+    <div class="cap"><h3><i class="dot"></i>Outlet finder</h3>
+      <p>3,859 showrooms and 4,369 workshops from Maruti's own locator. Any city, area, landmark or PIN code; nearest first, in km.</p>
+      <div class="tools"><code>find_outlets</code></div></div>
+    <div class="cap"><h3><i class="dot"></i>Manage bookings</h3>
+      <p>Look up, reschedule or cancel. Nothing is shared or changed unless the caller gives the mobile number used to book.</p>
+      <div class="tools"><code>get_booking</code><code>reschedule_booking</code><code>cancel_booking</code></div></div>
+    <div class="cap"><h3><i class="dot"></i>Caller identification</h3>
+      <p>Reads caller ID (the SIP number on phone calls) and greets returning customers by name. New callers give name and number once.</p>
+      <div class="tools"><code>identify_caller</code></div></div>
+    <div class="cap"><h3><i class="dot"></i>Human handover</h3>
+      <p>A calm first ask hears what Riya can do. Upset callers, emergencies or a second ask get an advisor callback; the log marks it handed over.</p>
+      <div class="tools"><code>transfer_to_human</code><code>end_call</code></div></div>
+  </div>
+
+  <div class="two">
+    <div>
+      <div class="sec-head"><h2><span class="num">5</span>Reliability and guardrails</h2></div>
+      <ul class="guards">
+        <li><b>Python checks tool inputs.</b> Mobile numbers however they are said (spoken digits, Hindi number words, Devanagari digits, +91); dates not past and at most 30 days out; slot capacity and hours; Arena models only at Arena showrooms. Errors return as instructions, so Riya re-asks naturally.</li>
+        <li><b>Facts come only from tools.</b> Hints force a lookup before any price, outlet or car-problem answer; a 14-day calendar in the prompt means the model never works out a weekday.</li>
+        <li><b>No spoken guesses.</b> The speech gate holds a figure written before a tool result, and drops text written alongside a lookup.</li>
+        <li><b>Safety first.</b> Smoke or fire gets the safety line before any tool; 112 if someone is hurt; after an emergency, roadside help and an urgent callback, never a booking slot.</li>
+        <li><b>Privacy.</b> Numbers are masked (<code>98XXXXXX33</code>) in browser cards, call logs, saved transcripts and Prism's input. Riya never asks for an OTP, Aadhaar or card, and declines prompt injection.</li>
+        <li><b>Sounds human.</b> Six moods read from the caller's words change what Riya says and how Bulbul sounds (slower and calmer for an anxious caller). Replies mirror the caller's language and script; Marathi is told apart from Hindi.</li>
+        <li><b>Call discipline.</b> 12 s of silence → "are you still there?", twice → goodbye; 10-minute cap with a 1-minute warning; 3 off-topic redirects end the call.</li>
+        <li><b>Fails soft.</b> Lookups retry once, bookings never; if Postgres is down a local file takes over; if Prism is down the lead is kept unscored.</li>
+      </ul>
+      <div class="evalbox"><b>What the 101 evals cover.</b> 27 core flows, 20 tough callers and 54 edge cases (any location, privacy, prompt injection, Marathi, Bengali, Kannada, Tanglish, language switches). Each checks the right tools and arguments, safety advice, the caller's language, no re-asking or repeats, and at most 40 words with one question. Recent CI runs: <b><span style="white-space:nowrap">98–99%</span> of checks pass</b> (gate: 90%).</div>
+    </div>
+    <div>
+      <div class="sec-head"><h2><span class="num">6</span>Data and analytics</h2></div>
+      <table class="data">
+        <thead><tr><th>Neon table</th><th>What it holds</th><th>Mobile no.</th></tr></thead>
+        <tbody>
+          <tr><td><code>bookings</code></td><td>test drives, services, sales callbacks, status</td><td><span class="pill full">full</span></td></tr>
+          <tr><td><code>customers</code></td><td>registered callers: name, since when</td><td><span class="pill full">full</span></td></tr>
+          <tr><td><code>calls</code></td><td>per call: reason, outcome, tools, language, mood, length, turns, new or returning</td><td><span class="pill mask">masked</span></td></tr>
+          <tr><td><code>leads</code></td><td>Prism buying probability, timeline, tier, models asked about</td><td><span class="pill full">full</span></td></tr>
+          <tr><td><code>callback_shortlist</code></td><td>view: hot (≥&nbsp;70%) and warm <span style="white-space:nowrap">(40–70%)</span> buyers, likeliest first</td><td>from leads</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Full numbers stay only where someone must call back or a booking must be verified. 10 call reasons and 7 outcomes (<code>booked</code>, <code>handed_over</code>, ...) come from the caller's words and tools used: no model call. Row level security (no policies) leaves the tables readable only by the agent.</p>
+
+      <div class="sec-head"><h2><span class="num">7</span>Quality loop and delivery</h2></div>
+      <svg viewBox="0 0 340 112" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block" font-family="Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+        <defs>
+          <marker id="q" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+          <style>
+            .qt { font-size: 9px; font-weight: 700; fill: #0f1b2d; }
+            .qs { font-size: 9px; font-weight: 700; fill: #a8440a; }
+            .qm { font-size: 9px; font-weight: 700; fill: #1f3c93; }
+            .qd { font-size: 7.6px; fill: #475569; }
+          </style>
+        </defs>
+        <rect x="0" y="0" width="72" height="48" rx="6" fill="#eef2f6" stroke="#94a3b8"/>
+        <text class="qt" x="7" y="14">Pull request</text>
+        <text class="qd" x="7" y="27">GitHub Actions</text>
+        <text class="qd" x="7" y="38">on every PR</text>
+
+        <rect x="82" y="0" width="118" height="48" rx="6" fill="#fff" stroke="#334155"/>
+        <text class="qt" x="89" y="14">CI</text>
+        <text class="qd" x="89" y="27">ruff + 202 pytest tests,</text>
+        <text class="qd" x="89" y="38">real Postgres 16; web build</text>
+
+        <rect x="210" y="0" width="130" height="48" rx="6" fill="#fff3e9" stroke="#e8620c" stroke-width="1.3"/>
+        <text class="qs" x="217" y="14">Evals vs Sarvam-105B</text>
+        <text class="qd" x="217" y="27">101 scripted callers, real</text>
+        <text class="qd" x="217" y="38">tools; pass ≥ 90% of checks</text>
+
+        <path d="M72,24 L80,24" stroke="#334155" stroke-width="1.2" marker-end="url(#q)"/>
+        <path d="M200,24 L208,24" stroke="#334155" stroke-width="1.2" marker-end="url(#q)"/>
+        <path d="M275,48 L275,57 L36,57 L36,64" stroke="#334155" stroke-width="1.2" fill="none" marker-end="url(#q)"/>
+        <rect x="128" y="51" width="62" height="11" fill="#fff"/>
+        <text class="qd" x="132" y="59.5" font-weight="650" fill="#334155">merge to main</text>
+
+        <rect x="0" y="66" width="108" height="46" rx="6" fill="#eef2f6" stroke="#94a3b8"/>
+        <text class="qt" x="7" y="80">Agent → LiveKit Cloud</text>
+        <text class="qd" x="7" y="93">deploys itself on merge</text>
+        <text class="qd" x="7" y="104">(lk agent deploy)</text>
+
+        <rect x="116" y="66" width="108" height="46" rx="6" fill="#eef2f6" stroke="#94a3b8"/>
+        <text class="qt" x="123" y="80">Web → Vercel</text>
+        <text class="qd" x="123" y="93">Next.js app + token API</text>
+        <text class="qd" x="123" y="104">from the web/ folder</text>
+
+        <rect x="232" y="66" width="108" height="46" rx="6" fill="#ebf0fb" stroke="#1f3c93"/>
+        <text class="qm" x="239" y="80">Data → Neon</text>
+        <text class="qd" x="239" y="93">tables made on first call;</text>
+        <text class="qd" x="239" y="104">outlet data refresh job</text>
+      </svg>
+      <p class="note"><b>Deploy flow.</b> The first run creates the agent in the LiveKit region nearest India; each later merge touching <code>agent/</code> ships a new version. The image bakes in model weights and the places database; Postgres opens lazily, so a sleeping Neon database never delays the greeting.</p>
+      
+    </div>
+  </div>
+
+  <div class="next" style="margin-top:2.4mm">
+    <h3>Production next steps<small>what a real rollout adds</small></h3>
+    <ul>
+      <li><b>Phone lines:</b> LiveKit SIP trunk to the call-centre numbers; caller ID is already read from SIP.</li>
+      <li><b>Real systems:</b> dealer DMS and CRM for slots and bookings; send the SMS and WhatsApp confirmations.</li>
+      <li><b>Retrieval at scale:</b> hybrid embeddings + vector DB over official manuals and policies.</li>
+      <li><b>Operations:</b> dashboards on calls and leads, latency alerts, OTP before booking changes.</li>
+    </ul>
+  </div>
+
+  <div class="foot">
+    <span>Riya · architecture brief · page 2 of 2</span>
+    <span>github.com/tanejamuskan/Maruti_Sarvam · maruti-sarvam.vercel.app</span>
+  </div>
+</section>
+</body>
+</html>

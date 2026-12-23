@@ -6,41 +6,24 @@ Telugu, Kannada, Marathi, Bengali and more. She switches language mid-call when 
 
 > Prototype built on sample data for an interview assignment. Not an official Maruti Suzuki service.
 
-- **Live demo:** `<your Vercel URL>`
-- **Preview the in-call UI without a mic:** `<your Vercel URL>/?preview`
+- **Live demo:** https://maruti-sarvam.vercel.app
+- **Preview the in-call UI without a mic:** https://maruti-sarvam.vercel.app/?preview
+- **Architecture brief (2 pages):** [PDF](docs/architecture/Riya_Architecture_Brief.pdf) ·
+  [read on GitHub](docs/architecture/architecture.md)
+- **Board deck, Task 1 (AI transformation at Maruti):** [deck](task1_deck/20262312_Maruti_Sarvam_deck_vS.pdf) ·
+  [ROI model](task1_deck/Maruti_Sarvam_ROI_model_v3.xlsx)
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph Vercel["Web app (Next.js on Vercel)"]
-        UI[Voice UI in browser<br/>transcript + live cards]
-        API[/api/connection-details<br/>token + agent dispatch/]
-    end
-    subgraph LK["LiveKit Cloud (WebRTC SFU)"]
-        Room((Room))
-    end
-    subgraph Agent["Agent worker (Python, LiveKit Agents)"]
-        VAD[Silero VAD +<br/>turn detector]
-        STT[Sarvam Saaras<br/>streaming STT]
-        LLM[Sarvam-105B<br/>tool calling]
-        TTS[Sarvam Bulbul v3<br/>streaming TTS]
-        Tools[[Tools<br/>bookings · outlets · slots<br/>troubleshoot · FAQ search]]
-        KB[(FAQ, troubleshooting,<br/>catalog, outlets JSON)]
-        DB[(SQLite bookings<br/>+ optional webhook)]
-    end
-    UI -- "1. get token" --> API
-    UI <-- "mic audio / agent audio<br/>transcripts / UI events" --> Room
-    Room <--> VAD --> STT --> LLM --> TTS --> Room
-    LLM <--> Tools
-    Tools --> KB
-    Tools --> DB
-```
+![Riya architecture: browser, LiveKit Cloud, the agent worker with Sarvam Saaras, Sarvam-105B and Bulbul v3, tools, knowledge, Neon Postgres and post-call Sarvam Prism scoring](docs/architecture/architecture-diagram.png)
+
+The [architecture brief](docs/architecture/architecture.md) walks through every box, which model does what, and how
+Riya is kept reliable.
 
 **One turn of conversation**
 
 1. The browser streams mic audio over WebRTC to a LiveKit room. The agent worker is dispatched into the room
-   automatically (the token carries an agent dispatch with the caller's chosen greeting language).
+   automatically (the token carries an agent dispatch), greets the caller and picks up their language from speech.
 2. **Silero VAD** detects speech and the **LiveKit turn detector** decides when the caller has finished their thought,
    so the agent does not cut people off mid-sentence. Callers can interrupt the agent at any time (barge-in).
 3. **Sarvam Saaras** (streaming, `language=auto`, `codemix` mode) transcribes Indian-language and code-mixed
@@ -51,7 +34,7 @@ flowchart LR
 5. Before each reply is spoken, the agent detects the **script** of the text (Devanagari, Tamil, Latin, ...) and
    switches **Sarvam Bulbul**'s language to match, so replies always sound native even when the caller switches
    language.
-6. Structured events (booking confirmations, troubleshooting steps, FAQ answers, car info, latency) are pushed to
+6. Structured events (booking confirmations, troubleshooting steps, FAQ answers, car info, outlets) are pushed to
    the browser over the LiveKit data channel and rendered as live cards beside the transcript.
 
 ## Which model does what, and why
@@ -62,7 +45,8 @@ flowchart LR
 | Reasoning and tool calling | **Sarvam-105B** (`sarvam-105b`) | Sarvam's flagship, natively multilingual LLM with OpenAI-style tool calling. Reasoning is turned off for voice to cut time-to-first-token. Swappable to any OpenAI-compatible model with `LLM_PROVIDER=openai`. |
 | Text-to-speech | **Sarvam Bulbul v3** (streaming WebSocket) | Natural Indian voices in 11 languages; the same speaker (`ritu`) across languages keeps one consistent "Riya" persona. Pace and expressiveness follow the caller's mood on every reply (`maruti/emotion.py`); `SARVAM_TTS_PACE` and `SARVAM_TTS_TEMPERATURE` set the neutral voice. |
 | Voice activity detection | **Silero VAD** | Small, fast, runs on the worker CPU. |
-| End-of-turn detection | **LiveKit turn detector** | Uses meaning, not just silence, to decide when the caller is done. Fewer interruptions on long phone numbers and addresses. |
+| End-of-turn detection | **LiveKit turn detector** | An end-of-turn model that tells a pause from a finished thought, so long phone numbers and addresses aren't cut off. |
+| Lead scoring (after the call) | **Sarvam Prism** (`sarvam-prism`) | Scores each sales call's buying probability and timeline from the masked transcript, giving sales a hot/warm callback shortlist. Runs after the call, so it never adds latency. |
 | Noise cancellation | **LiveKit BVC** (on LiveKit Cloud) | Cleaner audio from noisy places such as roads and showrooms. |
 | Transport | **LiveKit** (WebRTC) | Low-latency audio, barge-in, data channel for UI events, managed agent dispatch. |
 | Knowledge retrieval | **BM25** over a curated JSON KB | The KB is small (43 FAQs, 22 guides), so lexical search is instant, deterministic and testable. The LLM rewrites any-language questions into English queries. At production scale, swap in embeddings + a vector DB. |
@@ -91,12 +75,17 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/assistant.py     Agent persona + tools exposed to the LLM, script-based TTS language switching
   maruti/desk.py          business logic behind tools (pure Python, unit-tested)
   maruti/knowledge.py     BM25 search, fuzzy model matching, reading a location into a map point, nearest outlets
-  maruti/bookings.py      slot availability + SQLite booking store
+  maruti/bookings.py      slot availability + store (Neon Postgres, or local SQLite): bookings, customers, calls, leads
+  maruti/call_log.py      each call's reason and outcome, for analytics
+  maruti/leads.py         post-call Sarvam Prism scoring into the sales callback shortlist
+  maruti/emotion.py       caller mood -> wording and Bulbul voice pace
+  maruti/language.py      caller language and reply script -> TTS language
+  maruti/call_guard.py    silence and call-length limits
   maruti/validation.py    phone / date / registration normalisation (handles spoken digits, Devanagari numerals)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  201 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  202 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -233,15 +222,16 @@ setting allows it.
 
 ## Evaluation
 
-`agent/evals/run_evals.py` plays 100 scripted callers against the real Sarvam-105B model and the real tools: the
-four required scenarios, buying, 19 tough callers (price traps, several requests at once, emergencies, a late office, an excited new owner) and 54 edge
+`agent/evals/run_evals.py` plays 101 scripted callers against the real Sarvam-105B model and the real tools: the
+four required scenarios, buying, 20 tough callers (price traps, several requests at once, emergencies, a late office, a caller who keeps saying no, an excited new owner) and 54 edge
 cases (every kind of location, privacy and prompt-injection attempts, Marathi, Bengali, Kannada, Tanglish and
 mid-call language switches). Each conversation is checked for the right tool calls and arguments, safety advice,
 replying in the caller's language, no re-asking, never repeating a reply, and a voice-friendly style (at most 40
 words and one question).
-Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
+Each scenario also states what a 10/10 answer looks like, printed beside its transcript for review, and the run fails
+if fewer than 90% of checks pass. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 201 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 202 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 
@@ -268,4 +258,4 @@ A public demo link attracts chit-chat and people testing the bot, so model usage
 - Authenticate callers by OTP; look up their vehicles and service history.
 - Replace BM25 with hybrid vector search over official manuals and policy documents.
 - Outbound campaigns (service reminders, lead follow-up), plus SIP/IVR integration for the call centre.
-- Evals: scripted multilingual scenario suites run in CI against the real LLM, call analytics dashboards.
+- Call analytics dashboards on the Neon `calls` and `leads` tables; latency alerts.
