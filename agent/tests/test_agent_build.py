@@ -66,6 +66,7 @@ def test_assistant_tools_have_schemas(tmp_path):
         "end_call",
         "reschedule_booking",
         "request_sales_callback",
+        "identify_caller",
     } <= set(tools)
     schema = build_legacy_openai_schema(tools["book_service"])
     params = schema["function"]["parameters"]
