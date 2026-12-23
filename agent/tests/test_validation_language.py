@@ -494,10 +494,16 @@ def test_after_the_first_reply_only_news_is_said_unless_asked_again():
     from maruti.assistant import with_language_hint
 
     ctx = ChatContext.empty()
+    ctx.add_message(role="assistant", content="Namaste, I'm Riya from Maruti Suzuki. How can I help you today?")
     ctx.add_message(role="user", content="When is the first service due?")
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
     ctx.add_message(role="assistant", content="The first free service is at 1 month or 1,000 km. Shall I book it?")
     ctx.add_message(role="user", content="Pune, Shivajinagar")
-    assert "Say only what's new" in with_language_hint(ctx).items[-1].text_content
+    reminder = with_language_hint(ctx).items[-1].text_content
+    assert "Say only what's new" in reminder
+    assert 'You already said: "The first free service is at 1 month or 1,000 km."' in reminder
+    assert "Shall I book" not in reminder
     ctx.add_message(role="user", content="Sorry, can you say that again?")
+    assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
+    ctx.add_message(role="user", content="Now the brake pedal goes all the way down.")
     assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content

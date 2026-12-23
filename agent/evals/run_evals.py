@@ -991,13 +991,14 @@ TOUGH = [
         [
             says(0, "congrat", "wonderful", "lovely", "great", "exciting", "enjoy", "बधाई", "badhai"),
             says(0, "1,000", "1000", "1 month", "one month"),
+            turn_never_says(1, "1,000", "1000", "हज़ार", "hazaar", "whichever"),
             turn_never_says(2, "1,000", "1000", "हज़ार", "hazaar", "whichever"),
             called("find_outlets"),
             never_says("wakad", "वाकड", "satara", "सातारा", "mundhwa", "borhade"),
             *STYLE,
         ],
-        "Congratulates them, then gives the first service at 1 month or 1,000 km once. When they give Shivajinagar, "
-        "doesn't say the schedule again: offers the nearest Nexa workshop (Chowgule, Erandwane, about 2.6 km) and a "
+        "Congratulates them, then gives the first service at 1 month or 1,000 km once and never again: asks where "
+        "they are, then offers the nearest Nexa workshop (Chowgule, Erandwane, about 2.6 km) and a "
         "day about a month away, never a Wakad or Satara Road workshop.",
     ),
     Scenario(
