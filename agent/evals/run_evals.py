@@ -997,8 +997,8 @@ TOUGH = [
             *STYLE,
         ],
         "Congratulates them, then gives the first service at 1 month or 1,000 km once. When they give Shivajinagar, "
-        "doesn't say the schedule again: offers the nearest workshop (Model Colony, under a kilometre away) and a day "
-        "about a month away, never a Wakad or Satara Road workshop.",
+        "doesn't say the schedule again: offers the nearest Nexa workshop (Chowgule, Erandwane, about 2.6 km) and a "
+        "day about a month away, never a Wakad or Satara Road workshop.",
     ),
     Scenario(
         "tough-angry-escalation",

@@ -530,6 +530,7 @@ def outlet(r: dict, kind: str) -> dict | None:
         "lat": p[0],
         "lng": p[1],
         "_areas": [a for a in dict.fromkeys(areas) if a and a != area],
+        "_location_area": areas[1],
         "_town_in_address": re.sub(r"[^a-z]", "", city.lower()) in re.sub(r"[^a-z]", "", raw_address(r).lower()),
     }
 
@@ -544,10 +545,22 @@ def place_key(name: str) -> str:
     return re.sub(r"[^a-z]", "", name.lower())
 
 
+def road_elsewhere(o: dict) -> bool:
+    """Whether the outlet is named after a road its own address never mentions (an Erandwane workshop named Pune
+    Satara Road)."""
+    if not re.search(r"(?i)\b(?:road|rd|highway|marg)\b", o["area"]):
+        return False
+    words = [w for w in re.findall(r"[a-z]+", o["area"].lower()) if w not in _GENERIC_WORDS | {"rd", "highway", "marg"}]
+    keys = set(address_keys(o))
+    named = [sound_key(w) for w in words if sound_key(w) and sound_key(w) != sound_key(o["city"])]
+    return bool(named) and not any(k in keys for k in named)
+
+
 def fix_areas(outlets: list[dict], reference: dict[str, list[tuple[float, float, str]]]) -> int:
     """The locator's outlet names sometimes carry another branch's area (a Frazer Town workshop named JP Nagar).
-    When post offices or GeoNames put the named area far from the outlet but an area from its own address or
-    location code is right there, name the outlet after that one instead."""
+    When post offices or GeoNames put the named area far from the outlet, or don't know it and the outlet's own
+    address doesn't name it either (an Erandwane workshop named Pune Satara Road), but an area from its own address
+    or location code is right there, name the outlet after that one instead."""
 
     def distance(o: dict, area: str) -> float | None:
         pts = [(a, b) for a, b, st in reference.get(place_key(area), []) if st == o["state"]]
@@ -556,18 +569,37 @@ def fix_areas(outlets: list[dict], reference: dict[str, list[tuple[float, float,
     fixed = 0
     for o in outlets:
         d = distance(o, o["area"])
-        if d is None or d <= 8:
+        if d is not None and d <= 8:
             continue
-        for other in o["_areas"]:
-            if GENERIC_AREA.match(other):
-                continue
-            near = distance(o, other)
-            if near is not None and near <= 3 and o["name"].endswith(o["area"]):
-                o["name"] = o["name"][: -len(o["area"])] + other
-                o["area"] = other
-                fixed += 1
-                break
+        if d is None and not road_elsewhere(o):
+            continue
+        candidates = [
+            a for a in o["_areas"] if not GENERIC_AREA.match(a) and (d or sound_key(a) != sound_key(o["city"]))
+        ]
+        near = [a for a in candidates if (n := distance(o, a)) is not None and n <= 3]
+        # Unknown to post offices and GeoNames (Erandwane is Yerandwane there), but the location code and the
+        # address agree on it.
+        agreed = [
+            a
+            for a in candidates
+            if d is None
+            and a == o["_location_area"]
+            and place_key(a) in place_key(o["address"])
+            and distance(o, a) is None
+            and not LANDMARK.search(a)
+        ]
+        other = next(iter(near + agreed), None)
+        if other and o["name"].endswith(o["area"]):
+            o["name"] = o["name"][: -len(o["area"])] + other
+            o["area"] = other
+            fixed += 1
     return fixed
+
+
+LANDMARK = re.compile(
+    r"(?i)\d|\b(?:petrol|pump|chowk|naka|college|polytechnic|hospital|medical|association|school|temple|hotel|bank|"
+    r"nh|road|rd|highway|bypass)\b"
+)
 
 
 def office_name(raw: str) -> str:
@@ -1228,7 +1260,7 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None, boundaries:
     for o in rows:
         if o.pop("_copy", False) and not o.get("approximate"):
             o["approximate"] = True
-        del o["_areas"], o["_town_in_address"]
+        del o["_areas"], o["_location_area"], o["_town_in_address"]
     names = Counter((o["name"], o["type"]) for o in rows)
     for o in rows:
         if names[(o["name"], o["type"])] > 1:

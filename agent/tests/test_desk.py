@@ -355,6 +355,13 @@ def test_outlets_outside_their_own_pin_code_are_moved_into_it(desk):
     assert kb.km((bhumkar["lat"], bhumkar["lng"]), kb.pin_place("411016").point) > 8
 
 
+def test_an_outlet_named_after_a_road_its_address_never_mentions_takes_its_address_area(desk):
+    # The locator names Chowgule's Erandwane Nexa workshop "Pune Satara Road"; a Shivajinagar caller heard Satara Road.
+    names = [o["name"] for o in desk.outlets("Pune", "service", model_name="Baleno", near="411016")["outlets"]]
+    assert "Nexa Service Chowgule Industries, Erandwane" in names
+    assert not any("Satara" in n for n in names), names
+
+
 def test_two_named_towns_get_one_outlet_each(desk):
     res = desk.outlets("Gurgaon", "test_drive", near="Noida")
     assert {res["searched_near"], res["also_near"]["searched_near"]} == {"Gurugram", "Noida"}
