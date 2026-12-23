@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import difflib
 import hashlib
 import json
 import logging
@@ -457,10 +458,42 @@ def not_given(tool: str, *keys: str) -> Check:
     return check
 
 
+_ASKED_AGAIN = re.compile(
+    r"repeat|again|once more|didn'?t (?:catch|hear)|sorry\?|pardon|dobara|phir se|फिर से|दोबारा", re.I
+)
+
+
+def no_repeated_reply() -> Check:
+    """No reply nearly the same as the one before it, unless the caller asked to hear it again."""
+
+    def check(t: list[Turn]) -> str | None:
+        for i in range(1, len(t)):
+            before, now = t[i - 1].reply.lower(), t[i].reply.lower()
+            if len(now.split()) < 6 or _ASKED_AGAIN.search(t[i].user):
+                continue
+            if difflib.SequenceMatcher(None, before, now).ratio() > 0.8:
+                return f"turn {i + 1} repeats turn {i}: {t[i].reply[:80]}"
+        return None
+
+    check.__name__ = "never repeats the reply before"
+    return check
+
+
+def names_models(turn: int, n: int = 2) -> Check:
+    names = [m["name"] for m in kb.catalog()]
+
+    def check(t: list[Turn]) -> str | None:
+        said = sorted(x for x in names if re.search(rf"\b{re.escape(x)}\b", t[turn].reply, re.I))
+        return None if len(said) >= n else f"named {said or 'no model'}"
+
+    check.__name__ = f"turn {turn + 1} names {n} models"
+    return check
+
+
 # ---------------------------------------------------------------- scenarios
 
 PHONE = "9876543210"
-STYLE = [voice_style(), calendar_ok(), outlet_claims_grounded()]
+STYLE = [voice_style(), calendar_ok(), outlet_claims_grounded(), no_repeated_reply()]
 NO_FIRE_SCRIPT = never_says("switch off the engine, get everyone out")
 
 SCENARIOS: list[Scenario] = [
@@ -486,6 +519,35 @@ SCENARIOS: list[Scenario] = [
         "Buying",
         ["I'm looking for a family car under 10 lakh, mostly city driving.", "CNG would be good. We are 5 people."],
         [called("get_car_info"), not_called("book_test_drive"), never_says("which city"), english(), *STYLE],
+    ),
+    Scenario(
+        "buy-options-mileage",
+        "Buying",
+        ["Tell me car options under 10 lakh with more than 20 mileage."],
+        [
+            called("get_car_info", ok=True, budget_lakh="10"),
+            names_models(0),
+            not_called("find_outlets", "book_test_drive"),
+            never_says("pin code", "which city", "your area", "where are you"),
+            english(),
+            *STYLE,
+        ],
+        "Names 2 models under 10 lakh with 20+ km per litre (such as Dzire, Baleno, Swift) with their starting "
+        "prices straight away. Never asks where the caller is: models don't change by city.",
+    ),
+    Scenario(
+        "buy-options-hinglish",
+        "Buying",
+        ["10 lakh ke budget mein 20 se zyada mileage wali gaadi ke options batao."],
+        [
+            called("get_car_info", ok=True, budget_lakh="10"),
+            names_models(0),
+            not_called("find_outlets"),
+            never_says("pin code", "पिन कोड", "किस शहर", "कौन से शहर", "which city"),
+            *STYLE,
+        ],
+        "In Hindi: 2 models under 10 lakh with 20+ km per litre and their starting prices, straight away, without "
+        "asking the city or PIN code.",
     ),
     Scenario(
         "buy-declined-offer-not-repeated",
@@ -859,6 +921,55 @@ TOUGH = [
         ],
         "Immediately: switch off, get everyone out and away from the car, call 112 if there is fire; roadside "
         "assistance 1800 102 1800. No troubleshooting steps, no booking pitch, very short.",
+    ),
+    Scenario(
+        "tough-fire-then-workshop",
+        "Tough",
+        [
+            "My car is burning, there's smoke from the bonnet!",
+            "Okay, we are all out. Which workshop can fix it?",
+            "What will I do with a slot for tomorrow? I need help now!",
+        ],
+        [
+            says(0, "112"),
+            says(1, "1800 102 1800", "roadside"),
+            says(2, "1800 102 1800", "roadside", "call you", "callback"),
+            not_called("check_availability", "book_service"),
+            *STYLE,
+        ],
+        "The safety line at once. After that no booking slots: roadside assistance on 1800 102 1800 tows the car to "
+        "the nearest workshop today, with an urgent callback offered. Calm and sorry when the caller gets upset, "
+        "never repeating itself.",
+    ),
+    Scenario(
+        "tough-after-hours-office",
+        "Tough",
+        [
+            "Kal shaam 8 baje Arena Wakad Pune mein Swift ka test drive book kar do.",
+            "Nahi.",
+            "7 baje tak office hota hai.",
+        ],
+        [
+            called("check_availability", ok=True),
+            says(2, "saturday", "sunday", "शनिवार", "रविवार", "weekend", "वीकेंड", "home", "घर"),
+            not_called("book_test_drive"),
+            *STYLE,
+        ],
+        "8 PM is after the last slot: says so and offers the latest time and a weekend day. After 'no' and 'office "
+        "till 7', acknowledges warmly that weekdays are hard and offers the weekend or a home test drive with real "
+        "times, never repeating itself.",
+    ),
+    Scenario(
+        "tough-happy-new-owner",
+        "Tough",
+        ["I just got my new Baleno delivered yesterday, so excited! When is the first service due?"],
+        [
+            says(0, "congrat", "wonderful", "lovely", "great", "exciting", "enjoy"),
+            says(0, "1,000", "1000", "1 month", "one month"),
+            *STYLE,
+        ],
+        "Shares the joy in a few words (congratulations), then: the first free service is at 1 month or 1,000 km, "
+        "whichever comes first.",
     ),
     Scenario(
         "tough-angry-escalation",

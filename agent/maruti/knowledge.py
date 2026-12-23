@@ -193,11 +193,19 @@ def find_model(name: str) -> dict[str, Any] | None:
     return by_norm[close[0]] if close else None
 
 
+def mileage_figure(model: dict[str, Any], fuel: str | None = None) -> float | None:
+    """The top mileage the catalogue gives: km per kg for CNG, else km per litre; None for an electric car."""
+    unit = "kg" if "cng" in _norm(fuel or "") else "litre"
+    m = re.search(rf"(\d+(?:\.\d+)?) km per {unit}", model["mileage"])
+    return float(m.group(1)) if m else None
+
+
 def recommend_models(
     budget_lakh: float | None = None,
     fuel: str | None = None,
     seats: int | None = None,
     limit: int = 3,
+    min_mileage: float | None = None,
 ) -> list[dict[str, Any]]:
     """Models that fit a buyer's needs, best fit first.
 
@@ -213,6 +221,8 @@ def recommend_models(
         if fuel_key and not any(fuel_key in _norm(f) or _norm(f) in fuel_key for f in m["fuels"]):
             continue
         if seats and not (seats <= m["seats"] <= seats + 1):
+            continue
+        if min_mileage and (mileage_figure(m, fuel) or 0) < min_mileage:
             continue
         picks.append(m)
     picks.sort(key=lambda m: (m["price_lakh"][0], m["price_lakh"][1]), reverse=True)

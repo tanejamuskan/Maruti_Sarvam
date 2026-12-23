@@ -23,6 +23,7 @@ from livekit.plugins import openai, sarvam, silero
 
 from maruti.assistant import MarutiAssistant, publish_ui_event
 from maruti.call_guard import CallGuard
+from maruti.emotion import NEUTRAL_PACE, NEUTRAL_TEMPERATURE
 from maruti.knowledge import stt_keyterms, warm_up
 from maruti.language import TTS_LANGUAGES
 from maruti.prompts import greeting_for
@@ -80,7 +81,8 @@ def build_tts(language: str):
         model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
         speaker=os.getenv("SARVAM_TTS_SPEAKER", "ritu"),
         target_language_code=language,
-        pace=float(os.getenv("SARVAM_TTS_PACE", "1.05")),
+        pace=NEUTRAL_PACE,
+        temperature=NEUTRAL_TEMPERATURE,
         enable_preprocessing=True,
         speech_sample_rate=24000,
     )

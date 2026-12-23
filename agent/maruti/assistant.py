@@ -6,14 +6,15 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterable, AsyncIterator
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Literal
 
 from livekit import rtc
 from livekit.agents import Agent, ModelSettings, RunContext, ToolError, function_tool, get_job_context, llm
 
 from .bookings import Booking
-from .desk import SupportDesk
+from .desk import ROADSIDE_ASSISTANCE, SupportDesk
+from .emotion import GUIDANCE, VOICE, Mood, caller_mood
 from .knowledge import catalog, safety_line
 from .language import TTS_LANGUAGES, caller_language, detect_tts_language, reply_language_hint
 from .prompts import build_instructions
@@ -147,11 +148,33 @@ BREVITY_HINT = (
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
     r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|warning light|dashboard light|"
-    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|ब्रेक|धुआ|आग|not cooling|"
+    r"light came on|knock|rattl|clicking|grinding|squeal|vibrat|dhuan|aag lag|burn|jal rah|ब्रेक|धुआ|आग|जल रह|"
+    r"not cooling|"
     r"isn'?t cooling|warm air|ठंडी नहीं|ठंडा नहीं|ತಣ್ಣಗಾಗುತ್ತಿಲ್ಲ|குளிரவில்லை|చల్లగా లేదు",
     re.I,
 )
 _BOOKING = re.compile(r"\bbook|appointment", re.I)
+_CAR_OPTIONS = re.compile(
+    r"\boptions?\b|suggest|recommend|which cars?\b|what cars?\b|kaun ?si|kon ?si|best cars?\b|cars? (?:under|within|below)|"
+    r"ऑप्शन|विकल्प|सुझा|कौन ?सी",
+    re.I,
+)
+_NEEDS = re.compile(r"lakh|\blac\b|budget|mileage|average|seater|family|\bcng\b|लाख|बजट|माइलेज", re.I)
+_BUDGET = re.compile(r"lakh|\blac\b|लाख|\d\s?l\b", re.I)
+# A no to an offered time, or a reason it doesn't suit ("7 tak office hota hai").
+_DECLINE = re.compile(
+    r"^\s*(?:no|nope|nah|nahi|nahin|nai|na)\b|not possible|can'?t|cannot|won'?t work|doesn'?t (?:work|suit)|not free|"
+    r"\bbusy\b|\boffice\b|\bwork(?:ing)? till\b|\bkaam\b|\bjob\b|नहीं|ऑफिस|ऑफ़िस|दफ्तर|काम",
+    re.I,
+)
+_HELP_NOW = re.compile(
+    r"workshop|service cent|mechanic|garage|\btow|repair|\bfix|\bhelp\b|what (?:do|will|should|can) i do|kya kar|ab kya|"
+    r"\babhi\b|right now|\btoday\b|\bnow\b|urgent|\bslot|वर्कशॉप|मैकेनिक|मदद|अभी|क्या करूँ|क्या करूं",
+    re.I,
+)
+_URGENT = re.compile(r"\bnow\b|\btoday\b|\babhi\b|urgent|right away|अभी|आज", re.I)
+_SEVERE = re.compile(r'"severity":\s*"(?:critical|high)"')
+_OFFERED_TIME = re.compile(r"\d\s?(?:AM|PM)\b|\d\s?baje|\d\s?बजे", re.I)
 _CHANGE = re.compile(r"\b(?:actually|instead|rather|change|make it|switch|no,? wait)\b|बदल|की जगह", re.I)
 _PRICE_ASK = re.compile(r"\bprice|\bcost|how much|on-?road|kitne ka|ki(?:ee)?mat|keemat|कीमत|दाम", re.I)
 _BYE = re.compile(r"\b(?:bye|goodbye|that'?s all|that is all|nothing else)\b|बाय|बस इतना ही", re.I)
@@ -210,9 +233,14 @@ _PAST_DAY = re.compile(
     r"\bbook\b[^.?]{0,60}\b(?:yesterday|last (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
     re.I,
 )
-_FIRE = re.compile(r"\b(?:smoke|smoking|flames?|fire)\b(?! extinguisher)|धुआं|धुआँ|आग", re.I)
+_FIRE = re.compile(
+    r"\b(?:smoke|smoking|flames?|fire|burning|caught fire|aag|dhuan|dhua)\b(?! extinguisher)|"
+    r"\bjal (?:rahi|raha|gayi|gaya)\b|धुआं|धुआँ|आग|जल रह|जल गय",
+    re.I,
+)
 _NOT_FIRE = re.compile(
-    r"\b(?:no|not|without|any)\s+(?:\w+\s+)?(?:smoke|fire|flames?)\b|smell\w*\s+(?:like|of)\s+smoke|exhaust|silencer|"
+    r"\b(?:no|not|without|any)\s+(?:\w+\s+)?(?:smoke|fire|flames?)\b|smell\w*\s+(?:like|of)\s+(?:smoke|burn)|"
+    r"burning smell|smell of burning|exhaust|silencer|"
     r"tail ?pipe|\bhurt|injur|bleed|ambulance|unconscious|घायल|चोट",
     re.I,
 )
@@ -297,6 +325,22 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             " Smoke or fire: say this line now, word for word in the caller's language, plus at most one short "
             f'question, and call no tool yet: "{safety_line("fire-smoke")}"'
         )
+    callers = [i.text_content or "" for i in items if i.type == "message" and i.role == "user"]
+    emergency = any(
+        i.type == "function_call_output" and i.name == "troubleshoot" and _SEVERE.search(i.output) for i in items
+    ) or any(_FIRE.search(u) and not _NOT_FIRE.search(u) for u in callers[:-1])
+    if (
+        emergency
+        and _HELP_NOW.search(text)
+        and not (_BOOKING.search(text) and not _URGENT.search(text))
+        and "transfer_to_human" not in called_this_turn
+    ):
+        return (
+            " After this emergency, offer no booking slot. In a few caring words, say roadside assistance on "
+            f"{ROADSIDE_ASSISTANCE} will tow the car to the nearest workshop today, name that workshop and its phone if "
+            "find_outlets gave them, and offer an urgent callback from a person (transfer_to_human). Never repeat your "
+            "last reply."
+        )
     leaving = _BYE.search(text) and (re.search(r"\bbye\b|goodbye|बाय", text, re.I) or len(text.split()) <= 8)
     if leaving and "end_call" not in called_this_turn:
         return " They are ending the call: say a one-line goodbye and call end_call in the same reply, asking nothing."
@@ -369,6 +413,22 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
             " They gave a day: call check_availability for the day they said now, at the outlet they chose or else "
             "the first one listed, instead of asking whether to check."
         )
+    if (
+        _DECLINE.search(text)
+        and _OFFERED_TIME.search(before)
+        and not _TEN_DIGITS.search(before + " " + text)
+        and _BOOKING_FLOW.search(asked)
+        and not called_this_turn - {"check_availability"}
+    ):
+        today = today_ist()
+        sat = next(today + timedelta(days=i) for i in range(1, 8) if (today + timedelta(days=i)).weekday() == 5)
+        days = " or ".join(f"{x.strftime('%A')}, {x.day} {x.strftime('%B')}" for x in (sat, sat + timedelta(days=1)))
+        return (
+            " They turned that time down. First acknowledge it warmly in a few words that fit what they said (a "
+            "late office makes weekdays hard), then offer something you haven't offered yet: the weekend ("
+            f"{days}), a home test drive, another day or a callback, calling check_availability before you name a "
+            f'time. Never repeat your last reply: "{before[:200]}"'
+        )
     lookups = [i.output for i in items if i.type == "function_call_output" and i.name == "find_outlets"]
     wants = [k for k, asks in (("hours", _ASKS_HOURS), ("phone", _ASKS_PHONE)) if asks.search(text)]
     asks = _REQUEST.search(text) and not _TEN_DIGITS.search(text)
@@ -393,6 +453,14 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         and "book_service" not in called
         else ""
     )
+    if _CAR_OPTIONS.search(text) and _NEEDS.search(text) and not models and "get_car_info" not in called_this_turn:
+        if _BUDGET.search(text):
+            return (
+                " They want car suggestions: call get_car_info now with budget_lakh, plus min_mileage, fuel or seats "
+                "if they gave them, and no model_name, then name 2 models with their starting price. Don't ask where "
+                "they are: models and prices are the same everywhere."
+            )
+        return " They want car suggestions: ask their budget in a few words, not where they are."
     if (
         _OUTLET.search(text)
         and (_PIN.search(text) or _ASKS.search(text))
@@ -455,6 +523,8 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     ctx = chat_ctx.copy()
     last = users[-1]
     extra = tool_hint(chat_ctx, last.text_content or "")
+    feel = GUIDANCE[caller_mood([m.text_content or "" for m in users])]
+    extra = f" {feel}{extra}" if feel else extra
     after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
     reminder = f"[{hint}]" if after_tool else f"[{hint} {BREVITY_HINT}{extra}]"
@@ -477,6 +547,8 @@ class MarutiAssistant(Agent):
         self.stt_language: str | None = None
         self.tts_language = initial_language
         self.recent_caller_text = ""
+        self.mood: Mood = "neutral"
+        self.voice_mood: Mood = "neutral"
 
     async def tts_node(self, text: AsyncIterable[str], model_settings: ModelSettings) -> AsyncIterator[rtc.AudioFrame]:
         it = text.__aiter__()
@@ -496,6 +568,12 @@ class MarutiAssistant(Agent):
                 await publish_ui_event({"type": "language", "data": {"code": lang}})
             except Exception:
                 logger.exception("failed to switch TTS language to %s", lang)
+        if self.mood != self.voice_mood and hasattr(tts, "update_options"):
+            try:
+                tts.update_options(**VOICE[self.mood])
+                self.voice_mood = self.mood
+            except Exception:
+                logger.exception("failed to set the voice for a %s caller", self.mood)
 
         async def replay() -> AsyncIterator[str]:
             for c in head:
@@ -520,6 +598,7 @@ class MarutiAssistant(Agent):
         users = [i.text_content or "" for i in chat_ctx.items if i.type == "message" and i.role == "user"]
         said = users[-1] if users else ""
         self.recent_caller_text = " ".join(users[-3:])
+        self.mood = caller_mood(users)
         held: list[llm.ChatChunk | str] = []
         first, in_first, looks_up, hands_over = "", True, False, False
         async for chunk in Agent.default.llm_node(self, with_language_hint(chat_ctx), tools, model_settings):
@@ -579,6 +658,7 @@ class MarutiAssistant(Agent):
         budget_lakh: float | None = None,
         fuel: str | None = None,
         seats: int | None = None,
+        min_mileage: float | None = None,
     ) -> str:
         """Maruti Suzuki catalogue: body type, indicative price, fuel options, seats, mileage and highlights.
         With model_name, returns that model. Without it, returns up to 3 models that fit the caller's budget, fuel
@@ -592,9 +672,15 @@ class MarutiAssistant(Agent):
             fuel: "Petrol", "CNG", "Strong Hybrid" or "Electric", if the caller has a preference.
             seats: How many people usually travel, if the caller gave a number ("a small family" is not one).
                 Leave it out with model_name.
+            min_mileage: The mileage the caller asked for, in km per litre (km per kg for CNG), e.g. 20 for "20+
+                mileage". Leave it out if they gave no figure, and with model_name.
         """
         if not model_name:
-            return _json(await self._call(self.desk.suggest_models, budget_lakh or None, fuel, seats or None))
+            return _json(
+                await self._call(
+                    self.desk.suggest_models, budget_lakh or None, fuel, seats or None, min_mileage or None
+                )
+            )
         info = await self._call(self.desk.car_info, model_name)
         await publish_ui_event({"type": "car_info", "data": info})
         return _json(info)
