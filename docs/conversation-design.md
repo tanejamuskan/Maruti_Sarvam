@@ -49,7 +49,7 @@ so every place in India gets an answer: the nearest outlets, nearest first, with
 | An area alone ("Koramangala", "Andheri West") | Resolved to its city automatically. If the name exists in several cities ("Indiranagar"), asks which city, offering the likely one; a big city with outlets nearby wins outright (Andheri is Mumbai). **[eval]** |
 | Only a city ("Pune", "Bangalore", "Bombay") | Aliases and Hindi names resolve. A big city has many outlets, so Riya says how many there are ("Pune has 12 Nexa showrooms"), names one, calls none of them closest, and asks for the area or PIN code. |
 | Two towns ("I live in Noida but work in Gurgaon") | `find_outlets(location=one, near=other)`: one outlet in each, and Riya asks which suits. **[eval: edge-loc-two-places]** |
-| A state ("Maharashtra", "UP") or region ("Delhi NCR") | Asks which city or area, naming two or three main towns. **[eval]** |
+| A state ("Maharashtra", "UP") or region ("Delhi NCR") | Says how many towns have one and asks which city or area, naming two or three main towns as examples. **[eval]** |
 | An area Riya can't place | Lists outlets near the city centre and asks for the PIN code. |
 | An outlet whose exact spot is unknown | Ranked behind measured ones and described as "somewhere in Jaipur", never with a distance. |
 | Hours or phone number | Given only when the caller asks; find_outlets leaves them out otherwise, and a later question triggers a fresh lookup. **[eval: edge-showroom-phone, buy-declined-offer-not-repeated]** |

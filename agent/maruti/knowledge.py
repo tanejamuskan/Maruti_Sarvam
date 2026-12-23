@@ -686,6 +686,20 @@ def _showrooms_by_city() -> Counter:
     return Counter((o["city"], o["state"]) for o in outlets() if o["type"] == "showroom")
 
 
+def towns_with(state: str, outlet_type: str, channel: str | None = None) -> int:
+    """How many towns in a state or region have an outlet of this type (and channel, for showrooms)."""
+    region = _dealers()["regions"].get(state)
+    return len(
+        {
+            o["city"]
+            for o in outlets()
+            if o["type"] == outlet_type
+            and (channel is None or outlet_type == "workshop" or o["channel"] == channel)
+            and (o["city"] in region if region else o["state"] == state)
+        }
+    )
+
+
 def top_cities(state: str, limit: int = 6) -> list[str]:
     """A state's main towns for outlets (most showrooms of their own, suburbs of a listed city left out), or the
     cities of a region such as Delhi NCR."""

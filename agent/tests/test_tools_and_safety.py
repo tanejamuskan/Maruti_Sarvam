@@ -99,7 +99,7 @@ async def test_the_llm_hears_hours_and_phones_only_when_asked_but_the_card_keeps
     assert "sells" not in two["also_near"]["outlets"][0] and cards[1]["data"]["also_near"]["outlets"][0]["sells"]
     agent.recent_caller_text = "Which showrooms are in Pune? What are their timings and phone numbers?"
     asked = json.loads(await agent.find_outlets(None, "Pune", "buy"))
-    assert asked["hours"] and all(o["phone"] for o in asked["outlets"])
+    assert "hours" not in asked and all(o["hours"] and o["phone"] for o in asked["outlets"])
     assert len(asked["outlets"]) == 1 and len(cards[-1]["data"]["outlets"]) > 1
     assert "outlets_in_city" not in asked and "outlets_in_city" not in two
 

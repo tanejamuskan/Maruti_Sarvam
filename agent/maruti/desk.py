@@ -289,7 +289,11 @@ class SupportDesk:
             area = place.name.split(",")[0]
             return f"{first['name']} is in {area} itself. Say it is in {area} and suggest it{which}"
         say = f"Say how far it is from {place.name.split(',')[0]}, suggest it" if place.kind == "area" else "Suggest it"
-        return f"{first['name']} is the closest to {place.name}, {_how_far(d, first, place)}. {say} and move on{which}"
+        town = f" in {first['city']}" if place.kind == "pin" and first["city"] not in first["name"] else ""
+        return (
+            f"{first['name']}{town} is the closest to {place.name}, {_how_far(d, first, place)}. {say} and move on"
+            f"{which}"
+        )
 
     def outlets(
         self, location: str, purpose: OutletPurpose, model_name: str | None = None, near: str | None = None
@@ -312,14 +316,17 @@ class SupportDesk:
                 f"city, offering {places[0]} as the likely one, then call find_outlets again.",
             }
         if found.place is None and found.state:
-            cities = kb.top_cities(found.state)
+            cities = kb.top_cities(found.state)[:3]
+            towns = kb.towns_with(found.state, outlet_type, channel)
+            named = ", ".join(cities[:-1]) + f" and {cities[-1]}" if len(cities) > 1 else "".join(cities)
+            where = f"{towns} towns and cities, such as {named}" if towns > len(cities) else named
             return {
                 "region": found.state,
-                "cities": cities[:3],
+                "cities": cities,
                 "hours": kb.outlet_hours(outlet_type),
                 "outlets": [],
-                "suggestion": f"{found.state} has {label}s in many places. Ask which city or area the caller is in, "
-                f"naming two or three of these: {', '.join(cities[:3])}.",
+                "suggestion": f"{found.state} has {label}s in {where}. Ask which city or area the caller is in, "
+                "naming these as examples.",
             }
         if found.place is None:
             raise ValidationError(

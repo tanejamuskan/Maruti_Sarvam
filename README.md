@@ -95,7 +95,7 @@ agent/                    Python voice agent (LiveKit Agents)
   maruti/prompts.py       system prompt + greetings in 7 languages
   maruti/data/            FAQ, troubleshooting guides, car catalog; dealers.json (every showroom and workshop) and
                           places.json.gz (PIN codes and localities), built by scripts/build_dealers.py
-  tests/                  171 tests, incl. full conversations through AgentSession with a scripted LLM
+  tests/                  173 tests, incl. full conversations through AgentSession with a scripted LLM
 web/                      Next.js 15 web app (deploys to Vercel)
   app/api/connection-details/route.ts   issues LiveKit tokens + agent dispatch, per-IP rate limit
   components/VoiceApp.tsx               landing, call view, visualizer, data-channel cards
@@ -122,8 +122,9 @@ accessory counters, warehouses and True Value (pre-owned) outlets, which the loc
   an outlet filed under the wrong town or given another branch's coordinates (a Mahim showroom at the Thane
   showroom's spot) is placed by its PIN code and area, cross-checked with post offices and GeoNames; one whose
   exact spot stays unknown is marked approximate, ranked behind measured ones and never quoted with a distance.
-  Names are cleaned for speech (Sector 18, RG Baruah Road, GT Road for G.t.road). A few slips remain, such as a Tripunithura workshop
-  listed at Edappally.
+  A handful that the post offices can't correct (too few offices with coordinates) are placed by hand in `PLACED`,
+  such as the OMR showroom that carried the Kilpauk showroom's spot. Names are cleaned for speech (Sector 18,
+  RG Baruah Road, GT Road for G.t.road). A few slips remain, such as a Tripunithura workshop listed at Edappally.
 - **Actions → Refresh dealer data → Run workflow** re-runs all of it in GitHub Actions and commits the result
   (the endpoints answer from GitHub's runners).
 
@@ -190,7 +191,7 @@ mid-call language switches). Each conversation is checked for the right tool cal
 replying in the caller's language, no re-asking, and a voice-friendly style (at most 40 words and one question).
 Each scenario also states what a 10/10 answer looks like, for a model-graded review. It runs on every pull request (GitHub Actions, "Conversation evals"), and the full transcripts
 appear in the run summary. `docs/conversation-design.md` lists every conversation branch and the eval that covers
-it. Plain unit tests (`pytest`, 171 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
+it. Plain unit tests (`pytest`, 173 tests, some with a scripted LLM) cover the booking engine, slot rules and tools.
 
 ## Latency
 

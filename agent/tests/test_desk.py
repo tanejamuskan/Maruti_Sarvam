@@ -231,6 +231,8 @@ def test_states_and_regions_ask_for_the_city(desk):
     mh = desk.outlets("Maharashtra", "buy")
     assert mh["region"] == "Maharashtra" and mh["outlets"] == [] and mh["hours"]
     assert {"Mumbai", "Pune"} <= set(mh["cities"]) and "Ask which city" in mh["suggestion"]
+    # Three towns are examples, not the whole list.
+    assert re.search(r"showrooms in \d{3} towns and cities, such as", mh["suggestion"])
     assert desk.outlets("महाराष्ट्र", "service")["region"] == "Maharashtra"
     assert {"Delhi", "Gurugram", "Noida"} <= set(desk.outlets("Delhi NCR", "buy", "Swift")["cities"])
     assert desk.outlets("Kerala", "buy")["cities"][:3] == ["Kochi", "Kozhikode", "Thiruvananthapuram"]
@@ -312,6 +314,7 @@ def test_home_test_drive_needs_address_and_reg_number_is_optional(desk):
 def test_closest_outlets_by_pincode_and_area(desk):
     by_pin = desk.outlets("411045", "test_drive")
     assert by_pin["searched_near"] == "PIN code 411045"
+    assert " in Pune is the closest to PIN code 411045" in by_pin["suggestion"]
     distances = [o["distance_km"] for o in by_pin["outlets"]]
     assert distances == sorted(distances) and distances[0] < 5 and len(distances) <= 4
     by_area = desk.outlets("Mumbai", "test_drive", "Swift", near="Dadar")
@@ -330,6 +333,14 @@ def test_an_outlet_in_the_area_searched_is_in_it_not_a_distance_from_its_middle(
     res = desk.outlets("Pune", "test_drive", near="Baner")
     first = res["outlets"][0]
     assert "Baner" in first["name"] and first["distance"] == "in Baner" and "distance_km" not in first
+
+
+def test_outlets_the_locator_put_at_another_spot_are_at_their_own_locality(desk):
+    assert all("OMR" not in o["name"] for o in desk.outlets("Chennai", "buy", near="Anna Nagar")["outlets"])
+    assert desk.outlets("603103", "buy")["outlets"][0]["name"] == "Arena Cresco, OMR"
+    tathawade = desk.outlets("Pune", "service", near="Tathawade")["outlets"][0]
+    assert tathawade["name"] == "Sumankirti Cars workshop, Tathawade" and tathawade["distance"] == "in Tathawade"
+    assert "Tathawade" not in desk.outlets("Pune", "service")["outlets"][0]["name"]
 
 
 def test_two_named_towns_get_one_outlet_each(desk):

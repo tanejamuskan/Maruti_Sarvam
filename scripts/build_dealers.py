@@ -222,6 +222,20 @@ RESPELT = {
     "Nr": "Near",
     "Rd": "Road",
     "Est": "Estate",
+    "Tahwade": "Tathawade",
+}
+# Misspellings in the locator's addresses that a caller would hear read out.
+MISSPELT = {"Ville Parle": "Vile Parle", "Marcble Arch": "Marble Arch", "Tathwade": "Tathawade"}
+# Outlets the locator puts at another branch's spot or near the city centre, where too few post offices have
+# coordinates to correct them: the spot of their own locality.
+PLACED = {
+    # Tathawade, Pune 411033: Maruti's spot for the Chowgule workshop there, not 9 km away near the centre.
+    "W-1915-19-0001": (18.62368, 73.74477),
+    # Kelambakkam on OMR, 603103 (GeoNames), and Thirumullaivoyal on CTH Road, not the Cresco Kilpauk showroom's
+    # spot that all three carry.
+    "S-SJV2-SJV-0001": (12.78725, 80.22161),
+    "W-SJV2-SJV-0001": (12.78725, 80.22161),
+    "S-CDW3-CDW-000A": (13.13135, 80.13209),
 }
 
 
@@ -355,6 +369,8 @@ def address(r: dict, city: str, pin: str, raw_city: str) -> str:
         text = f"{text}, {city}" if text else city
     if pin and pin not in text:
         text = f"{text} {pin}"
+    for wrong, right in MISSPELT.items():
+        text = re.sub(rf"(?i)\b{re.escape(wrong)}\b", right, text)
     return text
 
 
@@ -856,6 +872,9 @@ def main(raw: Path, pincode_csv: Path, geonames: Path | None = None) -> None:
         o = outlet(r, "workshop")
         if o:
             outlets.setdefault(o["id"], o)
+    for ident, spot in PLACED.items():
+        if ident in outlets:
+            outlets[ident]["lat"], outlets[ident]["lng"] = spot
     rows = sorted(outlets.values(), key=lambda o: (o["state"], o["city"], o["type"], o["channel"], o["name"]))
     # The locator lists a few outlets twice under different codes; keep one of each.
     kept: dict[tuple[str, str], list[dict]] = defaultdict(list)
