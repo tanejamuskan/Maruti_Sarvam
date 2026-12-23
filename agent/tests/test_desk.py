@@ -335,7 +335,7 @@ def test_an_outlet_in_the_area_searched_is_in_it_not_a_distance_from_its_middle(
 def test_two_named_towns_get_one_outlet_each(desk):
     res = desk.outlets("Gurgaon", "test_drive", near="Noida")
     assert {res["searched_near"], res["also_near"]["searched_near"]} == {"Gurugram", "Noida"}
-    assert "two places" in res["suggestion"]
+    assert "two places" in res["suggestion"] and "giving no distances" in res["suggestion"]
 
 
 def test_a_city_wide_answer_splits_arena_and_nexa(desk):

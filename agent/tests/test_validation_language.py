@@ -229,9 +229,12 @@ def test_tool_hint_points_problems_to_troubleshoot_and_other_brands_to_catalogue
     for where in (
         "Any Arena showroom in Bombay? Also I sometimes stay in Calcutta.",
         "Show me showrooms in Maharashtra.",
+        "Where can I service my Swift in Karnataka?",
     ):
         assert "find_outlets" in tool_hint(ctx_with(where), where)
         assert tool_hint(ctx_with(where, calls=("find_outlets",)), where) == ""
+    schedule = "Where can I find the service schedule for the Swift?"
+    assert "find_outlets" not in tool_hint(ctx_with(schedule), schedule)
     pin = "I want a test drive of the Swift. My PIN code is 400607."
     earlier = ctx_with("Any showroom in Pune?", calls=("find_outlets",))
     earlier.add_message(role="user", content=pin)

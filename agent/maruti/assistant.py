@@ -163,7 +163,8 @@ _FAQ_TOPIC = re.compile(
     re.I,
 )
 _OUTLET = re.compile(
-    r"showroom|dealer|outlet|service (?:cent(?:er|re)|station)|workshop|nearest|closest|near me|\b\d{6}\b|शोरूम|"
+    r"showroom|dealer|outlet|service (?:cent(?:er|re)|station)|workshop|nearest|closest|near me|\b\d{6}\b|"
+    r"\bwhere\b[^.?]{0,30}\bservic(?:e (?:my|it|the|our|this)\b|ed\b)|शोरूम|"
     r"सर्विस सेंटर",
     re.I,
 )
@@ -346,7 +347,10 @@ def tool_hint(chat_ctx: llm.ChatContext, text: str) -> str:
         and (_PIN.search(text) or _ASKS.search(text))
         and ("find_outlets" not in called or (_PIN.search(text) and "find_outlets" not in called_this_turn))
     ):
-        return " Call find_outlets before you name, place or count any outlet; never name one from memory."
+        return (
+            " Call find_outlets with the place they gave, even just a city or state, before you name, place or count"
+            " any outlet; never name one from memory."
+        )
     if _FAQ_TOPIC.search(text) and _QUESTION.search(text) and not _BOOKING.search(text) and not called_this_turn:
         return " Call search_faq, and get_car_info too if they named a model, before you answer; answer only from them."
     if _CAR_PRICE.search(text) and not called_this_turn & {"get_car_info", "search_faq"}:

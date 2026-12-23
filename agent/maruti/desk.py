@@ -381,8 +381,8 @@ class SupportDesk:
             result["also_near"] = {"searched_near": found.also.name, "outlets": [entry(o, d, False)]}
             result["suggestion"] = (
                 f"The caller named two places. Offer one {label} in each, {picks[0][0]['name']} for "
-                f"{place.name} and {o['name']} for {found.also.name}, and ask which suits them. Reply in at most 30 "
-                "words, with hours or phone numbers only if asked."
+                f"{place.name} and {o['name']} for {found.also.name}, giving no distances, and ask which suits them. "
+                "Reply in at most 30 words, with hours or phone numbers only if asked."
             )
         return result
 
