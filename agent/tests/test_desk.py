@@ -428,6 +428,24 @@ def test_requested_time_outside_hours_offers_closest(desk):
     )
 
 
+def test_a_time_after_the_last_slot_gets_the_latest_and_a_weekend_day(desk):
+    d = next_weekday()
+    res = desk.availability(PUN_A1, d, "test_drive", requested_time="8 PM")
+    assert date.fromisoformat(res["weekend"]["date"]).weekday() in (5, 6)
+    assert "the latest I have is" in res["say"] and res["weekend"]["day"] in res["say"]
+    if "outside opening hours" not in res["requested_time"]:
+        assert "after the last test drive slot of the day, 6 PM" in res["requested_time"]
+    assert "weekend" not in desk.availability(PUN_A1, d, "test_drive", requested_time="11 AM")
+
+
+def test_suggestions_can_ask_for_mileage(desk):
+    picks = [m["model"] for m in desk.suggest_models(10, None, None, 20)["matches"]]
+    assert picks and "Brezza" not in picks
+    assert all(kb.mileage_figure(kb.find_model(p)) >= 20 for p in picks)
+    assert kb.mileage_figure(kb.find_model("Brezza"), "CNG") == 25
+    assert kb.mileage_figure(kb.find_model("e Vitara")) is None
+
+
 def test_availability_catches_wrong_channel_for_model(desk):
     with pytest.raises(ValidationError, match="Nexa"):
         desk.availability(PUN_A1, next_weekday(), "test_drive", model_name="Baleno")

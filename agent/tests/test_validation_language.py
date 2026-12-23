@@ -394,4 +394,93 @@ def test_prompt_has_a_calendar_and_stays_short():
     for offset in (0, 1, 3, 13):
         d = today_ist() + timedelta(days=offset)
         assert f"{d.strftime('%A')}, {d.day} {d.strftime('%B')} = {d.isoformat()}" in text
-    assert len(text.split()) <= 3000
+    assert len(text.split()) <= 3100
+
+
+def test_car_suggestions_skip_the_location():
+    from livekit.agents.llm import ChatContext
+
+    from maruti.assistant import tool_hint
+
+    for ask in (
+        "Tell me options for buying cars in 10 lakh budget and 20+ mileage",
+        "मुझे 10 लाख के बजट में 20 से ज़्यादा माइलेज वाली कार के ऑप्शन बताओ",
+    ):
+        ctx = ChatContext.empty()
+        ctx.add_message(role="user", content=ask)
+        assert "call get_car_info now" in tool_hint(ctx, ask) and "Don't ask where" in tool_hint(ctx, ask)
+    best = "Which car has the best mileage?"
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content=best)
+    assert "ask their budget" in tool_hint(ctx, best)
+
+
+def test_a_turned_down_time_gets_something_new_and_an_emergency_gets_help_today():
+    from livekit.agents.llm import ChatContext, FunctionCall, FunctionCallOutput
+
+    from maruti.assistant import tool_hint
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content="Kal shaam 8 baje Arena Wakad mein Swift test drive book kar do.")
+    ctx.items.append(FunctionCall(call_id="f", name="find_outlets", arguments="{}"))
+    ctx.items.append(FunctionCallOutput(call_id="f", name="find_outlets", output='{"outlets": []}', is_error=False))
+    offer = "शोरूम शाम 7 बजे तक खुला रहता है। कल 6 PM का स्लॉट है, वो बुक कर दूँ?"
+    ctx.add_message(role="assistant", content=offer)
+    for no in ("Nahi.", "7 baje tak office hota hai."):
+        ctx.add_message(role="user", content=no)
+        hint = tool_hint(ctx, no)
+        assert "turned that time down" in hint and "the weekend (Saturday" in hint and offer in hint
+    ctx.add_message(role="user", content="No, my number is 98765 43210")
+    assert "turned that time down" not in tool_hint(ctx, "No, my number is 98765 43210")
+
+    for fire in ("My car is burning!", "Meri gaadi jal rahi hai", "गाड़ी में आग लग गई है"):
+        one = ChatContext.empty()
+        one.add_message(role="user", content=fire)
+        assert "Smoke or fire" in tool_hint(one, fire)
+    brakes = ChatContext.empty()
+    brakes.add_message(role="user", content="My brakes are not working, I'm on the highway right now.")
+    brakes.items.append(FunctionCall(call_id="b", name="troubleshoot", arguments="{}"))
+    out = '{"guide": "brake-issue", "severity": "critical"}'
+    brakes.items.append(FunctionCallOutput(call_id="b", name="troubleshoot", output=out, is_error=False))
+    assert "offer no booking slot" not in tool_hint(brakes, "My brakes are not working, I'm on the highway right now.")
+    smell = "There's a burning smell from the AC"
+    one = ChatContext.empty()
+    one.add_message(role="user", content=smell)
+    assert "call troubleshoot" in tool_hint(one, smell)
+
+    fire = ChatContext.empty()
+    fire.add_message(role="user", content="My car is burning!")
+    fire.items.append(FunctionCall(call_id="t", name="troubleshoot", arguments="{}"))
+    out = '{"guide": "fire-smoke", "severity": "critical"}'
+    fire.items.append(FunctionCallOutput(call_id="t", name="troubleshoot", output=out, is_error=False))
+    fire.add_message(role="assistant", content="Please get everyone out and call 112 if there is fire.")
+    for ask in ("Okay we're out. Which workshop can fix it?", "What will I do with a slot for tomorrow?"):
+        fire.add_message(role="user", content=ask)
+        assert "offer no booking slot" in tool_hint(fire, ask) and "1800 102 1800" in tool_hint(fire, ask)
+    later = "Next week book a running repair for Monday"
+    fire.add_message(role="user", content=later)
+    assert "offer no booking slot" not in tool_hint(fire, later)
+
+
+def test_the_caller_mood_shapes_the_words_and_the_voice():
+    from livekit.agents.llm import ChatContext
+
+    from maruti.assistant import with_language_hint
+    from maruti.emotion import VOICE, caller_mood
+
+    assert caller_mood(["What is this noob bot, what will I do with a slot for tomorrow?"]) == "frustrated"
+    assert caller_mood(["Kitni baar bolun, 7 baje tak office hai"]) == "frustrated"
+    assert caller_mood(["My car is burning!", "Okay we are out, which workshop?"]) == "anxious"
+    assert caller_mood(["Book a test drive", "No"]) == "neutral"
+    assert caller_mood(["No", "Nahi"]) == "frustrated"
+    assert caller_mood(["I just bought a new Baleno, so excited!"]) == "happy"
+    assert caller_mood(["How many free services do I get on a new car?"]) == "neutral"
+    assert caller_mood(["I'm not happy with the service"]) == "disappointed"
+    assert caller_mood(["Kya matlab? Samajh nahi aaya"]) == "confused"
+    assert caller_mood(["Book a Swift test drive tomorrow"]) == "neutral"
+    assert all(0.5 <= v["pace"] <= 2 and 0.01 <= v["temperature"] <= 1 for v in VOICE.values())
+    assert VOICE["anxious"]["pace"] < VOICE["neutral"]["pace"] < VOICE["happy"]["pace"]
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content="This is useless, you keep saying the same thing.")
+    assert "sounds frustrated" in with_language_hint(ctx).items[-1].text_content

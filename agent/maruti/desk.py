@@ -8,7 +8,7 @@ from datetime import timedelta
 from typing import Any, Literal
 
 from . import knowledge as kb
-from .bookings import SERVICE_TYPES, Booking, BookingKind, BookingStore, new_booking_id
+from .bookings import SERVICE_TYPES, SLOTS, Booking, BookingKind, BookingStore, new_booking_id
 from .validation import (
     MAX_DAYS_AHEAD,
     ValidationError,
@@ -38,6 +38,15 @@ def _say_slots(result: dict[str, Any], requested: str | None) -> str:
     where = [_WHERE[k] for k in _WHERE if requested in result.get(k, [])]
     if requested and where:
         return f"{day}, {requested} is free {' and '.join(where)}.".replace("  ", " ").replace(" .", ".")
+    weekend = result.get("weekend")
+    if weekend:
+        latest = " or ".join(f"{result[k][-1]} {_WHERE[k]}".strip() for k in _WHERE if result.get(k))
+        k = next(k for k in _WHERE if weekend.get(k))
+        return (
+            f"{day}, the latest I have is {latest}. On {weekend['day']}, I have {weekend[k][-1]} {_WHERE[k]}.".replace(
+                " .", "."
+            )
+        )
     offers = [f"{_either(result[k][:3])} {_WHERE[k]}".strip() for k in _WHERE if result.get(k)]
     say = f"{day}, I have {', and '.join(offers)}."
     nxt = result.get("next_home_slots")
@@ -190,9 +199,13 @@ class SupportDesk:
         }
 
     def suggest_models(
-        self, budget_lakh: float | None = None, fuel: str | None = None, seats: int | None = None
+        self,
+        budget_lakh: float | None = None,
+        fuel: str | None = None,
+        seats: int | None = None,
+        min_mileage: float | None = None,
     ) -> dict[str, Any]:
-        picks = kb.recommend_models(budget_lakh, fuel, seats)
+        picks = kb.recommend_models(budget_lakh, fuel, seats, min_mileage=min_mileage)
         in_budget = kb.recommend_models(budget_lakh, None, None, limit=len(kb.catalog())) if budget_lakh else []
         fuels = list(dict.fromkeys(f for m in in_budget for f in m["fuels"]))
         budget_note = (
@@ -209,8 +222,10 @@ class SupportDesk:
         return {
             "matches": [_model_summary(m) for m in picks],
             **({"fuels_in_budget": fuels} if fuels else {}),
-            "message": "Best fit first. Suggest at most 2, each with its starting price (from X lakh) and one reason "
-            "that fits the caller's need, in at most 30 words." + budget_note,
+            "message": "Best fit first. Suggest at most 2, each with its starting price (from X lakh) and "
+            + ("its mileage" if min_mileage else "one reason that fits the caller's need")
+            + ", in at most 30 words."
+            + budget_note,
         }
 
     @staticmethod
@@ -484,6 +499,13 @@ class SupportDesk:
             result[label(k)] = slots
         if wanted:
             result["requested_time"] = self._requested_time_note(o, d, kinds, wanted)
+            if _hour(wanted) > max(_hour(s) for k in kinds for s in SLOTS[k]):
+                last = today_ist() + timedelta(days=MAX_DAYS_AHEAD)
+                weekend_days = (5, 6) if allow_sunday else (5,)
+                for x in (d + timedelta(days=i) for i in range(1, 8)):
+                    if x.weekday() in weekend_days and x <= last and any(free(k, x) for k in kinds):
+                        result["weekend"] = {**day_fields(x), **{label(k): free(k, x) for k in kinds}}
+                        break
         if "home_test_drive" in kinds and not result["home_slots"]:
             last = today_ist() + timedelta(days=MAX_DAYS_AHEAD)
             later = [x for x in (d + timedelta(days=i) for i in range(1, 15)) if x <= last]
@@ -521,7 +543,15 @@ class SupportDesk:
         open_h, close_h = _open_window(o)
         if not open_h <= _hour(wanted) < close_h:
             return (
-                f"{said} is outside opening hours ({kb.outlet_hours(o)}). Say so, then offer the closest times listed."
+                f"{said} is outside opening hours ({kb.outlet_hours(o)}). Say so once, in a few words, then offer the "
+                "times in say."
+            )
+        last = max((s for k in kinds for s in SLOTS[k]), key=_hour)
+        if _hour(wanted) > _hour(last):
+            what = "service" if kinds == ["service"] else "test drive"
+            return (
+                f"{said} is after the last {what} slot of the day, {spoken_time(last)}. Say so once, in a few words, "
+                "then offer the times in say."
             )
         return f"{said} is not free. Offer the closest times listed."
 
