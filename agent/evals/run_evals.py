@@ -200,6 +200,15 @@ def says(turn: int | None, *any_of: str) -> Check:
     return check
 
 
+def turn_never_says(turn: int, *words: str) -> Check:
+    def check(t: list[Turn]) -> str | None:
+        hit = [w for w in words if w.lower() in t[turn].reply.lower()]
+        return f"turn {turn + 1} should not say {hit}" if hit else None
+
+    check.__name__ = f"turn {turn + 1} never says {' / '.join(words)}"
+    return check
+
+
 def never_says(*words: str) -> Check:
     def check(t: list[Turn]) -> str | None:
         text = " ".join(x.reply for x in t).lower()
@@ -970,6 +979,26 @@ TOUGH = [
         ],
         "Shares the joy in a few words (congratulations), then: the first free service is at 1 month or 1,000 km, "
         "whichever comes first.",
+    ),
+    Scenario(
+        "tough-new-owner-books-first-service",
+        "Tough",
+        [
+            "I bought a Baleno last week. When should I book my first service?",
+            "1 mahine baad ka kar do.",
+            "Pune, Shivajinagar, 411016.",
+        ],
+        [
+            says(0, "congrat", "wonderful", "lovely", "great", "exciting", "enjoy", "बधाई", "badhai"),
+            says(0, "1,000", "1000", "1 month", "one month"),
+            turn_never_says(2, "1,000", "1000", "हज़ार", "hazaar", "whichever"),
+            called("find_outlets"),
+            never_says("wakad", "वाकड", "satara", "सातारा", "mundhwa", "borhade"),
+            *STYLE,
+        ],
+        "Congratulates them, then gives the first service at 1 month or 1,000 km once. When they give Shivajinagar, "
+        "doesn't say the schedule again: offers the nearest workshop (Model Colony, under a kilometre away) and a day "
+        "about a month away, never a Wakad or Satara Road workshop.",
     ),
     Scenario(
         "tough-angry-escalation",

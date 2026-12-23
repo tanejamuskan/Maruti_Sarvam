@@ -475,6 +475,8 @@ def test_the_caller_mood_shapes_the_words_and_the_voice():
     assert caller_mood(["No", "Nahi"]) == "frustrated"
     assert caller_mood(["I just bought a new Baleno, so excited!"]) == "happy"
     assert caller_mood(["How many free services do I get on a new car?"]) == "neutral"
+    for news in ("I bought a Baleno last week", "Maine nayi Baleno kharidi hai", "मैंने नई गाड़ी खरीदी है"):
+        assert caller_mood([news]) == "happy", news
     assert caller_mood(["I'm not happy with the service"]) == "disappointed"
     assert caller_mood(["Kya matlab? Samajh nahi aaya"]) == "confused"
     assert caller_mood(["Book a Swift test drive tomorrow"]) == "neutral"
@@ -484,3 +486,18 @@ def test_the_caller_mood_shapes_the_words_and_the_voice():
     ctx = ChatContext.empty()
     ctx.add_message(role="user", content="This is useless, you keep saying the same thing.")
     assert "sounds frustrated" in with_language_hint(ctx).items[-1].text_content
+
+
+def test_after_the_first_reply_only_news_is_said_unless_asked_again():
+    from livekit.agents.llm import ChatContext
+
+    from maruti.assistant import with_language_hint
+
+    ctx = ChatContext.empty()
+    ctx.add_message(role="user", content="When is the first service due?")
+    assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content
+    ctx.add_message(role="assistant", content="The first free service is at 1 month or 1,000 km. Shall I book it?")
+    ctx.add_message(role="user", content="Pune, Shivajinagar")
+    assert "Say only what's new" in with_language_hint(ctx).items[-1].text_content
+    ctx.add_message(role="user", content="Sorry, can you say that again?")
+    assert "Say only what's new" not in with_language_hint(ctx).items[-1].text_content

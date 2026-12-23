@@ -145,6 +145,13 @@ BREVITY_HINT = (
     "most one short question that offers one thing, not a choice of two; only a booking read-back or a say_first "
     "safety line may be longer."
 )
+NEWS_ONLY_HINT = (
+    " Say only what's new: don't restate anything you already told them in this call (a schedule, timings, a "
+    "price, a rule), and move to the next step."
+)
+_ASKED_AGAIN = re.compile(
+    r"repeat|again|once more|didn'?t (?:catch|hear)|pardon|dobara|phir se|fir se|kya bola|फिर से|दोबारा", re.I
+)
 _CAR_PROBLEM = re.compile(
     r"brake|smoke|fire|flame|spark|steam|overheat|temperature|puncture|flat tyre|flat tire|tyre burst|broke down|"
     r"breakdown|died|stalled|won'?t start|not starting|water|flood|smell|leak|locked|warning light|dashboard light|"
@@ -526,6 +533,9 @@ def with_language_hint(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     extra = tool_hint(chat_ctx, last.text_content or "")
     feel = GUIDANCE[caller_mood([m.text_content or "" for m in users])]
     extra = f" {feel}{extra}" if feel else extra
+    replied = any(i.type == "message" and i.role == "assistant" for i in chat_ctx.items)
+    if replied and not _ASKED_AGAIN.search(last.text_content or ""):
+        extra += NEWS_ONLY_HINT
     after_tool = ctx.items[-1].type == "function_call_output"
     idx = next(i for i, item in enumerate(ctx.items) if item is last)
     reminder = f"[{hint}]" if after_tool else f"[{hint} {BREVITY_HINT}{extra}]"
