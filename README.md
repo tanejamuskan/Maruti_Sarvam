@@ -10,7 +10,8 @@ Telugu, Kannada, Marathi, Bengali and more. She switches language mid-call when 
 - **Preview the in-call UI without a mic:** https://maruti-sarvam.vercel.app/?preview
 - **Architecture brief (2 pages):** [PDF](docs/architecture/Riya_Architecture_Brief.pdf) ·
   [read on GitHub](docs/architecture/architecture.md)
-- **Board deck, Task 1 (AI transformation at Maruti):** [deck](task1_deck/20262412_Maruti_Sarvam_deck_vS.pdf) ·
+- **Board deck, Task 1 (AI transformation at Maruti):** [deck (PDF)](task1_deck/20263012_Maruti_AI_transformation_board_deck_vS2.pdf) ·
+  [deck (PowerPoint)](task1_deck/20263012_Maruti_AI_transformation_board_deck_vS2.pptx) ·
   [ROI model](task1_deck/Maruti_Sarvam_ROI_model_v3.xlsx)
 
 ## Architecture
